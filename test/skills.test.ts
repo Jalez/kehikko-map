@@ -22,6 +22,24 @@ describe('the skills', () => {
     expect(skillDeclarations()[0]!.version).not.toBe(before)
   })
 
+  test('design-flow works from every agent module: only the syntax each translates, and the tools by what they do', () => {
+    /*
+     * Claude Code runs it as written; Codex, Antigravity, Vibe and OpenCode each translate a Claude Code skill
+     * (front matter, one `!`command`` line run first, `$ARGUMENTS`, `/name`). So the text keeps to exactly that: no
+     * second loaded command, no Claude-only variable, and every step names the tools by their bare names, which the
+     * Map's door serves to every program alike.
+     */
+    const text = skillText('design-flow')!
+    expect(text.match(/^!`[^`]+`\s*$/gm)?.length).toBe(1)
+    expect(text).not.toContain('${CLAUDE_')
+    expect(text).toContain('$ARGUMENTS')
+    const body = text.slice(text.indexOf('---', 3) + 3)
+    /* A prefix is named once, as an example of how a program may show the tools; no step depends on it. */
+    expect(body.match(/mcp__/g)?.length).toBe(1)
+    for (const tool of ['read_map', 'link_spaces', 'my_place']) expect(body).toContain(`\`${tool}\``)
+    expect(body).toContain('Every agent program Kehikot runs reaches them the same way')
+  })
+
   test('only a loopback origin is said', () => {
     expect(() => serveFrom('https://elsewhere.test')).toThrow()
   })

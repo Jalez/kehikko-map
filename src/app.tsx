@@ -1,7 +1,7 @@
-import { Activity, ArrowRight, ArrowUpRight, Check, ChevronDown, ChevronRight, CircleHelp, Eye, Layers, Lock, Pause, Play, Share2, Workflow, type LucideIcon } from 'lucide-react'
+import { Activity, ArrowRight, ArrowUpRight, Check, ChevronDown, ChevronRight, CircleHelp, Eye, LayoutGrid, Layers, Lock, Pause, Play, Share2, Workflow, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { SPACE_STATE_WORDS, STATE_ICONS, type HeaderItem, type ParentMark, type PressValue, type SpaceLinkAct, type SpaceLinkKind, type SpaceState } from 'kehikot-module-protocol'
+import { SPACE_STATE_WORDS, STATE_ICONS, type HeaderItem, type ParentMark, type PressValue, type SpaceKehikko, type SpaceLinkAct, type SpaceLinkKind, type SpaceState } from 'kehikot-module-protocol'
 import { Cover, coverFor, useServerStanding, useTileSize } from 'kehikot-module-protocol/client/react'
 
 import { HeaderMenus } from '@/components/header-menus'
@@ -19,6 +19,8 @@ import {
   childrenSaid,
   eachNode,
   edgeSaid,
+  ghostSaid,
+  kehikkoSaid,
   flowOf,
   flowOrder,
   layoutSpace,
@@ -152,6 +154,7 @@ function SpacesMap({ host, spaces, showing, width: given }: { host: Host; spaces
   const shown = showing === 'not-done' ? flow.nodes.filter((node) => node.state !== 'done') : flow.nodes
   const hereName = flow.here?.name ?? ROOT_NAME
   const hereMark = flow.here ? flow.here.parent : (map?.root ?? null)
+  const hereKehikko = flow.here ? flow.here.kehikko : (map?.rootKehikko ?? null)
 
   const go = (path: readonly string[]) => {
     setAt([...path])
@@ -195,6 +198,7 @@ function SpacesMap({ host, spaces, showing, width: given }: { host: Host; spaces
         <h2 className="min-w-0 truncate text-sm font-medium" data-map-title>
           {hereName}
         </h2>
+        {hereKehikko ? <KehikkoMark kehikko={hereKehikko} /> : null}
         {hereMark ? <ParentSwitch mark={hereMark} name={hereName} onSwitch={() => void switchParent(flow.at, hereMark)} /> : null}
         {flow.at.length ? (
           <Button variant="ghost" size="sm" className="h-6 px-1.5 text-xs" data-map-open={flow.at.join('/')} onClick={() => void open(flow.at)}>
@@ -230,7 +234,7 @@ function SpacesMap({ host, spaces, showing, width: given }: { host: Host; spaces
             </div>
           )}
           <Links edges={flow.edges} names={names} onAct={(edge, act) => void edit(linkCall(edge, act))} />
-          {flow.nodes.length > 1 ? <AddLink nodes={flow.nodes} onAdd={(call) => void edit(call)} /> : null}
+          {spacesOnly(flow.nodes).length > 1 ? <AddLink nodes={spacesOnly(flow.nodes)} onAdd={(call) => void edit(call)} /> : null}
           <FinishedLine nodes={flow.finished} open={finishedOpen} onOpen={setFinishedOpen} />
           <p className="text-muted-foreground text-[11px]" data-map-legend>
             {LEGEND}
@@ -266,6 +270,20 @@ function StateBadge({ state }: { state: SpaceState }) {
   return (
     <span role="img" aria-label={word} title={word} data-state-badge={state} className={`inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-current ${TONE[state]}`}>
       <Icon aria-hidden className="size-2.5" />
+    </span>
+  )
+}
+
+/** The spaces among a Map's nodes: a ghost (a step not started) is no space to link. */
+const spacesOnly = (nodes: readonly MapNode[]): MapNode[] => nodes.filter((node) => !node.ghost)
+
+/** The one kehikko a space uses, by name: its own, or the one above it (said in the tooltip). Text, never a link. */
+function KehikkoMark({ kehikko }: { kehikko: SpaceKehikko }) {
+  const words = kehikkoSaid(kehikko)
+  return (
+    <span title={words} aria-label={words} role="img" data-map-kehikko={kehikko.own ? 'own' : 'above'} className="text-muted-foreground inline-flex min-w-0 shrink items-center gap-0.5 text-[10px]">
+      <LayoutGrid aria-hidden className="size-3 shrink-0" />
+      <span className={`truncate ${kehikko.own ? '' : 'italic'}`}>{kehikko.name || kehikko.key}</span>
     </span>
   )
 }
@@ -310,8 +328,27 @@ interface NodeHandlers {
   onSwitch(node: MapNode, mark: ParentMark): void
 }
 
-/** A node's own face: its name, marks and state; its why; its sub-spaces with Open and the arrow into it. */
+/**
+ * A node's own face: its name, marks and state; its why; its kehikko and sub-spaces with Open on the kehikko and the
+ * arrow into it. A ghost — a step of a plan with no space yet — says so, and has nothing to go into or open.
+ */
 function NodeFace({ node, onInto, onOpen, onSwitch }: { node: MapNode } & NodeHandlers) {
+  if (node.ghost) {
+    return (
+      <>
+        <div className="flex items-center gap-1.5">
+          <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs font-medium italic" data-map-name>
+            {node.name}
+          </span>
+          <StateBadge state={node.state} />
+        </div>
+        {node.why ? <p className="text-muted-foreground line-clamp-2 text-[11px] leading-snug">{node.why}</p> : null}
+        <p className="text-muted-foreground mt-auto truncate border-t border-dashed pt-1 text-[10px]" data-map-ghost={node.key}>
+          {ghostSaid(node.ghost)}
+        </p>
+      </>
+    )
+  }
   return (
     <>
       <div className="flex items-center gap-1.5">
@@ -324,6 +361,7 @@ function NodeFace({ node, onInto, onOpen, onSwitch }: { node: MapNode } & NodeHa
       </div>
       {node.why ? <p className="text-muted-foreground line-clamp-2 text-[11px] leading-snug">{node.why}</p> : null}
       <div className="mt-auto flex items-center gap-1 border-t border-dashed pt-1">
+        {node.kehikko ? <KehikkoMark kehikko={node.kehikko} /> : null}
         <span className="text-muted-foreground min-w-0 flex-1 truncate text-[10px]" data-map-under={node.key}>
           {childrenSaid(node)}
         </span>
@@ -362,7 +400,7 @@ function NodeFace({ node, onInto, onOpen, onSwitch }: { node: MapNode } & NodeHa
 
 /** Enter on a node (not on a button inside it) goes into it, as its arrow does. */
 const enterGoesInto = (node: MapNode, onInto: (node: MapNode) => void) => (event: React.KeyboardEvent) => {
-  if (event.target !== event.currentTarget || event.key !== 'Enter') return
+  if (event.target !== event.currentTarget || event.key !== 'Enter' || node.ghost) return
   event.preventDefault()
   onInto(node)
 }
@@ -403,9 +441,9 @@ function Drawn({ nodes, edges, ...handlers }: { nodes: readonly MapNode[]; edges
             aria-label={nodeSaid(node)}
             tabIndex={0}
             style={{ left: at.x, top: at.y, width: BOX.width, height: BOX.height }}
-            className="bg-background focus-visible:ring-primary absolute z-10 flex flex-col gap-1 overflow-hidden rounded-md border px-2 py-1.5 outline-none focus-visible:ring-2"
+            className={`bg-background focus-visible:ring-primary absolute z-10 flex flex-col gap-1 overflow-hidden rounded-md border px-2 py-1.5 outline-none focus-visible:ring-2 ${node.ghost ? 'border-dashed' : ''}`}
             data-map-node={node.key}
-            onDoubleClick={() => handlers.onInto(node)}
+            onDoubleClick={() => (node.ghost ? undefined : handlers.onInto(node))}
             onKeyDown={enterGoesInto(node, handlers.onInto)}
           >
             <NodeFace node={node} {...handlers} />
@@ -437,10 +475,10 @@ function FlowList({ nodes, edges, ...handlers }: { nodes: readonly MapNode[]; ed
           aria-label={nodeSaid(node)}
           tabIndex={0}
           style={{ marginLeft: Math.min(column, 4) * 8 }}
-          className="bg-background focus-visible:ring-primary flex min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5 outline-none focus-visible:ring-2"
+          className={`bg-background focus-visible:ring-primary flex min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5 outline-none focus-visible:ring-2 ${node.ghost ? 'border-dashed' : ''}`}
           data-map-node={node.key}
           data-map-column={column}
-          onDoubleClick={() => handlers.onInto(node)}
+          onDoubleClick={() => (node.ghost ? undefined : handlers.onInto(node))}
           onKeyDown={enterGoesInto(node, handlers.onInto)}
         >
           <NodeFace node={node} {...handlers} />

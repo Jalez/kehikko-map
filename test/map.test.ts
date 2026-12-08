@@ -9,7 +9,9 @@ import {
   eachNode,
   flowOf,
   flowOrder,
+  ghostSaid,
   gotoParams,
+  kehikkoSaid,
   layoutSpace,
   linkCall,
   mapOf,
@@ -18,7 +20,7 @@ import {
   subSpacesSaid,
   whoseOf,
 } from '../src/map.ts'
-import { LINKS, STATES, TREE } from './fixture.ts'
+import { LINKS, STATES, STEPS, TREE, TREE_KEHIKOT } from './fixture.ts'
 
 const map = mapOf(TREE, LINKS, STATES)
 const names = new Map(eachNode(map.nodes).map((node) => [node.key, node.name]))
@@ -153,5 +155,38 @@ describe('the person’s edits are spaces.link and spaces.parent calls', () => {
   test('opening a space goes to it with its epic; Root is no one space', () => {
     expect(gotoParams(['build', 'api'])).toEqual({ epic: 'build', space: ['build', 'api'] })
     expect(gotoParams([])).toBeNull()
+  })
+})
+
+describe('2.134.0 each space’s kehikko, and the plans’ steps not started', () => {
+  const full = mapOf(TREE_KEHIKOT, LINKS, { ...STATES, steps: STEPS })
+  const build = full.nodes.find((one) => one.key === 'build')!
+
+  test('a node carries its kehikko, its own or the one above it, and Root has its own', () => {
+    expect(build.kehikko).toEqual({ key: 'wide', name: 'Wide', id: 3, own: true })
+    expect(build.children[0]!.kehikko?.own).toBe(false)
+    expect(full.rootKehikko?.name).toBe('Main')
+    expect(kehikkoSaid(build.children[0]!.kehikko!)).toBe('Its kehikko: Wide, the one of the space above it.')
+    expect(nodeSaid(build)).toContain('Its kehikko: Wide.')
+  })
+
+  test('a step with no space is a ghost under its space; the plan’s order to and between ghosts is drawn', () => {
+    expect(build.children.map((one) => [one.key, Boolean(one.ghost)])).toEqual([
+      ['build/api', false],
+      ['build/ui', false],
+      ['build/~kehikot.plans~docs', true],
+      ['build/~kehikot.plans~demo', true],
+    ])
+    const plan = full.edges.filter((one) => one.source === 'plan').map((one) => `${one.from}>${one.to}`)
+    expect(plan).toEqual(['build/api>build/~kehikot.plans~docs', 'build/~kehikot.plans~docs>build/~kehikot.plans~demo'])
+    const flow = flowOf(full, ['build'])
+    expect(flow.nodes.length).toBe(4)
+    expect(layoutSpace(flow.nodes, flow.edges).columns.get('build/~kehikot.plans~demo')).toBe(2)
+    expect(nodeSaid(build.children[2]!)).toContain(ghostSaid(build.children[2]!.ghost!))
+  })
+
+  test('a ghost is never gone into, and never linked', () => {
+    expect(flowOf(full, ['build', '~kehikot.plans~docs']).at).toEqual(['build'])
+    expect(addCall(build.children[0]!, build.children[2]!, 'blocks')).toBeNull()
   })
 })

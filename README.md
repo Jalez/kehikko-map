@@ -7,7 +7,9 @@ Root included.
 - **The space you stand in.** Map shows the direct sub-spaces of the space the
   kehikko stands in, left to right by what blocks what, and follows you when
   you move. Each one says its name, its state (needs you, working, blocked,
-  ready, idle, done) and how many sub-spaces it has.
+  ready, idle, done), the kehikko it uses (its own, or the one of the space
+  above it) and how many sub-spaces it has. A step of a plan that has no space
+  yet is drawn as a dashed box, in the plan's order.
 - **Go in, come back up.** The arrow on a sub-space, a double-click or Enter
   shows its own Map; the breadcrumb from Root goes back up. Open on the
   kehikko takes the kehikko there; nothing else moves your view.

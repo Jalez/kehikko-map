@@ -7,7 +7,7 @@ import { Screen } from '../src/app.tsx'
 import { mapOf, type LinkCall } from '../src/map.ts'
 import type { Spaces } from '../src/wire/spaces.ts'
 import type { Host } from '../src/wire/use-kehikot.ts'
-import { LINKS, STATES, TREE } from './fixture.ts'
+import { LINKS, STATES, STEPS, TREE, TREE_KEHIKOT } from './fixture.ts'
 
 afterEach(cleanup)
 
@@ -155,6 +155,34 @@ describe('the Map', () => {
     render(<Screen host={host()} spaces={fake()} showing="not-done" width={900} />)
     await waitFor(() => node('build'))
     expect(node('design')).toBeNull()
+  })
+
+  test('each space says its kehikko, its own or the one above it, and Root says its own (2.134.0)', async () => {
+    const spaces = fake()
+    spaces.read = () => Promise.resolve(mapOf(TREE_KEHIKOT, LINKS, { ...STATES, steps: STEPS }))
+    render(<Screen host={host()} spaces={spaces} width={900} />)
+    await waitFor(() => expect(node('build')).not.toBeNull())
+    expect(within(node('build')).getByRole('img', { name: 'Its kehikko: Wide.' }).getAttribute('data-map-kehikko')).toBe('own')
+    expect(screen.getByRole('img', { name: 'Its kehikko: Main.' })).toBeDefined()
+  })
+
+  test('a step not started is a dashed ghost with nothing to go into or open; going into its space shows it (2.134.0)', async () => {
+    const spaces = fake()
+    spaces.read = () => Promise.resolve(mapOf(TREE_KEHIKOT, LINKS, { ...STATES, steps: STEPS }))
+    render(<Screen host={host({ space: ['build'] })} spaces={spaces} width={900} />)
+    await waitFor(() => expect(node('build/~kehikot.plans~docs')).not.toBeNull())
+    const ghost = node('build/~kehikot.plans~docs')
+    expect(ghost.className).toContain('border-dashed')
+    expect(within(ghost).getByText('Not started: a step of the plan in Plans, with no space yet.')).toBeDefined()
+    expect(ghost.querySelector('[data-map-open]')).toBeNull()
+    expect(ghost.querySelector('[data-map-into]')).toBeNull()
+    expect(within(node('build/api')).getByRole('img', { name: 'Its kehikko: Wide, the one of the space above it.' })).toBeDefined()
+    fireEvent.doubleClick(ghost)
+    expect(document.querySelector('[data-map-at]')?.getAttribute('data-map-at')).toBe('build')
+    /* The plan's order to the ghosts is drawn; linking offers spaces only. */
+    expect(document.querySelector('[data-map-line="plan:build/api>build/~kehikot.plans~docs"]')).not.toBeNull()
+    const from = screen.getByRole('combobox', { name: 'From' })
+    expect([...from.querySelectorAll('option')].map((one) => one.textContent)).toEqual(['API', 'UI'])
   })
 
   test('a name is drawn as text, never as markup', async () => {
