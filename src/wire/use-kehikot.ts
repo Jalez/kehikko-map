@@ -1,24 +1,33 @@
 import { useMemo } from 'react'
 
-import { pickedParts } from 'kehikot-module-protocol'
+import { CONTENT_SPACES, contentStamp } from 'kehikot-module-protocol'
 import { useHost, type Host as ProtocolHost } from 'kehikot-module-protocol/client/react'
 import type { HostEvents } from 'kehikot-module-protocol/client'
 
 import { ID } from '../../manifest.ts'
 
 /**
- * What the screen needs from the host: the protocol's `useHost` — which has
- * already put the theme on <html> and flattened the context — and the parts
- * picked, by name. A plain object, so a screen renders in a test without a host.
+ * What the screen needs from the host: the protocol's `useHost` — which has already put the theme on <html> and
+ * flattened the context — with the two things the Map follows read out of the context: the space the canvas stands
+ * in, and the stamp that moves when the spaces' map may have changed (`CONTENT_SPACES`). A plain object, so a screen
+ * renders in a test without a host.
  */
-export interface Host
-  extends Pick<ProtocolHost, 'where' | 'project' | 'projectPath' | 'epic' | 'parts' | 'theme' | 'header' | 'activity'> {
-  /** The names of the parts of the epic picked in the host's bar. Empty is the whole epic. */
-  picked: string[]
+export interface Host extends Pick<ProtocolHost, 'where' | 'project' | 'projectPath' | 'theme' | 'header' | 'request'> {
+  /** The space the canvas stands in, by its path of ids; null at Root ("All spaces", or no space open). */
+  space: string[] | null
+  /** Moves when, and only when, what `spaces.*` answer may have changed. */
+  spacesStamp: string
 }
 
 export function useKehikot(events: HostEvents = {}): Host {
   const host = useHost(ID, events)
-  const picked = useMemo(() => pickedParts(host.parts).map((part) => part.heading || part.id), [host.parts])
-  return useMemo(() => ({ ...host, picked }), [host, picked])
+  const path = host.context?.space?.path
+  const spaceKey = path ? path.map((step) => step.id).join('/') : ''
+  const space = useMemo(() => (spaceKey ? spaceKey.split('/') : null), [spaceKey])
+  const spacesStamp = contentStamp(host.context?.content, { sources: [CONTENT_SPACES] })
+  const { where, project, projectPath, theme, header, request } = host
+  return useMemo(
+    () => ({ where, project, projectPath, theme, header, request, space, spacesStamp }),
+    [where, project, projectPath, theme, header, request, space, spacesStamp],
+  )
 }

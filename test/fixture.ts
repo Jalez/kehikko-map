@@ -1,0 +1,56 @@
+import { linkKey, type SpacesLinksResult, type SpacesStatesResult, type SpacesTreeResult } from 'kehikot-module-protocol'
+
+/*
+ * One project's spaces' map, as the host would answer the three reads (protocol 2.132.0):
+ *
+ *   Root
+ *   ├─ Design (wire, copy)        design blocks build (the person's)
+ *   ├─ Build (api, ui)            build blocks ship (an agent's, stacked)
+ *   ├─ Ship                       build/api blocks build/ui (inside Build)
+ *   └─ Old (finished)             design/copy shares build/ui (across branches: carried to Root)
+ */
+export const TREE: SpacesTreeResult = {
+  tree: [
+    { id: 'design', name: 'Design', children: [{ id: 'wire', name: 'Wireframes', children: [] }, { id: 'copy', name: 'Copy', children: [] }] },
+    { id: 'build', name: 'Build', children: [{ id: 'api', name: 'API', children: [] }, { id: 'ui', name: 'UI', children: [] }] },
+    { id: 'ship', name: 'Ship', children: [] },
+    { id: 'old', name: 'Old', children: [] },
+  ],
+  finished: [['old']],
+}
+
+const edge = (over: Partial<SpacesLinksResult['edges'][number]> & Pick<SpacesLinksResult['edges'][number], 'from' | 'to' | 'kind'>): SpacesLinksResult['edges'][number] => ({
+  key: linkKey(over),
+  source: 'link',
+  at: '2026-12-01T10:00:00Z',
+  by: null,
+  session: null,
+  why: null,
+  stacked: false,
+  plan: null,
+  ...over,
+})
+
+export const LINKS: SpacesLinksResult = {
+  edges: [
+    edge({ from: ['design'], to: ['build'], kind: 'blocks' }),
+    edge({ from: ['build'], to: ['ship'], kind: 'blocks', by: { module: 'kehikot.claude', name: 'Claude' }, why: 'Ship needs the build', stacked: true }),
+    edge({ from: ['build', 'api'], to: ['build', 'ui'], kind: 'blocks' }),
+    edge({ from: ['design', 'copy'], to: ['build', 'ui'], kind: 'shares' }),
+  ],
+  off: null,
+}
+
+export const STATES: SpacesStatesResult = {
+  states: [
+    { space: ['design'], state: 'done', why: 'Every conversation finished.', watched: 0, parent: 'on', finished: false },
+    { space: ['design', 'wire'], state: 'done', why: '', watched: 0, parent: null, finished: false },
+    { space: ['design', 'copy'], state: 'done', why: '', watched: 0, parent: null, finished: false },
+    { space: ['build'], state: 'working', why: 'A conversation is working.', watched: 1, parent: 'off', finished: false },
+    { space: ['build', 'api'], state: 'you', why: 'Waits for your answer.', watched: 0, parent: null, finished: false },
+    { space: ['build', 'ui'], state: 'blocked', why: 'Waits for API.', watched: 0, parent: null, finished: false },
+    { space: ['ship'], state: 'blocked', why: 'Waits for Build.', watched: 0, parent: null, finished: false },
+    { space: ['old'], state: 'done', why: '', watched: 0, parent: null, finished: true },
+  ],
+  root: { parent: 'on' },
+}

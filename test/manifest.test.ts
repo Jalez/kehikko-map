@@ -32,13 +32,18 @@ describe('the manifest', () => {
     expect(new Set(uses).size).toBe(uses.length)
   })
 
-  test('points at doors it answers, declares storage, and offers its skills under its own name', () => {
+  test('points at doors it answers, and offers the design-flow skill', () => {
     expect([MANIFEST.entry, MANIFEST.health, MANIFEST.mcp?.url]).toEqual(['/app', '/healthz', '/mcp'])
     expect(MANIFEST.declares.storage).toBe(true)
-    for (const skill of MANIFEST.declares.skills ?? []) {
-      expect(isSkillName(skill.name)).toBe(true)
-      expect(skill.name.startsWith(moduleFolder(ID))).toBe(true)
-    }
+    /* The person named the one skill for what it does, not after the module. */
+    expect((MANIFEST.declares.skills ?? []).map((skill) => skill.name)).toEqual(['design-flow'])
+    for (const skill of MANIFEST.declares.skills ?? []) expect(isSkillName(skill.name)).toBe(true)
+  })
+
+  test('asks for the spaces\' map and the move to a space, follows the spaces\' changes, and is partless', () => {
+    expect(MANIFEST.declares.uses).toEqual(['spaces:read', 'spaces:links', 'view:navigate'])
+    expect(MANIFEST.reacts).toEqual(['content'])
+    expect(MANIFEST.partless).toBeTruthy()
   })
 
   test('prefers a port on the ten-apart grid', () => {

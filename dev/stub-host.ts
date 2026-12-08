@@ -9,9 +9,10 @@
  * It starts this module (`vite`, with `KEHIKOT_ORIGINS` naming the stub, so the
  * page lets the stub frame it and the MCP door asks the stub which folders are
  * projects, and with a throwaway registry, so Kehikot never hears of this copy) and serves one page that frames it the way Kehikot does: the
- * greeting with a project, an epic and three parts, the header drawn from what
- * the module declares (press a switch and see it come back), the Inbox items it
- * reports, and every message logged. Pick parts with the buttons.
+ * greeting with a project, the header drawn from what the module declares (press
+ * a switch and see it come back), a small tree of spaces it answers `spaces.*`
+ * from (links edited in memory, a change announced as CONTENT_SPACES), and every
+ * message logged. Stand in a space with the buttons.
  *
  * Nothing here is shipped, and nothing in `src/` knows it exists. It is no
  * substitute for the real host: install the module there too (README, "Try it").
@@ -44,9 +45,8 @@ const page = `<!doctype html>
   <header>
     <strong>stub host</strong>
     <span id="where"></span>
-    <span>parts:</span><span id="parts"></span>
+    <span>space:</span><span id="parts"></span>
     <span>header:</span><span id="menus">(nothing declared)</span>
-    <span>inbox:</span><span id="inbox">(nothing reported)</span>
   </header>
   <iframe id="frame" sandbox="allow-scripts allow-forms allow-same-origin" src="${MODULE}/app"></iframe>
   <aside id="log"></aside>
@@ -54,32 +54,65 @@ const page = `<!doctype html>
 (function () {
   var frame = document.getElementById('frame');
   var log = document.getElementById('log');
-  var parts = [
-    { id: 'design', heading: 'Design', refs: [], picked: false },
-    { id: 'build', heading: 'Build', refs: [], picked: false },
-    { id: 'ship', heading: 'Ship', refs: [], picked: false }
+  var tree = [
+    { id: 'design', name: 'Design', children: [{ id: 'wire', name: 'Wireframes', children: [] }, { id: 'copy', name: 'Copy', children: [] }] },
+    { id: 'build', name: 'Build', children: [{ id: 'api', name: 'API', children: [] }, { id: 'ui', name: 'UI', children: [] }] },
+    { id: 'ship', name: 'Ship', children: [] }
   ];
+  var links = [
+    { from: ['design'], to: ['build'], kind: 'blocks', by: null, stacked: false },
+    { from: ['build'], to: ['ship'], kind: 'blocks', by: { module: 'kehikot.claude', name: 'Claude' }, why: 'Ship needs the build', stacked: true },
+    { from: ['design', 'copy'], to: ['build', 'ui'], kind: 'shares', by: null, stacked: false }
+  ];
+  var marks = { '': 'on', design: 'on', build: 'on' };
+  var space = null;
+  var changed = new Date().toISOString();
   var kept = null;
   var presses = 0;
-  function say(line) { log.textContent = line + '\\n' + log.textContent; }
+  function say(line) { log.textContent = line + '\n' + log.textContent; }
+  function keyOf(l) { return l.from.join('/') + (l.kind === 'blocks' ? '>' : '~') + l.to.join('/') + ':' + l.kind; }
   function context() {
-    return { epic: 'try-the-module', project: ${JSON.stringify(PROJECT.split('/').pop())}, projectPath: ${JSON.stringify(PROJECT)},
-      theme: 'light', parts: parts, selection: [] };
+    return { epic: space ? space[0] : null, project: ${JSON.stringify(PROJECT.split('/').pop())}, projectPath: ${JSON.stringify(PROJECT)},
+      theme: 'light', parts: [], selection: [], content: [{ source: 'spaces', epic: null, at: changed }],
+      space: space ? { id: space[space.length - 1], path: space.map(function (id) { return { id: id, name: id }; }), picked: [] } : null };
   }
-  function send(message) { frame.contentWindow.postMessage(message, '${MODULE}'); }
   function tell() { send(Object.assign({ type: '${MESSAGE.CONTEXT}', protocol: ${PROTOCOL} }, context())); }
-  document.getElementById('where').textContent = ${JSON.stringify(PROJECT)} + ' › try-the-module';
+  function touched() { changed = new Date().toISOString(); tell(); }
+  document.getElementById('where').textContent = ${JSON.stringify(PROJECT)};
   function drawParts() {
     var box = document.getElementById('parts');
     box.textContent = '';
-    parts.forEach(function (part) {
+    [null, ['design'], ['build']].forEach(function (at) {
       var b = document.createElement('button');
-      b.textContent = (part.picked ? '✓ ' : '') + part.heading;
-      b.onclick = function () { part.picked = !part.picked; drawParts(); tell(); };
+      b.textContent = (String(space) === String(at) ? '✓ ' : '') + (at ? at.join('/') : 'Root');
+      b.onclick = function () { space = at; drawParts(); tell(); };
       box.appendChild(b);
     });
   }
   drawParts();
+  function spacesAnswer(method, params) {
+    if (method === 'spaces.tree') return { tree: tree, finished: [] };
+    if (method === 'spaces.links') return { edges: links.map(function (l) { return Object.assign({ key: keyOf(l), source: 'link', at: null, session: null, why: null, plan: null }, l); }), off: null };
+    if (method === 'spaces.states') {
+      var rows = [];
+      (function walk(nodes, above) { nodes.forEach(function (n) { var p = above.concat([n.id]); rows.push({ space: p, state: p[0] === 'design' ? 'done' : 'idle', why: '', watched: 0, parent: n.children.length ? (marks[p.join('/')] || 'on') : null, finished: false }); walk(n.children, p); }); })(tree, []);
+      return { states: rows, root: { parent: marks[''] } };
+    }
+    if (method === 'spaces.link') {
+      var key = keyOf(params), at = links.findIndex(function (l) { return keyOf(l) === key; });
+      if (params.act === 'add') { if (at >= 0) return { outcome: 'unchanged', why: 'Already linked so; nothing changed.', key: key }; links.push({ from: params.from, to: params.to, kind: params.kind, by: null, stacked: !!params.stacked }); }
+      else if (at < 0) return { outcome: 'unchanged', why: 'There is no such link.', key: null };
+      else if (params.act === 'remove' || params.act === 'take-back') links.splice(at, 1);
+      else if (params.act === 'keep') links[at].by = null;
+      else links[at].stacked = params.act === 'stack';
+      touched();
+      return { outcome: 'changed', why: '', key: key };
+    }
+    if (method === 'spaces.parent') { marks[params.space.join('/')] = params.runs ? 'on' : 'off'; touched(); return { outcome: 'changed', why: '', mark: params.runs ? 'on' : 'off' }; }
+    if (method === 'view.goto') { space = params.space; drawParts(); tell(); return { outcome: 'moved', epic: params.epic, why: '' }; }
+    return undefined;
+  }
+  function send(message) { frame.contentWindow.postMessage(message, '${MODULE}'); }
   /* The header, drawn from the module's declaration as plain text and buttons: a module's strings are text. */
   function drawMenus(items) {
     var box = document.getElementById('menus');
@@ -99,7 +132,7 @@ const page = `<!doctype html>
   }
   frame.addEventListener('load', function () {
     send({ type: '${MESSAGE.HELLO}', protocol: ${PROTOCOL}, session: 'stub', context: context(), state: kept,
-      answers: ['state.set', 'activity.set'], header: true });
+      answers: ['state.set', 'spaces.tree', 'spaces.links', 'spaces.states', 'spaces.link', 'spaces.parent', 'view.goto'], header: true });
   });
   addEventListener('message', function (event) {
     if (event.source !== frame.contentWindow) return;
@@ -110,12 +143,9 @@ const page = `<!doctype html>
     if (d.type !== '${MESSAGE.REQUEST}') return;
     var answer = function (data) { send({ type: '${MESSAGE.RESPONSE}', id: d.id, ok: true, data: data }); };
     if (d.method === 'state.set') { kept = d.params.state; return answer(null); }
-    if (d.method === 'activity.set') {
-      var items = d.params.items || [];
-      document.getElementById('inbox').textContent = items.length ? items.map(function (i) { return i.state + ': ' + i.label; }).join(' | ') : '(empty)';
-      return answer({ outcome: 'taken', taken: items.length, why: '' });
-    }
-    send({ type: '${MESSAGE.RESPONSE}', id: d.id, ok: false, reason: 'unknown-method', error: 'the stub host answers state.set and activity.set' });
+    var spaced = spacesAnswer(d.method, d.params || {});
+    if (spaced !== undefined) return answer(spaced);
+    send({ type: '${MESSAGE.RESPONSE}', id: d.id, ok: false, reason: 'unknown-method', error: 'the stub host answers state.set, spaces.* and view.goto' });
   });
 })();
 </script></body></html>`
