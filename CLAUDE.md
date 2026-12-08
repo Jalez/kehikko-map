@@ -1,4 +1,4 @@
-# Example — notes for agents
+# Map — notes for agents
 
 A Kehikot module: a program with its own server, page and MCP door that a
 Kehikot host frames in a container. The whole guide is
@@ -11,31 +11,41 @@ what follows is how THIS repository is built, and the rules a change here keeps.
 |---|---|
 | `manifest.ts` | Who the module is. `DECLARED`; the version is package.json's. |
 | `doors.ts` | Every door but the page: `/healthz`, `/mcp`, `/api/*`, the skills. Pure `answer()`; tests call it directly. |
-| `store.ts` | The only code that touches project data. |
+| `map-door.ts` | `read_map` and `link_spaces`: the host door's tools, asked of the host with `askHost` (`spaces.*`). |
+| `src/map.ts` | THE rules: the three reads as one Map (`mapOf`), the Map of one space (`flowOf`), the layout (`layoutSpace`), every word, and the person's edits as calls. Pure. |
+| `src/wire/spaces.ts` | The page's `spaces.*` and `view.goto` calls. |
 | `skills.ts`, `plugin/skills/<name>/SKILL.md` | The Claude Code skills offered, served with the real origin filled in. |
-| `src/header.ts`, `src/inbox.ts` | What goes in the container's header and in the Inbox: pure functions of state. |
+| `src/header.ts` | What goes in the container's header: a pure function of state. |
 | `src/app.tsx` | The page. `Screen` renders from a plain `Host`, so tests need no host. |
 | `dev/stub-host.ts` | `bun run stub`: frames the module the way Kehikot does, for looking at it. |
 
 ## The rules
 
-- **Storage.** A project's data lives only under `<project>/.kehikot/<folder>/`,
-  built with the protocol's `moduleDir`/`moduleFile` in `store.ts`. No `data/`
-  folder, nothing under the home folder, nothing beside the code.
-  `test/storage-boundary.test.ts` and Kehikot's `check:storage` both fail on it.
+- **Map keeps nothing.** The spaces, their links and states are the host's
+  (`spaces.json`, `space-links.json` and their one writers). The page and the
+  door read and edit them through `spaces.*` (protocol 2.132.0) only, never
+  the files. Should Map ever keep data, it goes under `<project>/.kehikot/map/`
+  with the protocol's `moduleDir`/`moduleFile`; `test/storage-boundary.test.ts`
+  and Kehikot's `check:storage` fail on anything else.
+- **Whose an edit is.** A `spaces.link` or `spaces.parent` from the page is the
+  person's and is asked only from their press. A `spaces.link` from the door is
+  an agent's: a server call carrying the conversation's place token, never
+  `keep` or `take-back`. The host enforces `linkRefusal`, provenance and pace;
+  never re-implement or bypass them here.
+- **The door's words are the host's.** `read_map` and `link_spaces` keep the
+  names, arguments and sentences the host's door gave them, so an agent sees no
+  difference; change them only together with the host's.
+- **Never move the view.** The Map follows the canvas's space and re-reads on
+  `CONTENT_SPACES`; nothing scrolls, re-centres or moves focus unasked. Going
+  into a node moves the Map only; Open on the kehikko (`view.goto`) is its own press.
 - **The header is the host's to draw.** Declare items (`src/header.ts`), handle
   presses in one handler, own all the state, and declare the whole list again on
   every change. It is one row at 380, 280 and 200 pixels: short labels (`LABEL_FIT`).
 - **A module's strings are text.** Labels, notes and reasons are drawn as text,
   never as markup or links.
-- **Page-only writes.** Every write to `/api` carries the page's ticket
-  (`refuseTicket`); the MCP door only reads.
 - **Agents never press what is a person's.** `agents: true` goes only on a
   harmless switch, toggle or jump; never on a run that writes, sends or
   deletes, never on a `confirm` run.
-- **The Inbox is one record.** Report what needs the person with
-  `host.activity(items)`, whole, every time it changes; keep no list of
-  notices of your own.
 - **Ask only for what is called.** Each method needs its capability in
   `declares.uses`; nothing else goes there.
 - **Kehikot says when it and the module do not fit.** Write no code for this.
@@ -109,7 +119,7 @@ Nobody tags by hand: merging the version bump is the release.
    `module-release.yml` in Jalez/kehikko-desktop) sees that `package.json`'s
    version is newer than the latest `v*` tag and that the notes exist, creates
    the annotated tag `v<version>` on the merge commit, checks the notes,
-   typechecks and tests, then publishes the release "Example <version>" in the
+   typechecks and tests, then publishes the release "Map <version>" in the
    same run. A push that keeps the version releases nothing; a newer version
    without notes fails the run. If a check fails nothing is published: fix it
    in a PR with a newer version.

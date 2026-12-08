@@ -3,11 +3,10 @@ import { MANIFEST_KIND, PROTOCOL, manifestSchema, type Manifest } from 'kehikot-
 import pkg from './package.json'
 
 /*
- * Who this module is. `bun run rename <name>` rewrites the id, the name, the
- * folder and the port the first time; after that they never change, because the
- * id names the folder its data is kept in (`<project>/.kehikot/example/`).
+ * Who this module is. The id never changes: a host files the module, its
+ * skills and its door under it.
  */
-export const ID = 'kehikot.example'
+export const ID = 'kehikot.map'
 /** The module's version: package.json's, the one place it is written. A release is tagged with it. */
 export const VERSION: string = pkg.version
 
@@ -17,7 +16,7 @@ export const VERSION: string = pkg.version
  * drift up from one never lands on a neighbour's number; a host that installs
  * the module hands it a port of its own (`$PORT`).
  */
-export const PREFERRED_PORT = 9500
+export const PREFERRED_PORT = 8170
 
 /**
  * What this module says about itself, parsed when imported: a manifest no host
@@ -30,34 +29,42 @@ export const DECLARED: Manifest = manifestSchema.parse({
   kind: MANIFEST_KIND,
   protocol: PROTOCOL,
   id: ID,
-  name: 'Example',
+  name: 'Map',
+  icon: 'lucide:map',
   version: VERSION,
-  /* The format of what this module keeps under `.kehikot/`. Raise it only in
-     the release that first writes data an older release cannot read. */
+  /* Map keeps nothing under `.kehikot/`: the spaces, their links and states are the host's, read through `spaces.*`. */
   dataVersion: 1,
-  summary: 'Short notes about the epic you are working on, filed under the parts you picked.',
+  summary: 'The sub-spaces of the space you are in, as a flow: what blocks what, what shares, and where each one stands.',
   /* Where a host files this module in its list, most fitting first. The words are `TAGS` in the protocol. */
-  tags: ['notes'],
+  tags: ['planning', 'agents'],
   /* Composed into every agent's prompt on the canvas: what this module's presence obliges an agent to do. */
   guidance:
-    'This canvas has Example on it: short notes about the epic, each filed under the parts that were picked when it was written. '
-    + 'Read them with `list_notes` before you change what they talk about. You cannot add, finish or remove a note: that is the person\'s.',
+    'This canvas has Map on it: the sub-spaces of a space as a flow, with the links between them (blocks, shares). '
+    + 'Read it with `read_map` before you start work that depends on another space, and link two spaces with `link_spaces` '
+    + '(say why in one line); the person sees your link marked as yours and keeps it or takes it back. Never remove a link the person made.',
   entry: '/app',
-  modes: [{ id: 'example', label: 'Example', scope: 'epic' }],
+  modes: [{ id: 'map', label: 'Map', scope: 'project', scopeSays: 'the sub-spaces of the space the kehikko stands in' }],
   mcp: {
     url: '/mcp',
     transport: 'http',
-    about: 'Read the notes a person keeps about an epic in Example. Read-only.',
+    about: 'The Spaces Map of a project: read_map reads spaces, states and links; link_spaces links two spaces for this conversation, for the person to keep or take back.',
   },
   extensions: { emits: [], consumes: [] },
-  /* parts: every note is anchored to the parts picked when it was written, and the list narrows to the parts picked now. */
-  reacts: ['parts'],
+  /* A space's sub-spaces are spaces, not parts to narrow: the Map shows the space the canvas stands in, whole. */
+  partless: 'The Map shows every sub-space of the space you stand in, as a flow; picking parts does not narrow it.',
+  /* content: it re-reads when the host says the spaces changed (`CONTENT_SPACES`). */
+  reacts: ['content'],
   declares: {
     protocol: `>=${PROTOCOL} <${PROTOCOL + 1}`,
-    /* Only what is called. activity:report for `activity.set`: an open note is in the person's Inbox. */
-    uses: ['activity:report'],
-    /* True because this module keeps material and takes writes: the host frames it on its real
-       origin, so its `/api` calls are same-origin and need no permissive CORS header. */
+    /*
+     * Only what is called:
+     * - spaces:read — `spaces.tree`, `spaces.links`, `spaces.states`, from the page and from the MCP door.
+     * - spaces:links — `spaces.link` (the person's press in the page; an agent's from the door, with its place
+     *   token) and `spaces.parent` (the person's switch of a parent's running of its sub-spaces).
+     * - view:navigate — `view.goto` with a space: Open on the kehikko, on the person's press.
+     */
+    uses: ['spaces:read', 'spaces:links', 'view:navigate'],
+    /* Framed on its real origin, so its page and scripts are same-origin and need no permissive CORS header. */
     storage: true,
     prompt: false,
   },

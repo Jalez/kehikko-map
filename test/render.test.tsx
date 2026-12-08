@@ -1,96 +1,183 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-import type { EpicPart } from 'kehikot-module-protocol'
+import type { SpacesLinkResult } from 'kehikot-module-protocol'
 
 import { Screen } from '../src/app.tsx'
-import type { Api } from '../src/wire/api.ts'
+import { mapOf, type LinkCall } from '../src/map.ts'
+import type { Spaces } from '../src/wire/spaces.ts'
 import type { Host } from '../src/wire/use-kehikot.ts'
-import type { Edit, Note } from '../store.ts'
+import { LINKS, STATES, TREE } from './fixture.ts'
 
 afterEach(cleanup)
-
-const parts: EpicPart[] = [
-  { id: 'design', heading: 'Design', refs: [], picked: false },
-  { id: 'build', heading: 'Build', refs: [], picked: false },
-]
 
 function host(over: Partial<Host> = {}): Host {
   return {
     where: 'hosted',
     project: 'Thesis',
     projectPath: '/work/thesis',
-    epic: 'launch',
-    parts,
-    picked: [],
     theme: 'light',
     header: () => {},
-    activity: () => {},
+    request: () => Promise.reject(new Error('no host in a test')),
+    space: null,
+    spacesStamp: '',
     ...over,
   }
 }
 
-const note = (id: string, text: string, notePart: string[] = [], done = false): Note => ({ id, text, epic: 'launch', parts: notePart, done, at: '2026-10-01T10:00:00Z' })
-
-function fakeApi(notes: Note[], edits: Edit[] = []): Api {
-  return { read: () => Promise.resolve(notes), edit: (_, one) => (edits.push(one), Promise.resolve(notes)) }
+interface Calls {
+  reads: (string | null)[]
+  links: LinkCall[]
+  parents: { space: string[]; runs: boolean }[]
+  opened: string[][]
 }
 
-describe('the screen', () => {
-  test('says where the host put it: project, epic, and "the whole epic" when no part is picked', async () => {
-    render(<Screen host={host()} api={fakeApi([])} />)
-    expect(screen.getByTestId('project').textContent).toBe('Thesis')
-    expect(screen.getByTestId('epic').textContent).toBe('launch')
-    expect(screen.getByTestId('parts').textContent).toBe('the whole epic')
-    await waitFor(() => screen.getByText('No open notes.'))
+function fake(reply: SpacesLinkResult = { outcome: 'changed', why: '', key: null }): Spaces & { calls: Calls } {
+  const calls: Calls = { reads: [], links: [], parents: [], opened: [] }
+  return {
+    calls,
+    read: (top) => (calls.reads.push(top), Promise.resolve(mapOf(TREE, LINKS, STATES))),
+    link: (call) => (calls.links.push(call), Promise.resolve(reply)),
+    parent: (space, runs) => (calls.parents.push({ space, runs }), Promise.resolve({ outcome: 'changed', why: '', mark: runs ? 'on' : 'off' })),
+    open: (path) => (calls.opened.push([...path]), Promise.resolve(null)),
+  }
+}
+
+const node = (key: string) => document.querySelector(`[data-map-node="${key}"]`) as HTMLElement
+
+describe('the Map', () => {
+  test('at Root: the top-level spaces as nodes with name, state and sub-spaces; finished ones folded', async () => {
+    render(<Screen host={host()} spaces={fake()} width={900} />)
+    await waitFor(() => node('design'))
+    expect(screen.getByText('Root', { selector: 'h2' })).toBeDefined()
+    expect([...document.querySelectorAll('[data-map-node]')].map((one) => one.getAttribute('data-map-node'))).toEqual(['design', 'build', 'ship'])
+    expect(node('build').getAttribute('aria-label')).toContain('Build, working')
+    expect(within(node('build')).getByText('2 sub-spaces · 1 needs you · 1 blocked · 0 done')).toBeDefined()
+    expect(within(node('build')).getByRole('img', { name: 'working' })).toBeDefined()
+    expect(screen.getByText('Finished (1)')).toBeDefined()
+    expect(document.querySelector('[data-map-drawn]')).not.toBeNull()
   })
 
-  test('narrows to the picked parts, and says so when the pick leaves nothing', async () => {
-    const picked = parts.map((one) => ({ ...one, picked: one.id === 'build' }))
-    render(<Screen host={host({ parts: picked, picked: ['Build'] })} api={fakeApi([note('a', 'In design', ['design']), note('b', 'Everywhere')])} />)
-    await waitFor(() => screen.getByText('Everywhere'))
-    expect(screen.queryByText('In design')).toBeNull()
-    cleanup()
-    render(<Screen host={host({ parts: picked, picked: ['Build'] })} api={fakeApi([note('a', 'In design', ['design'])])} />)
-    await waitFor(() => screen.getByText('No note is in the picked part.'))
+  test('blocks and shares are drawn as their own lines; a link from deeper down is dotted and said from below', async () => {
+    render(<Screen host={host()} spaces={fake()} width={900} />)
+    await waitFor(() => node('design'))
+    const kinds = [...document.querySelectorAll('[data-map-line]')].map((one) => `${one.getAttribute('data-map-line-kind')}${one.getAttribute('data-map-line-carried') ? ':carried' : ''}`)
+    expect(kinds.sort()).toEqual(['blocks', 'blocks', 'shares:carried'])
+    const edges = screen.getByRole('region', { name: 'Links on this Map' })
+    expect(within(edges).getByText('Build waits for Design')).toBeDefined()
+    expect(within(edges).getByText(/carried from below: Copy shares with UI/)).toBeDefined()
   })
 
-  test('a note is drawn as text, never as markup', async () => {
-    render(<Screen host={host()} api={fakeApi([note('a', '<b>bold</b>')])} />)
+  test('follows the canvas’s space, and the breadcrumb goes back up from Root', async () => {
+    const spaces = fake()
+    const { rerender } = render(<Screen host={host({ space: ['build'] })} spaces={spaces} width={900} />)
+    await waitFor(() => node('build/api'))
+    expect(spaces.calls.reads.at(-1)).toBe('build')
+    fireEvent.click(screen.getByRole('button', { name: 'Back up to the Map of Root' }))
+    await waitFor(() => node('design'))
+    rerender(<Screen host={host({ space: ['design'] })} spaces={spaces} width={900} />)
+    await waitFor(() => node('design/wire'))
+  })
+
+  test('the arrow, a double-click or Enter goes into a node; the canvas is not moved', async () => {
+    const spaces = fake()
+    render(<Screen host={host()} spaces={spaces} width={900} />)
+    await waitFor(() => node('build'))
+    fireEvent.click(screen.getByRole('button', { name: 'Into Build: the Map of its sub-spaces' }))
+    await waitFor(() => node('build/api'))
+    fireEvent.click(screen.getByRole('button', { name: 'Back up to the Map of Root' }))
+    await waitFor(() => node('design'))
+    fireEvent.doubleClick(node('design'))
+    await waitFor(() => node('design/copy'))
+    fireEvent.click(screen.getByRole('button', { name: 'Back up to the Map of Root' }))
+    await waitFor(() => node('ship'))
+    fireEvent.keyDown(node('ship'), { key: 'Enter' })
+    await waitFor(() => screen.getByText('Ship has no sub-spaces yet.'))
+    expect(spaces.calls.opened).toEqual([])
+  })
+
+  test('Open on the kehikko is the person’s own press, with the space', async () => {
+    const spaces = fake()
+    render(<Screen host={host()} spaces={spaces} width={900} />)
+    await waitFor(() => node('ship'))
+    fireEvent.click(screen.getByRole('button', { name: 'Open Ship on the kehikko' }))
+    await waitFor(() => expect(spaces.calls.opened).toEqual([['ship']]))
+  })
+
+  test('re-reads when the host says the spaces changed, and not otherwise', async () => {
+    const spaces = fake()
+    const { rerender } = render(<Screen host={host()} spaces={spaces} width={900} />)
+    await waitFor(() => node('design'))
+    const before = spaces.calls.reads.length
+    rerender(<Screen host={host()} spaces={spaces} width={900} />)
+    rerender(<Screen host={host({ spacesStamp: 'spaces * 2026-12-08T10:00:00Z' })} spaces={spaces} width={900} />)
+    await waitFor(() => expect(spaces.calls.reads.length).toBe(before + 1))
+  })
+
+  test('the person’s link edits are spaces.link calls on their press; a no is said', async () => {
+    const spaces = fake({ outcome: 'declined', why: 'That would make a loop.', key: null })
+    render(<Screen host={host()} spaces={spaces} width={900} />)
+    await waitFor(() => node('design'))
+    fireEvent.click(screen.getByRole('button', { name: 'Take back: Ship waits for Build' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start on its unmerged branch: Build waits for Design' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove: Build waits for Design' }))
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: 'ship' } })
+    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'shares' } })
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: 'design' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Link' }))
+    await waitFor(() => expect(spaces.calls.links.length).toBe(4))
+    expect(spaces.calls.links).toEqual([
+      { act: 'take-back', from: ['build'], to: ['ship'], kind: 'blocks' },
+      { act: 'stack', from: ['design'], to: ['build'], kind: 'blocks' },
+      { act: 'remove', from: ['design'], to: ['build'], kind: 'blocks' },
+      { act: 'add', from: ['ship'], to: ['design'], kind: 'shares' },
+    ])
+    await waitFor(() => screen.getByText('That would make a loop.'))
+  })
+
+  test('the parent switch on a node and on the space shown is spaces.parent', async () => {
+    const spaces = fake()
+    render(<Screen host={host()} spaces={spaces} width={900} />)
+    await waitFor(() => node('build'))
+    fireEvent.click(within(node('build')).getByRole('button', { name: /Sub-spaces: with you/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Sub-spaces: run by it. Root’s conversation/ }))
+    await waitFor(() => expect(spaces.calls.parents).toEqual([{ space: ['build'], runs: true }, { space: [], runs: false }]))
+  })
+
+  test('in a narrow container the sub-spaces are a list in flow order', async () => {
+    render(<Screen host={host()} spaces={fake()} width={240} />)
+    await waitFor(() => node('design'))
+    expect(document.querySelector('[data-map-drawn]')).toBeNull()
+    expect([...document.querySelectorAll('[data-map-list] [data-map-node]')].map((one) => `${one.getAttribute('data-map-node')}:${one.getAttribute('data-map-column')}`)).toEqual(['design:0', 'build:1', 'ship:2'])
+  })
+
+  test('Not done hides the done sub-spaces', async () => {
+    render(<Screen host={host()} spaces={fake()} showing="not-done" width={900} />)
+    await waitFor(() => node('build'))
+    expect(node('design')).toBeNull()
+  })
+
+  test('a name is drawn as text, never as markup', async () => {
+    const spaces = fake()
+    spaces.read = () => Promise.resolve(mapOf({ tree: [{ id: 'x', name: '<b>bold</b>', children: [] }], finished: [] }, { edges: [], off: null }, { states: [], root: { parent: null } }))
+    render(<Screen host={host()} spaces={spaces} width={900} />)
     await waitFor(() => screen.getByText('<b>bold</b>'))
   })
 
-  test('a new note is filed under the parts picked when it was written', async () => {
-    const edits: Edit[] = []
-    const picked = parts.map((one) => ({ ...one, picked: one.id === 'design' }))
-    render(<Screen host={host({ parts: picked, picked: ['Design'] })} api={fakeApi([], edits)} />)
-    await waitFor(() => screen.getByLabelText('A new note'))
-    fireEvent.change(screen.getByLabelText('A new note'), { target: { value: 'Pick a colour' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-    await waitFor(() => expect(edits).toEqual([{ op: 'add', text: 'Pick a colour', epic: 'launch', parts: ['design'] }]))
-  })
-
-  test('the open notes are reported to the Inbox, whole', async () => {
-    const reported: unknown[][] = []
-    render(<Screen host={host({ activity: (items) => reported.push(items) })} api={fakeApi([note('a', 'Open'), note('b', 'Done', [], true)])} />)
-    await waitFor(() => expect(reported.at(-1)?.length).toBe(1))
-  })
-
-  test('each not-ready moment is the shared cover, with nothing to save into', () => {
-    const none = { projectPath: null, project: null, epic: null }
+  test('each not-ready moment is the shared cover', () => {
     for (const [where, state] of [['listening', 'waiting'], ['unhosted', 'unhosted'], ['hosted', 'no-project']] as const) {
-      const { container } = render(<Screen host={host({ ...none, where })} api={fakeApi([])} />)
+      const { container } = render(<Screen host={host({ projectPath: null, project: null, where })} spaces={fake()} />)
       expect(container.querySelector('[data-cover]')?.getAttribute('data-cover')).toBe(state)
-      expect(screen.queryByRole('button', { name: 'Add' })).toBeNull()
       cleanup()
     }
   })
 
-  test('alone, the page draws its own header; hosted, the host does', () => {
-    render(<Screen host={host({ where: 'unhosted' })} api={fakeApi([])} />)
+  test('alone, the page draws its own header; hosted, the host does', async () => {
+    render(<Screen host={host({ where: 'unhosted' })} spaces={fake()} />)
     expect(screen.getByRole('button', { name: /View/ })).toBeDefined()
     cleanup()
-    render(<Screen host={host()} api={fakeApi([])} />)
+    render(<Screen host={host()} spaces={fake()} />)
     expect(screen.queryByRole('button', { name: /View/ })).toBeNull()
+    await act(async () => {})
   })
 })

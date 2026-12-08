@@ -21,8 +21,7 @@ import { PREFERRED_PORT } from './manifest.ts'
  * origin, shows it, and installs it on the person's press (or keeps it installed
  * when they chose that in Settings). This module installs nothing itself.
  *
- * Name every skill after the module (`example`, `example-<verb>`), so a person
- * can tell from `/example…` whose it is.
+ * `design-flow` is the one skill, named by the person for what it does: it designs the flow the Map draws.
  */
 
 export const PLUGIN_DIR = join(import.meta.dirname, 'plugin')
@@ -31,8 +30,8 @@ export const VERSION_SLOT = '{{version}}'
 
 export const OFFERED = [
   {
-    name: 'example',
-    summary: 'Type /example: an agent reads the notes kept about this epic and tells you which are still open.',
+    name: 'design-flow',
+    summary: 'Type /design-flow: an agent reads the sub-spaces of a space and their plans, proposes the flow between them (what blocks what, what shares), asks you where it is unsure, and links them in the Map.',
   },
 ] as const
 

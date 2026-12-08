@@ -1,33 +1,46 @@
-# Example — a Kehikot module
+# Map — a Kehikot module
 
-<!-- One paragraph: what a person gets from this module, in their words. Rewrite it when you make the module yours. -->
-Short notes about the epic you are working on, kept with the project and filed
-under the parts of the epic you had picked when you wrote them.
+The sub-spaces of the space you are in, drawn as a flow: what has to be done
+before what, what shares, and where each one stands. The same at every depth,
+Root included.
 
-- **Follows the parts you pick.** Pick parts in Kehikot's bar and Example shows
-  only the notes written under them; with none picked, the whole epic.
-- **Open notes wait in your Inbox.** Each open note of the epic is in Kehikot's
-  Inbox until you tick it off.
-- **View › Open notes / All notes.** One switch in the container's header.
-- **Agents read, you write.** An agent on the kehikko reads the notes with
-  `list_notes`; adding, finishing and removing are yours.
+- **The space you stand in.** Map shows the direct sub-spaces of the space the
+  kehikko stands in, left to right by what blocks what, and follows you when
+  you move. Each one says its name, its state (needs you, working, blocked,
+  ready, idle, done) and how many sub-spaces it has.
+- **Go in, come back up.** The arrow on a sub-space, a double-click or Enter
+  shows its own Map; the breadcrumb from Root goes back up. Open on the
+  kehikko takes the kehikko there; nothing else moves your view.
+- **Links.** Blocks (the later waits for the earlier) and shares are drawn as
+  their own lines; a link between spaces deeper down is drawn dotted between
+  the two sub-spaces it runs between, "from below". Add a link, remove yours,
+  keep or take back an agent's, and say whether the next may start on an
+  unmerged branch — each on your press.
+- **Who runs the sub-spaces.** The switch on a parent space says whether its
+  conversation runs its sub-spaces or they work with you directly.
+- **Narrow containers.** In a narrow container the sub-spaces are a list in the
+  order the flow runs.
+- **Agents read and link.** An agent on the kehikko reads the Map with
+  `read_map` and links two spaces with `link_spaces`; its links are marked as
+  its own, for you to keep or take back.
 
 ## Skills
 
-<!-- One bullet per skill: what typing it does. Only a person runs a skill. -->
-- **`/example`**: an agent reads the notes of this epic and tells you which are
-  still open. Offered in Kehikot's Settings › Skills like any module's.
+- **`/design-flow`**: an agent reads the sub-spaces of a space (this
+  conversation's, or one you name), proposes the flow between them, asks you
+  where it is unsure, and links them. Offered in Kehikot's Settings › Skills
+  like any module's, and works from every agent module.
 
 ## Data
 
-<!-- Every file this module keeps, and where. Only ever under .kehikot/<folder>/. -->
-- `<project>/.kehikot/example/notes.json` — the notes, with the epic and parts
-  each was written under.
+Map keeps nothing. The spaces, the links between them and what each one is
+doing are the host's (`spaces.json`, `space-links.json`), read and edited
+through the protocol's spaces' map; the host keeps the rules.
 
 ## Try it
 
 1. `bun install`, then `bun run stub`: the module, framed the way Kehikot frames
-   it, with a project, an epic and three parts to pick.
+   it, with a small tree of spaces to stand in and link.
 2. Push the repository to GitHub, then in Kehikot: the modules list › **Install
    from repository…** › `owner/repo`. Kehikot reads it with your own `gh`,
    installs its newest release (or `main`, before the first), and starts it.
@@ -35,7 +48,7 @@ under the parts of the epic you had picked when you wrote them.
 ## Development
 
 ```
-bun test               # the manifest, the doors, the store, the storage boundary, the header, the Inbox, the page
+bun test               # the layout rule, the words, the link calls, the door against a fake host, the skill, the page
 bun run typecheck
 bun run stub           # look at it, framed, without Kehikot
 ```

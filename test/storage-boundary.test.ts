@@ -44,9 +44,9 @@ describe('the storage boundary', () => {
     expect(found).toEqual([])
   })
 
-  test('the store builds its path with the protocol\'s helpers', () => {
-    const store = readFileSync(join(ROOT, 'store.ts'), 'utf8')
-    expect(store).toMatch(/\bmoduleDir\b/)
-    expect(store).toMatch(/\bmoduleFile\b/)
+  test('Map keeps nothing of its own: no source writes a file', () => {
+    /* The spaces, their links and states are the host's, read and edited through spaces.*. */
+    const writes = sources(ROOT).filter((file) => /\b(?:writeFileSync|appendFileSync|mkdirSync|renameSync|Bun\.write)\(/.test(readFileSync(file, 'utf8')))
+    expect(writes.map((file) => relative(ROOT, file))).toEqual([])
   })
 })
