@@ -20,7 +20,7 @@ The space is `$ARGUMENTS` when the person named one (a path such as `auth/login`
 ## Read
 
 1. Call `read_map`, with `spaces` set to the space's top-level space so the steps' turns are worked out. Find the space's DIRECT sub-spaces: they are the nodes of its flow, and links are drawn only between them.
-2. For each sub-space, learn what it is for: its name, its state and why, and — where a module on the kehikko keeps a plan — the plan's steps for it (`read_canvas` says which modules are there and which tools read them). A plan's own order (`from the plan` in `read_map`) is the plan's: never copy it into a link.
+2. For each sub-space, learn what it is for: its name, its state and why, its kehikko, and — where a module on the kehikko keeps a plan — the plan's steps for it (`read_canvas` says which modules are there and which tools read them). `read_map` lists a plan's steps that were not started yet as "a step of a plan": they are no space yet, so they take no link. A plan's own order (`from the plan` in `read_map`) is the plan's: never copy it into a link.
 3. Note the links there already, whose each is (the person's, or an agent's), and the lines `read_map` says are carried from deeper spaces.
 
 ## Propose

@@ -9,7 +9,7 @@ import { linkKey, type SpacesLinksResult, type SpacesStatesResult, type SpacesTr
  *   ├─ Ship                       build/api blocks build/ui (inside Build)
  *   └─ Old (finished)             design/copy shares build/ui (across branches: carried to Root)
  */
-export const TREE: SpacesTreeResult = {
+export const TREE: Omit<SpacesTreeResult, 'root'> = {
   tree: [
     { id: 'design', name: 'Design', children: [{ id: 'wire', name: 'Wireframes', children: [] }, { id: 'copy', name: 'Copy', children: [] }] },
     { id: 'build', name: 'Build', children: [{ id: 'api', name: 'API', children: [] }, { id: 'ui', name: 'UI', children: [] }] },
@@ -41,7 +41,7 @@ export const LINKS: SpacesLinksResult = {
   off: null,
 }
 
-export const STATES: SpacesStatesResult = {
+export const STATES: Omit<SpacesStatesResult, 'steps'> = {
   states: [
     { space: ['design'], state: 'done', why: 'Every conversation finished.', watched: 0, parent: 'on', finished: false },
     { space: ['design', 'wire'], state: 'done', why: '', watched: 0, parent: null, finished: false },
@@ -54,3 +54,21 @@ export const STATES: SpacesStatesResult = {
   ],
   root: { parent: 'on' },
 }
+
+/** 2.134.0: the same tree with each space's kehikko (Build has its own, its sub-spaces use it), and the root's. */
+export const TREE_KEHIKOT: SpacesTreeResult = {
+  ...TREE,
+  tree: TREE.tree.map((node) =>
+    node.id === 'build'
+      ? { ...node, kehikko: { key: 'wide', name: 'Wide', id: 3, own: true }, children: node.children.map((child) => ({ ...child, kehikko: { key: 'wide', name: 'Wide', id: 3, own: false } })) }
+      : { ...node, kehikko: null },
+  ),
+  root: { kehikko: { key: 'main', name: 'Main', id: 1, own: true } },
+}
+
+/** 2.134.0: Build's plan — one step started (in Build › API), two not started yet (ghosts). */
+export const STEPS: SpacesStatesResult['steps'] = [
+  { top: 'build', module: 'kehikot.plans', id: 'api', title: 'API', after: [], space: ['build', 'api'], plan: 'Plans', state: 'you', why: 'Waits for your answer.' },
+  { top: 'build', module: 'kehikot.plans', id: 'docs', title: 'Write the docs', after: ['api'], space: null, plan: 'Plans', state: 'blocked', why: 'It waits for API.' },
+  { top: 'build', module: 'kehikot.plans', id: 'demo', title: 'Demo', after: ['docs'], space: null, plan: 'Plans', state: 'blocked', why: 'It waits for Write the docs.' },
+]

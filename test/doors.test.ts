@@ -6,7 +6,7 @@ import { ASK, MANIFEST, answer, servingAt } from '../doors.ts'
 import { ID } from '../manifest.ts'
 import { MAP_UNFOLD_MOST, mapText, mergedStates } from '../map-door.ts'
 import { mapOf } from '../src/map.ts'
-import { LINKS, STATES, TREE } from './fixture.ts'
+import { LINKS, STATES, STEPS, TREE, TREE_KEHIKOT } from './fixture.ts'
 
 /*
  * A host that holds one project, knows one conversation's place token, and answers the spaces' map (protocol
@@ -36,6 +36,10 @@ ASK.options = {
     if (url.pathname === '/host/is-project') {
       const path = url.searchParams.get('path')
       return Response.json(path === PROJECT ? { ok: true, project: true, path } : { ok: true, project: false })
+    }
+    if (url.pathname === '/host/project-named') {
+      const named = url.searchParams.get('named')
+      return Response.json(named === 'Thesis' || named === 'proj-thesis1' ? { ok: true, project: true, path: PROJECT, id: 'proj-thesis1', name: 'Thesis' } : { ok: true, project: false, why: `${named} is not a project open in Kehikot.` })
     }
     if (url.pathname === '/host/place') return Response.json({ ok: true, place: url.searchParams.get('kehikot-place') === TOKEN ? place : null })
     if (url.pathname === '/host/server-ask') {
@@ -131,6 +135,20 @@ describe('read_map', () => {
     expect(said.text).toContain('worked out in full: design, build, ship, old')
     expect(said.text).toContain('- API (build/api)')
     expect(said.text).not.toContain('- Ship (ship)')
+  })
+
+  test('a project named by its name or id is resolved by the host (2.134.0), and said by its name', async () => {
+    expect((await call('read_map', { project: 'Thesis' }, none)).text).toStartWith('The Spaces Map of Thesis:')
+    expect((await call('read_map', { project: 'proj-thesis1' }, none)).text).toStartWith('The Spaces Map of Thesis:')
+    expect(await call('read_map', { project: 'Nope' }, none)).toEqual({ text: 'Nope is not a project open in Kehikot.', failed: true })
+  })
+
+  test('each space’s kehikko and the plans’ steps not started are in the lines', () => {
+    const text = mapText(mapOf(TREE_KEHIKOT, LINKS, { ...STATES, steps: STEPS }), null, 'Thesis', ['build'])
+    expect(text).toContain('- Build (build, kehikko "Wide")')
+    expect(text).toContain('- API (build/api, kehikko "Wide" (the one of the space above it))')
+    expect(text).toContain('- Write the docs (a step of a plan, docs)')
+    expect(text).toContain('- Write the docs waits for API — from the plan (Plans)')
   })
 
   test('a named folder is asked about; a project the host does not hold, or no place at all, is refused in words', async () => {

@@ -2,7 +2,6 @@ import { basename } from 'node:path'
 
 import {
   DOOR_PLACE_SAYS,
-  DOOR_PROJECT_SAYS,
   LIMITS,
   SHARES_MEANS,
   SPACE_STATE_WORDS,
@@ -142,12 +141,10 @@ async function projectFor(arg: unknown, place: DoorPlace | null): Promise<Asked<
   if (place && (named === place.project || named === place.projectName || named === place.projectId)) {
     return { ok: true, data: { path: place.project, name: place.projectName ?? basename(place.project) } }
   }
-  if (!named.startsWith('/') && !/^[A-Za-z]:[\\/]/.test(named)) {
-    return { ok: false, why: `${DOOR_PROJECT_SAYS.notProject(named)} Name another project than this conversation’s by its folder (an absolute path), as read_canvas and my_place print it.` }
-  }
+  /* A folder, a name or an id: the host resolves it (protocol 2.134.0), one project at most, and its folder is worked on. */
   const found = await resolveDoorProject(named, ASK.options)
   if (!found.ok) return { ok: false, why: found.why }
-  return { ok: true, data: { path: found.path, name: place && found.path === place.project && place.projectName ? place.projectName : basename(found.path) } }
+  return { ok: true, data: { path: found.path, name: found.name ?? (place && found.path === place.project && place.projectName ? place.projectName : basename(found.path)) } }
 }
 
 /* ------------------------------------------------------------------------ *
@@ -159,12 +156,21 @@ export function unfoldedOf(asked: readonly string[], tops: readonly string[]): s
   return [...new Set(asked)].filter((id) => tops.includes(id)).slice(0, MAP_UNFOLD_MOST)
 }
 
-/** Several `spaces.states` answers as one: each unfolded top-level space's rows from the answer that worked it out. Pure. */
-export function mergedStates(base: SpacesStatesResult, unfolded: ReadonlyMap<string, SpacesStatesResult>): SpacesStatesResult {
+type StatesRead = Omit<SpacesStatesResult, 'steps'> & Partial<Pick<SpacesStatesResult, 'steps'>>
+
+/**
+ * Several `spaces.states` answers as one: each unfolded top-level space's rows, and its plans' steps (2.134.0), from
+ * the answer that worked it out. Pure.
+ */
+export function mergedStates(base: StatesRead, unfolded: ReadonlyMap<string, StatesRead>): StatesRead {
   if (!unfolded.size) return base
   const rows = new Map(base.states.map((row) => [nodeKey(row.space), row]))
-  for (const [top, answer] of unfolded) for (const row of answer.states) if (row.space[0] === top) rows.set(nodeKey(row.space), row)
-  return { ...base, states: [...rows.values()] }
+  const steps = [...(base.steps ?? [])]
+  for (const [top, answer] of unfolded) {
+    for (const row of answer.states) if (row.space[0] === top) rows.set(nodeKey(row.space), row)
+    steps.push(...(answer.steps ?? []).filter((step) => step.top === top))
+  }
+  return { ...base, states: [...rows.values()], steps }
 }
 
 /** What a parent space's switch says of it in the agent's lines. */
@@ -186,7 +192,8 @@ export function mapText(map: MapRead, only: string | null, projectName: string, 
   if (map.off) lines.push(map.off)
   const walk = (nodes: readonly MapNode[], depth: number) => {
     for (const node of nodes) {
-      if (keep(node)) lines.push(`${'  '.repeat(depth)}- ${node.name} (${node.key}): ${SPACE_STATE_WORDS[node.state]} — ${node.why}${parentLine(node)}`)
+      const where = node.ghost ? `a step of a plan, ${node.ghost.id}` : `${node.key}${node.kehikko ? `, kehikko ${JSON.stringify(node.kehikko.name || node.kehikko.key)}${node.kehikko.own ? '' : ' (the one of the space above it)'}` : ''}`
+      if (keep(node)) lines.push(`${'  '.repeat(depth)}- ${node.name} (${where}): ${SPACE_STATE_WORDS[node.state]} — ${node.why}${parentLine(node)}`)
       walk(node.children, depth + 1)
     }
   }
@@ -227,7 +234,7 @@ export async function readMap(args: Record<string, unknown>, query: URLSearchPar
   const unfolded = unfoldedOf(wanted, tops)
   const base = await ask('spaces.states', {}, path)
   if (!base.ok) return { text: base.why, failed: true }
-  const worked = new Map<string, SpacesStatesResult>()
+  const worked = new Map<string, StatesRead>()
   for (const top of unfolded) {
     const one = await ask('spaces.states', { space: [top] }, path)
     if (!one.ok) return { text: one.why, failed: true }
