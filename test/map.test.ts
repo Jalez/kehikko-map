@@ -9,7 +9,6 @@ import {
   eachNode,
   flowOf,
   flowOrder,
-  ghostSaid,
   gotoParams,
   kehikkoSaid,
   layoutSpace,
@@ -160,7 +159,7 @@ describe('the person’s edits are spaces.link and spaces.parent calls', () => {
   })
 })
 
-describe('2.134.0 each space’s kehikko, and the plans’ steps not started', () => {
+describe('2.134.0 each space’s kehikko; only spaces are children', () => {
   const full = mapOf(TREE_KEHIKOT, LINKS, { ...STATES, steps: STEPS })
   const build = full.nodes.find((one) => one.key === 'build')!
 
@@ -172,25 +171,41 @@ describe('2.134.0 each space’s kehikko, and the plans’ steps not started', (
     expect(nodeSaid(build)).toContain('Its kehikko: Wide.')
   })
 
-  test('a step with no space is a ghost under its space; the plan’s order to and between ghosts is drawn', () => {
-    expect(build.children.map((one) => [one.key, Boolean(one.ghost)])).toEqual([
-      ['build/api', false],
-      ['build/ui', false],
-      ['build/~kehikot.plans~docs', true],
-      ['build/~kehikot.plans~demo', true],
-    ])
-    const plan = full.edges.filter((one) => one.source === 'plan').map((one) => `${one.from}>${one.to}`)
-    expect(plan).toEqual(['build/api>build/~kehikot.plans~docs', 'build/~kehikot.plans~docs>build/~kehikot.plans~demo'])
+  test('a plan step with no space is not a child, no edge and no "Not linked": a Map holds its real sub-spaces only', () => {
+    expect(build.children.map((one) => one.key)).toEqual(['build/api', 'build/ui'])
+    expect(full.edges.some((one) => one.key.includes('~') || one.from.includes('~') || one.to.includes('~'))).toBe(false)
     const flow = flowOf(full, ['build'])
-    expect(flow.nodes.length).toBe(4)
-    expect(layoutSpace(flow.nodes, flow.edges).columns.get('build/~kehikot.plans~demo')).toBe(2)
-    expect(nodeSaid(build.children[2]!)).toContain(ghostSaid(build.children[2]!.ghost!))
+    expect(flow.nodes.map((one) => one.key)).toEqual(['build/api', 'build/ui'])
+    expect(JSON.stringify(flow.chain)).not.toContain('~')
+    expect(flowOf(full, ['build', '~kehikot.plans~docs']).at).toEqual(['build'])
   })
 
-  test('a ghost is never gone into, and never linked', () => {
-    expect(flowOf(full, ['build', '~kehikot.plans~docs']).at).toEqual(['build'])
-    expect(addCall(build.children[0]!, build.children[2]!, 'blocks')).toBeNull()
-  })
+  /** The same rule at Root, depth 1 and depth 3: no children is no nodes, children with steps beside them is the children. */
+  const DEPTHS: { name: string; at: string[] }[] = [
+    { name: 'Root', at: [] },
+    { name: 'depth 1', at: ['app'] },
+    { name: 'depth 3', at: ['app', 'auth', 'login'] },
+  ]
+  for (const { name, at } of DEPTHS) {
+    const wrap = (children: unknown[]) => {
+      let tree = children
+      for (const id of [...at].reverse()) tree = [{ id, name: id, children: tree }]
+      return tree as SpacesTreeResult['tree']
+    }
+    const step = (id: string, after: string[]) => ({ top: at[0] ?? 'app', module: 'kehikot.plans', id, title: `Step ${id}`, after, space: null, plan: 'Journeys', state: 'blocked' as const, why: 'What delivers it is merged or closed: gh#66.' })
+    test(`${name}: no child spaces is no nodes, even with plan steps; with children, only the children`, () => {
+      const steps = [step('one', []), step('two', ['one'])]
+      const top = at[0] ?? 'app'
+      const none = mapOf({ tree: wrap([]), finished: [] }, { edges: [], off: null }, { states: [], root: { parent: null }, steps: steps.map((one) => ({ ...one, top })) })
+      expect(flowOf(none, at).nodes).toEqual([])
+      expect(eachNode(none.nodes).some((one) => one.key.includes('~'))).toBe(false)
+      const some = mapOf({ tree: wrap([{ id: 'a', name: 'A', children: [] }, { id: 'b', name: 'B', children: [] }]), finished: [] }, { edges: [], off: null }, { states: [], root: { parent: null }, steps: steps.map((one) => ({ ...one, top })) })
+      const flow = flowOf(some, at)
+      expect(flow.nodes.map((one) => one.id)).toEqual(['a', 'b'])
+      expect(flow.edges).toEqual([])
+      expect(flow.chain?.unconnected.every((one) => ['a', 'b'].includes(one.space[one.space.length - 1]!))).toBe(true)
+    })
+  }
 })
 
 describe('the chain of a space (protocol 2.145.0 chainOf), the same at Root and at every depth', () => {

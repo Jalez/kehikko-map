@@ -143,12 +143,12 @@ describe('read_map', () => {
     expect(await call('read_map', { project: 'Nope' }, none)).toEqual({ text: 'Nope is not a project open in Kehikot.', failed: true })
   })
 
-  test('each space’s kehikko and the plans’ steps not started are in the lines', () => {
+  test('each space’s kehikko is in the lines; the plans’ steps with no space are not spaces and are left out', () => {
     const text = mapText(mapOf(TREE_KEHIKOT, LINKS, { ...STATES, steps: STEPS }), null, 'Thesis', ['build'])
     expect(text).toContain('- Build (build, kehikko "Wide")')
     expect(text).toContain('- API (build/api, kehikko "Wide" (the one of the space above it))')
-    expect(text).toContain('- Write the docs (a step of a plan, docs)')
-    expect(text).toContain('- Write the docs waits for API — from the plan (Plans)')
+    expect(text).not.toContain('Write the docs')
+    expect(text).not.toContain('a step of a plan')
   })
 
   test('a named folder is asked about; a project the host does not hold, or no place at all, is refused in words', async () => {

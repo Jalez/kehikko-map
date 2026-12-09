@@ -1,12 +1,12 @@
 import { Activity, ArrowRight, ArrowUpRight, Check, ChevronDown, ChevronRight, CircleHelp, Eye, LayoutGrid, Layers, Lock, Pause, Play, Share2, Workflow, type LucideIcon } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 
 import { SPACE_STATE_WORDS, STATE_ICONS, type HeaderItem, type ParentMark, type PressValue, type SpaceKehikko, type SpaceLinkAct, type SpaceLinkKind, type SpaceState } from 'kehikot-module-protocol'
 import { Cover, coverFor, useServerStanding, useTileSize } from 'kehikot-module-protocol/client/react'
 
 import { HeaderMenus } from '@/components/header-menus'
 import { Button } from '@/components/ui/button'
-import { headerItems, pressed, type Showing } from '@/header'
+import { headerItems, placePressed, pressed, type Place, type Showing } from '@/header'
 import {
   ACT_LABEL,
   BOX,
@@ -20,7 +20,6 @@ import {
   childrenSaid,
   eachNode,
   edgeSaid,
-  ghostSaid,
   kehikkoSaid,
   flowOf,
   flowOrder,
@@ -43,6 +42,9 @@ import { useKehikot, type Host } from '@/wire/use-kehikot'
 
 type Press = { item: string; value?: PressValue }
 
+/** What the page does for the two place items of its header (`placePressed`): set by the Map shown, called by a press. */
+type Acts = { up(depth: number): void; open(): void }
+
 /**
  * The page. It owns every bit of its state: the view the header switch is on, the space whose Map is shown, and the
  * Map as last read. The host draws the header from what is declared here, and is told the whole list again whenever
@@ -51,16 +53,29 @@ type Press = { item: string; value?: PressValue }
 export function App() {
   const [showing, setShowing] = useState<Showing>('all')
   /* One handler for a press from the host's menus and from this page's own copy of them. A sentence is "not taken, and why". */
-  const press = useCallback(({ item, value }: Press) => {
-    const view = pressed(item, value)
-    if (view !== 'all' && view !== 'not-done') return view
-    setShowing(view)
-  }, [])
+  /* The spaces above the Map's, only while it shows one the canvas is not in; the Map reports it, a press acts on it. */
+  const [place, setPlace] = useState<Place>(null)
+  const acts = useRef<Acts | null>(null)
+  const press = useCallback(
+    ({ item, value }: Press) => {
+      if (item === 'up' || item === 'open') {
+        const asked = placePressed(item, value, place)
+        if (typeof asked === 'string') return asked
+        if (asked === 'open') acts.current?.open()
+        else acts.current?.up(asked.up)
+        return
+      }
+      const view = pressed(item, value)
+      if (view !== 'all' && view !== 'not-done') return view
+      setShowing(view)
+    },
+    [place],
+  )
   const host = useKehikot({ onPress: press })
-  const items = useMemo(() => headerItems(showing), [showing])
+  const items = useMemo(() => headerItems(showing, place), [showing, place])
   const { header } = host
   useEffect(() => header(items), [header, items])
-  return <Screen host={host} items={items} showing={showing} onPress={press} />
+  return <Screen host={host} items={items} showing={showing} onPress={press} onPlace={setPlace} acts={acts} />
 }
 
 /** Everything drawn, from a plain `Host`, so a test draws it with a made-up context and a fake `Spaces`. */
@@ -70,6 +85,8 @@ export function Screen({
   items = headerItems('all'),
   showing = 'all',
   onPress = () => {},
+  onPlace,
+  acts,
   width,
 }: {
   host: Host
@@ -77,6 +94,10 @@ export function Screen({
   items?: HeaderItem[]
   showing?: Showing
   onPress?: (press: Press) => void
+  /** Told the spaces above the Map's whenever it shows a space the canvas is not in (null when it does not). */
+  onPlace?: (place: Place) => void
+  /** Where the Map puts what the header's place items do. */
+  acts?: MutableRefObject<Acts | null>
   /** The page's width; measured when not given. */
   width?: number
 }) {
@@ -98,7 +119,7 @@ export function Screen({
         {cover ? (
           <Cover state={cover} name="Map" onRetry={() => setAgain((n) => n + 1)} />
         ) : (
-          <SpacesMap key={`${host.projectPath}:${again}`} host={host} spaces={asks} showing={showing} width={width} />
+          <SpacesMap key={`${host.projectPath}:${again}`} host={host} spaces={asks} showing={showing} width={width} onPlace={onPlace} acts={acts} />
         )}
       </main>
     </div>
@@ -124,7 +145,21 @@ const TONE: Record<SpaceState, string> = {
  * canvas is its own button. It re-reads when the host says the spaces changed, and never scrolls or moves focus on
  * its own: only after the person's press that took away the button they pressed does focus go to the Map itself.
  */
-function SpacesMap({ host, spaces, showing, width: given }: { host: Host; spaces: Spaces; showing: Showing; width?: number | undefined }) {
+function SpacesMap({
+  host,
+  spaces,
+  showing,
+  width: given,
+  onPlace,
+  acts,
+}: {
+  host: Host
+  spaces: Spaces
+  showing: Showing
+  width?: number | undefined
+  onPlace?: ((place: Place) => void) | undefined
+  acts?: MutableRefObject<Acts | null> | undefined
+}) {
   const measured = useTileSize()
   const width = given ?? measured.width
   const followed = host.space ? nodeKey(host.space) : ''
@@ -155,6 +190,10 @@ function SpacesMap({ host, spaces, showing, width: given }: { host: Host; spaces
   const names = useMemo(() => new Map(eachNode(map?.nodes ?? []).map((node) => [node.key, node.name])), [map])
   const shown = showing === 'not-done' ? flow.nodes.filter((node) => node.state !== 'done') : flow.nodes
   const hereName = flow.here?.name ?? ROOT_NAME
+  /* The host's bar already says where the canvas is. Only a Map gone INTO a node shows a space the bar does not. */
+  const drilled = map !== null && flow.at.join('/') !== followed
+  const above = drilled ? flow.crumbs.slice(0, -1) : []
+  const aboveKey = above.map((crumb) => crumb.name).join('\u0000')
   const hereMark = flow.here ? flow.here.parent : (map?.root ?? null)
   const hereKehikko = flow.here ? flow.here.kehikko : (map?.rootKehikko ?? null)
 
@@ -191,25 +230,29 @@ function SpacesMap({ host, spaces, showing, width: given }: { host: Host; spaces
       setSaid(saidError(error))
     }
   }
+  /* Tell the header, and give it what its place items do. A name has no NUL, so the key says when the list changes. */
+  const place = useMemo<Place>(() => (aboveKey ? aboveKey.split('\u0000') : null), [aboveKey])
+  useEffect(() => onPlace?.(place), [onPlace, place])
+  useEffect(() => {
+    if (!acts) return
+    acts.current = { up: (depth) => { const crumb = flow.crumbs[depth]; if (crumb) go(crumb.path) }, open: () => void open(flow.at) }
+    return () => { acts.current = null }
+  })
   /* The sub-spaces linked to no sibling, each with where it would fit in the chain (`flow.chain`): a suggestion, never forced. */
   const alone = new Map((flow.chain?.unconnected ?? []).map((one) => [nodeKey(one.space), unconnectedSaid(one, names)]))
   const handlers: NodeHandlers = { alone, onInto: (node) => go(node.path), onOpen: (node) => void open(node.path), onSwitch: (node, mark) => void switchParent(node.path, mark) }
 
   return (
     <section ref={region} tabIndex={-1} aria-label={`The Map of ${hereName}`} data-map-at={flow.at.join('/')} className="flex min-w-0 flex-col gap-2 outline-none">
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        <Crumbs crumbs={flow.crumbs} onGo={go} />
-        <h2 className="min-w-0 truncate text-sm font-medium" data-map-title>
-          {hereName}
-        </h2>
-        {hereKehikko ? <KehikkoMark kehikko={hereKehikko} /> : null}
-        {hereMark ? <ParentSwitch mark={hereMark} name={hereName} onSwitch={() => void switchParent(flow.at, hereMark)} /> : null}
-        {flow.at.length ? (
-          <Button variant="ghost" size="sm" className="h-6 px-1.5 text-xs" data-map-open={flow.at.join('/')} onClick={() => void open(flow.at)}>
-            <ArrowUpRight aria-hidden className="size-3" /> Open on the kehikko
-          </Button>
-        ) : null}
-      </div>
+      {drilled ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <h2 className="min-w-0 truncate text-sm font-medium" data-map-title>
+            {hereName}
+          </h2>
+          {hereKehikko ? <KehikkoMark kehikko={hereKehikko} /> : null}
+          {hereMark ? <ParentSwitch mark={hereMark} name={hereName} onSwitch={() => void switchParent(flow.at, hereMark)} /> : null}
+        </div>
+      ) : null}
       {map === null ? (
         <p className="text-muted-foreground text-xs" role="status">
           {said || 'Reading the spaces…'}
@@ -238,7 +281,7 @@ function SpacesMap({ host, spaces, showing, width: given }: { host: Host; spaces
             </div>
           )}
           <Links edges={flow.edges} names={names} onAct={(edge, act) => void edit(linkCall(edge, act))} />
-          {spacesOnly(flow.nodes).length > 1 ? <AddLink nodes={spacesOnly(flow.nodes)} onAdd={(call) => void edit(call)} /> : null}
+          {flow.nodes.length > 1 ? <AddLink nodes={flow.nodes} onAdd={(call) => void edit(call)} /> : null}
           <FinishedLine nodes={flow.finished} open={finishedOpen} onOpen={setFinishedOpen} />
           <p className="text-muted-foreground text-[11px]" data-map-legend>
             {LEGEND}
@@ -246,24 +289,6 @@ function SpacesMap({ host, spaces, showing, width: given }: { host: Host; spaces
         </>
       )}
     </section>
-  )
-}
-
-/** The spaces above the one shown, from Root: each goes back up to it. Nothing at Root. */
-function Crumbs({ crumbs, onGo }: { crumbs: readonly { path: string[]; name: string }[]; onGo(path: readonly string[]): void }) {
-  if (crumbs.length < 2) return null
-  return (
-    <nav aria-label="The spaces above this Map" data-map-crumbs className="flex min-w-0 shrink items-center gap-0.5 text-xs">
-      {crumbs.slice(0, -1).map((crumb, index) => (
-        <span key={crumb.path.join('/') || '(root)'} className="flex min-w-0 shrink items-center gap-0.5">
-          {index > 0 ? <span aria-hidden className="text-muted-foreground shrink-0">›</span> : null}
-          <button type="button" className="text-muted-foreground hover:text-foreground min-w-0 truncate" aria-label={`Back up to the Map of ${crumb.name}`} data-map-crumb={crumb.path.join('/')} onClick={() => onGo(crumb.path)}>
-            {crumb.name}
-          </button>
-        </span>
-      ))}
-      <span aria-hidden className="text-muted-foreground shrink-0">›</span>
-    </nav>
   )
 }
 
@@ -277,9 +302,6 @@ function StateBadge({ state }: { state: SpaceState }) {
     </span>
   )
 }
-
-/** The spaces among a Map's nodes: a ghost (a step not started) is no space to link. */
-const spacesOnly = (nodes: readonly MapNode[]): MapNode[] => nodes.filter((node) => !node.ghost)
 
 /** The one kehikko a space uses, by name: its own, or the one above it (said in the tooltip). Text, never a link. */
 function KehikkoMark({ kehikko }: { kehikko: SpaceKehikko }) {
@@ -336,7 +358,7 @@ interface NodeHandlers {
 
 /**
  * A node's own face: its name, marks and state; its why; its kehikko and sub-spaces with Open on the kehikko and the
- * arrow into it. A ghost — a step of a plan with no space yet — says so, and has nothing to go into or open.
+ * arrow into it.
  */
 /** A sub-space linked to no sibling: one word, the suggestion as its tooltip and spoken name. Text, never a link. */
 function Unlinked({ node, said }: { node: MapNode; said: string | undefined }) {
@@ -349,23 +371,6 @@ function Unlinked({ node, said }: { node: MapNode; said: string | undefined }) {
 }
 
 function NodeFace({ node, alone, onInto, onOpen, onSwitch }: { node: MapNode } & NodeHandlers) {
-  if (node.ghost) {
-    return (
-      <>
-        <div className="flex items-center gap-1.5">
-          <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs font-medium italic" data-map-name>
-            {node.name}
-          </span>
-          <Unlinked node={node} said={alone.get(node.key)} />
-          <StateBadge state={node.state} />
-        </div>
-        {node.why ? <p className="text-muted-foreground line-clamp-2 text-[11px] leading-snug">{node.why}</p> : null}
-        <p className="text-muted-foreground mt-auto truncate border-t border-dashed pt-1 text-[10px]" data-map-ghost={node.key}>
-          {ghostSaid(node.ghost)}
-        </p>
-      </>
-    )
-  }
   return (
     <>
       <div className="flex items-center gap-1.5">
@@ -418,7 +423,7 @@ function NodeFace({ node, alone, onInto, onOpen, onSwitch }: { node: MapNode } &
 
 /** Enter on a node (not on a button inside it) goes into it, as its arrow does. */
 const enterGoesInto = (node: MapNode, onInto: (node: MapNode) => void) => (event: React.KeyboardEvent) => {
-  if (event.target !== event.currentTarget || event.key !== 'Enter' || node.ghost) return
+  if (event.target !== event.currentTarget || event.key !== 'Enter') return
   event.preventDefault()
   onInto(node)
 }
@@ -459,9 +464,9 @@ function Drawn({ nodes, edges, ...handlers }: { nodes: readonly MapNode[]; edges
             aria-label={nodeSaid(node)}
             tabIndex={0}
             style={{ left: at.x, top: at.y, width: BOX.width, height: BOX.height }}
-            className={`bg-background focus-visible:ring-primary absolute z-10 flex flex-col gap-1 overflow-hidden rounded-md border px-2 py-1.5 outline-none focus-visible:ring-2 ${node.ghost ? 'border-dashed' : ''}`}
+            className="bg-background focus-visible:ring-primary absolute z-10 flex flex-col gap-1 overflow-hidden rounded-md border px-2 py-1.5 outline-none focus-visible:ring-2"
             data-map-node={node.key}
-            onDoubleClick={() => (node.ghost ? undefined : handlers.onInto(node))}
+            onDoubleClick={() => handlers.onInto(node)}
             onKeyDown={enterGoesInto(node, handlers.onInto)}
           >
             <NodeFace node={node} {...handlers} />
@@ -493,10 +498,10 @@ function FlowList({ nodes, edges, ...handlers }: { nodes: readonly MapNode[]; ed
           aria-label={nodeSaid(node)}
           tabIndex={0}
           style={{ marginLeft: Math.min(column, 4) * 8 }}
-          className={`bg-background focus-visible:ring-primary flex min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5 outline-none focus-visible:ring-2 ${node.ghost ? 'border-dashed' : ''}`}
+          className="bg-background focus-visible:ring-primary flex min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5 outline-none focus-visible:ring-2"
           data-map-node={node.key}
           data-map-column={column}
-          onDoubleClick={() => (node.ghost ? undefined : handlers.onInto(node))}
+          onDoubleClick={() => handlers.onInto(node)}
           onKeyDown={enterGoesInto(node, handlers.onInto)}
         >
           <NodeFace node={node} {...handlers} />
