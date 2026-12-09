@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 
-import { CONTENT_SPACES, contentStamp } from 'kehikot-module-protocol'
+import { CONTENT_SPACES, contentStamp, type ContextAgent } from 'kehikot-module-protocol'
 import { useHost, type Host as ProtocolHost } from 'kehikot-module-protocol/client/react'
 import type { HostEvents } from 'kehikot-module-protocol/client'
 
@@ -17,6 +17,11 @@ export interface Host extends Pick<ProtocolHost, 'where' | 'project' | 'projectP
   space: string[] | null
   /** Moves when, and only when, what `spaces.*` answer may have changed. */
   spacesStamp: string
+  /**
+   * The agent a person on this kehikko talks to and how it spells a skill (`context.agent`, protocol 2.149.0), for the
+   * words of the get-started panel only. Null when the host does not say: both spellings are shown.
+   */
+  agent: ContextAgent | null
 }
 
 export function useKehikot(events: HostEvents = {}): Host {
@@ -25,9 +30,13 @@ export function useKehikot(events: HostEvents = {}): Host {
   const spaceKey = path ? path.map((step) => step.id).join('/') : ''
   const space = useMemo(() => (spaceKey ? spaceKey.split('/') : null), [spaceKey])
   const spacesStamp = contentStamp(host.context?.content, { sources: [CONTENT_SPACES] })
+  const said = host.context?.agent ?? null
+  const agentName = said?.name ?? null
+  const agentPrefix = said?.skillPrefix
+  const agent = useMemo<ContextAgent | null>(() => (agentName ? { name: agentName, ...(agentPrefix ? { skillPrefix: agentPrefix } : {}) } : null), [agentName, agentPrefix])
   const { where, project, projectPath, theme, header, request } = host
   return useMemo(
-    () => ({ where, project, projectPath, theme, header, request, space, spacesStamp }),
-    [where, project, projectPath, theme, header, request, space, spacesStamp],
+    () => ({ where, project, projectPath, theme, header, request, space, spacesStamp, agent }),
+    [where, project, projectPath, theme, header, request, space, spacesStamp, agent],
   )
 }

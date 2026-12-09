@@ -17,7 +17,8 @@ import {
   nodeSaid,
   parentCall,
   subSpacesSaid,
-  unconnectedSaid,
+  activityOf,
+  unlinked,
   whoseOf,
 } from '../src/map.ts'
 import type { SpacesTreeResult } from 'kehikot-module-protocol'
@@ -119,6 +120,14 @@ describe('a node and a line in words', () => {
     expect(childrenSaid(map.nodes[0]!)).toBe('2 sub-spaces · 2 done')
   })
 
+  test('a node's face says what is going on only when something is: someone waits, works, or it waits for a space', () => {
+    expect(activityOf({ state: 'working', why: 'A conversation here is at work.' })).toBe('A conversation here is at work.')
+    expect(activityOf({ state: 'you', why: 'A conversation here waits for you.' })).toBe('A conversation here waits for you.')
+    expect(activityOf({ state: 'blocked', why: 'It waits for Design.' })).toBe('It waits for Design.')
+    for (const state of ['idle', 'ready', 'done'] as const) expect(activityOf({ state, why: 'Nobody is on it, and it waits for nothing.' })).toBeNull()
+    expect(activityOf({ state: 'working', why: '' })).toBeNull()
+  })
+
   test('a line says who waits for whom and whose it is', () => {
     const [mine, agents] = flowOf(map, []).edges
     expect(edgeSaid(mine!, names)).toBe('Build waits for Design')
@@ -176,7 +185,6 @@ describe('2.134.0 each space’s kehikko; only spaces are children', () => {
     expect(full.edges.some((one) => one.key.includes('~') || one.from.includes('~') || one.to.includes('~'))).toBe(false)
     const flow = flowOf(full, ['build'])
     expect(flow.nodes.map((one) => one.key)).toEqual(['build/api', 'build/ui'])
-    expect(JSON.stringify(flow.chain)).not.toContain('~')
     expect(flowOf(full, ['build', '~kehikot.plans~docs']).at).toEqual(['build'])
   })
 
@@ -203,7 +211,7 @@ describe('2.134.0 each space’s kehikko; only spaces are children', () => {
       const flow = flowOf(some, at)
       expect(flow.nodes.map((one) => one.id)).toEqual(['a', 'b'])
       expect(flow.edges).toEqual([])
-      expect(flow.chain?.unconnected.every((one) => ['a', 'b'].includes(one.space[one.space.length - 1]!))).toBe(true)
+      expect(unlinked(flow)).toBe(true)
     })
   }
 })
@@ -227,27 +235,20 @@ describe('the chain of a space (protocol 2.145.0 chainOf), the same at Root and 
     )
   }
   for (const { name, at } of DEPTHS) {
-    test(`${name}: the boxes stand and list in the chain's order, and the one linked to no sibling is flagged with where it fits`, () => {
+    test(`${name}: the boxes stand and list in the chain's order; a space with any line is not unlinked`, () => {
       const read = chained(at)
       const flow = flowOf(read, at)
-      expect(flow.chain!.order.map((one) => one.at(-1))).toEqual(['a', 'c', 'b', 'd'])
       expect(flowOrder(flow.nodes, flow.edges).map((one) => `${one.node.id}:${one.column}`)).toEqual(['a:0', 'c:0', 'b:1', 'd:0'])
       const layout = layoutSpace(flow.nodes, flow.edges)
       expect(layout.columns.get([...at, 'b'].join('/'))).toBe(1)
-      expect(flow.chain!.unconnected).toEqual([{ space: [...at, 'd'], after: [...at, 'b'] }])
-      const said = new Map(eachNode(read.nodes).map((node) => [node.key, node.name]))
-      expect(unconnectedSaid(flow.chain!.unconnected[0]!, said)).toBe(
-        'Not linked to any sibling. It would fit after B. Sub-spaces work best one after another; leave it unlinked only when it depends on none of the others.',
-      )
-      expect(flow.chain!.next).toEqual([...at, 'c'])
+      expect(unlinked(flow)).toBe(false)
     })
   }
 
-  test('with nothing linked, the first would start the chain; one sub-space alone is never flagged', () => {
+  test('with nothing linked, two or more sub-spaces are unlinked; one alone never is', () => {
     const bare = mapOf({ tree: [{ id: 'x', name: 'X', children: [] }, { id: 'y', name: 'Y', children: [] }], finished: [] }, { edges: [], off: null }, { states: [], root: { parent: null } })
-    const chain = flowOf(bare, []).chain!
-    expect(unconnectedSaid(chain.unconnected[0]!, new Map())).toStartWith('Not linked to any sibling. It would start the chain.')
+    expect(unlinked(flowOf(bare, []))).toBe(true)
     const one = mapOf({ tree: [{ id: 'x', name: 'X', children: [] }], finished: [] }, { edges: [], off: null }, { states: [], root: { parent: null } })
-    expect(flowOf(one, []).chain!.unconnected).toEqual([])
+    expect(unlinked(flowOf(one, []))).toBe(false)
   })
 })

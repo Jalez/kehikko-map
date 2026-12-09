@@ -16,6 +16,7 @@ what follows is how THIS repository is built, and the rules a change here keeps.
 | `map-door.ts` | `read_map` and `link_spaces`: the host door's tools, asked of the host with `askHost` (`spaces.*`). |
 | `src/map.ts` | THE rules: the three reads as one Map (`mapOf`), the Map of one space (`flowOf`), the layout (`layoutSpace`), every word, and the person's edits as calls. Pure. |
 | `src/wire/spaces.ts` | The page's `spaces.*` and `view.goto` calls. |
+| `skills-offered.ts` | Which skills, and which fill the Map's blank (`starts`). Pure: the page's get-started panel reads it too. |
 | `skills.ts`, `plugin/skills/<name>/SKILL.md` | The Claude Code skills offered, served with the real origin filled in. |
 | `src/header.ts` | What goes in the container's header: a pure function of state. |
 | `src/app.tsx` | The page. `Screen` renders from a plain `Host`, so tests need no host. |

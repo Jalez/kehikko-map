@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 
 import { SPACE_STATE_WORDS, STATE_ICONS, type HeaderItem, type ParentMark, type PressValue, type SpaceKehikko, type SpaceLinkAct, type SpaceLinkKind, type SpaceState } from 'kehikot-module-protocol'
 import { Cover, coverFor, useServerStanding, useTileSize } from 'kehikot-module-protocol/client/react'
+import { GetStarted } from 'kehikot-module-protocol/client/ui'
 
 import { HeaderMenus } from '@/components/header-menus'
 import { Button } from '@/components/ui/button'
@@ -10,12 +11,13 @@ import { headerItems, placePressed, pressed, type Place, type Showing } from '@/
 import {
   ACT_LABEL,
   BOX,
+  GET_STARTED_LEDE,
   LEGEND,
   NARROW,
   ROOT_NAME,
   STACKED_SAID,
-  UNCONNECTED_LABEL,
   actsOn,
+  activityOf,
   addCall,
   childrenSaid,
   eachNode,
@@ -29,7 +31,7 @@ import {
   nodeSaid,
   parentCall,
   parentSaid,
-  unconnectedSaid,
+  unlinked,
   watchedSaid,
   whoseOf,
   type FlowEdge,
@@ -38,6 +40,7 @@ import {
   type MapRead,
 } from '@/map'
 import { saidError, spacesOf, type Spaces } from '@/wire/spaces'
+import { PAGE_SKILLS } from '../skills-offered.ts'
 import { useKehikot, type Host } from '@/wire/use-kehikot'
 
 type Press = { item: string; value?: PressValue }
@@ -240,9 +243,9 @@ function SpacesMap({
     acts.current = { up: (depth) => { const crumb = flow.crumbs[depth]; if (crumb) go(crumb.path) }, open: () => void open(flow.at) }
     return () => { acts.current = null }
   })
-  /* The sub-spaces linked to no sibling, each with where it would fit in the chain (`flow.chain`): a suggestion, never forced. */
-  const alone = new Map((flow.chain?.unconnected ?? []).map((one) => [nodeKey(one.space), unconnectedSaid(one, names)]))
-  const handlers: NodeHandlers = { alone, onInto: (node) => go(node.path), onOpen: (node) => void open(node.path), onSwitch: (node, mark) => void switchParent(node.path, mark) }
+  const handlers: NodeHandlers = { onInto: (node) => go(node.path), onOpen: (node) => void open(node.path), onSwitch: (node, mark) => void switchParent(node.path, mark) }
+  /* No line between these sub-spaces yet: an unlinked sub-space is the normal state, not a warning. The page offers the skill that orders them, and keeps the legend for when there is a line to explain. */
+  const noLinks = unlinked(flow)
 
   return (
     <section ref={region} tabIndex={-1} aria-label={`The Map of ${hereName}`} data-map-at={flow.at.join('/')} className="flex min-w-0 flex-col gap-2 outline-none">
@@ -271,6 +274,13 @@ function SpacesMap({
               {said}
             </p>
           ) : null}
+          {noLinks ? (
+            <div data-map-get-started>
+              <GetStarted manifest={PAGE_SKILLS} agent={host.agent}>
+                {GET_STARTED_LEDE}
+              </GetStarted>
+            </div>
+          ) : null}
           {shown.length === 0 ? (
             <p className="text-muted-foreground text-xs" data-map-empty>
               {flow.nodes.length ? 'Every sub-space here is done.' : flow.at.length ? `${hereName} has no sub-spaces yet.` : 'No spaces yet.'}
@@ -285,21 +295,23 @@ function SpacesMap({
           <Links edges={flow.edges} names={names} onAct={(edge, act) => void edit(linkCall(edge, act))} />
           {flow.nodes.length > 1 ? <AddLink nodes={flow.nodes} onAdd={(call) => void edit(call)} /> : null}
           <FinishedLine nodes={flow.finished} open={finishedOpen} onOpen={setFinishedOpen} />
-          <p className="text-muted-foreground text-[11px]" data-map-legend>
-            {LEGEND}
-          </p>
+          {flow.edges.length ? (
+            <p className="text-muted-foreground text-[11px]" data-map-legend>
+              {LEGEND}
+            </p>
+          ) : null}
         </>
       )}
     </section>
   )
 }
 
-/** One state as a badge: the icon, its word the tooltip and the spoken name. Never colour alone. */
-function StateBadge({ state }: { state: SpaceState }) {
+/** One state as a badge: the icon, its word the spoken name, its word and why the tooltip. Never colour alone. */
+function StateBadge({ state, why }: { state: SpaceState; why: string }) {
   const Icon = ICONS[STATE_ICONS[state]] ?? Pause
   const word = SPACE_STATE_WORDS[state]
   return (
-    <span role="img" aria-label={word} title={word} data-state-badge={state} className={`inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-current ${TONE[state]}`}>
+    <span role="img" aria-label={word} title={why ? `${word}: ${why}` : word} data-state-badge={state} className={`inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-current ${TONE[state]}`}>
       <Icon aria-hidden className="size-2.5" />
     </span>
   )
@@ -351,28 +363,17 @@ function ParentSwitch({ mark, name, onSwitch, quiet = false }: { mark: ParentMar
 }
 
 interface NodeHandlers {
-  /** What a sub-space linked to no sibling says, by its key (`unconnectedSaid`). */
-  alone: ReadonlyMap<string, string>
   onInto(node: MapNode): void
   onOpen(node: MapNode): void
   onSwitch(node: MapNode, mark: ParentMark): void
 }
 
 /**
- * A node's own face: its name, marks and state; its why; its kehikko and sub-spaces with Open on the kehikko and the
- * arrow into it.
+ * A node's own face: its name, marks and state; what is going on there, only when something is (`activityOf`); its
+ * kehikko and sub-spaces with Open on the kehikko and the arrow into it.
  */
-/** A sub-space linked to no sibling: one word, the suggestion as its tooltip and spoken name. Text, never a link. */
-function Unlinked({ node, said }: { node: MapNode; said: string | undefined }) {
-  if (!said) return null
-  return (
-    <span title={said} aria-label={said} className="shrink-0 rounded border border-dashed px-1 text-[10px] text-amber-700 dark:text-amber-400" data-map-unconnected={node.key}>
-      {UNCONNECTED_LABEL}
-    </span>
-  )
-}
-
-function NodeFace({ node, alone, onInto, onOpen, onSwitch }: { node: MapNode } & NodeHandlers) {
+function NodeFace({ node, onInto, onOpen, onSwitch }: { node: MapNode } & NodeHandlers) {
+  const activity = activityOf(node)
   return (
     <>
       <div className="flex items-center gap-1.5">
@@ -381,10 +382,13 @@ function NodeFace({ node, alone, onInto, onOpen, onSwitch }: { node: MapNode } &
         </span>
         {node.parent ? <ParentSwitch mark={node.parent} name={node.name} onSwitch={() => onSwitch(node, node.parent!)} quiet /> : null}
         <WatchedEye n={node.watched} />
-        <Unlinked node={node} said={alone.get(node.key)} />
-        <StateBadge state={node.state} />
+        <StateBadge state={node.state} why={node.why} />
       </div>
-      {node.why ? <p className="text-muted-foreground line-clamp-2 text-[11px] leading-snug">{node.why}</p> : null}
+      {activity ? (
+        <p className="text-muted-foreground line-clamp-2 text-[11px] leading-snug" data-map-activity={node.key}>
+          {activity}
+        </p>
+      ) : null}
       <div className="mt-auto flex items-center gap-1 border-t border-dashed pt-1">
         {node.kehikko ? <KehikkoMark kehikko={node.kehikko} /> : null}
         <span className="text-muted-foreground min-w-0 flex-1 truncate text-[10px]" data-map-under={node.key}>

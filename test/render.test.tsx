@@ -23,6 +23,7 @@ function host(over: Partial<Host> = {}): Host {
     request: () => Promise.reject(new Error('no host in a test')),
     space: null,
     spacesStamp: '',
+    agent: null,
     ...over,
   }
 }
@@ -242,25 +243,70 @@ describe('the Map', () => {
       spaces.read = () => Promise.resolve(mapOf(TREE_KEHIKOT, LINKS, { ...STATES, steps: STEPS }))
       const { unmount } = render(<Screen host={host({ space: ['ship'] })} spaces={spaces} width={width} />)
       await waitFor(() => screen.getByText('Ship has no sub-spaces yet.'))
-      expect(document.querySelector('[data-map-node], [data-map-unconnected], [data-map-ghost]')).toBeNull()
+      expect(document.querySelector('[data-map-node], [data-map-get-started], [data-map-ghost]')).toBeNull()
       unmount()
     }
   })
 
-  test('a sub-space linked to no sibling carries “Not linked”, its tooltip saying where it would fit; a linked one carries none', async () => {
+  /** Eight sub-spaces, none linked, every one idle: what the person met on a space with eight sub-spaces. */
+  function eightUnlinked(): Spaces & { calls: Calls } {
+    const spaces = fake()
+    const tree = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((id) => ({ id, name: `Step ${id.toUpperCase()}`, children: [] }))
+    const states = tree.map((one) => ({ space: [one.id], state: 'idle' as const, why: 'Nobody is on it, and it waits for nothing.', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' }))
+    spaces.read = () => Promise.resolve(mapOf({ tree, finished: [] }, { edges: [], off: null }, { states, root: { parent: null } }))
+    return spaces
+  }
+
+  test('sub-spaces with no links: the get-started panel above the cards names the ordering skill; no legend, no “Not linked”, no idle line', async () => {
+    for (const width of [900, 380, 280, 200]) {
+      const { unmount } = render(<Screen host={host()} spaces={eightUnlinked()} width={width} />)
+      await waitFor(() => node('h'))
+      const panel = document.querySelector('[data-map-get-started]') as HTMLElement
+      expect(panel).not.toBeNull()
+      /* Above the cards: the panel comes before the drawing or the list. */
+      const cards = document.querySelector('[data-map-list], [data-map-drawn]') as HTMLElement
+      expect(panel.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(within(panel).getByText('/order-sub-spaces')).toBeDefined()
+      expect(panel.textContent).toContain('None of these sub-spaces is linked yet.')
+      expect(within(panel).getByRole('button', { name: 'Copy /order-sub-spaces' })).toBeDefined()
+      /* No "Ask the agent": Map does not ask the host to start conversations (no services:call). */
+      expect(within(panel).queryByRole('button', { name: /Ask the agent/ })).toBeNull()
+      expect(document.querySelector('[data-map-legend]')).toBeNull()
+      expect(document.body.textContent).not.toContain('Not linked')
+      expect(document.body.textContent).not.toContain('Nobody is on it')
+      expect(document.querySelector('[data-map-activity]')).toBeNull()
+      /* The why is still said: in the badge's tooltip and the node's spoken name. */
+      expect(node('a').getAttribute('aria-label')).toContain('Nobody is on it, and it waits for nothing.')
+      unmount()
+    }
+  })
+
+  test('the panel spells the command the way the kehikko’s agent runs skills', async () => {
+    render(<Screen host={host({ agent: { name: 'Codex', skillPrefix: '$' } })} spaces={eightUnlinked()} width={900} />)
+    await waitFor(() => node('h'))
+    const panel = document.querySelector('[data-map-get-started]') as HTMLElement
+    expect(within(panel).getByText('$order-sub-spaces')).toBeDefined()
+    expect(panel.textContent).toContain('Type $order-sub-spaces in Codex.')
+  })
+
+  test('once links exist: no panel, the legend, and a card says what is going on only when something is', async () => {
     render(<Screen host={host()} spaces={fake()} width={900} />)
     await waitFor(() => node('design'))
-    expect(document.querySelector('[data-map-unconnected]')).toBeNull()
-    cleanup()
+    expect(document.querySelector('[data-map-get-started]')).toBeNull()
+    expect(document.querySelector('[data-map-legend]')).not.toBeNull()
+    expect(within(node('build')).getByText('A conversation is working.')).toBeDefined()
+    expect(within(node('ship')).getByText('Waits for Build.')).toBeDefined()
+    /* Design is done: its badge says so, and its card adds no line. */
+    expect(node('design').querySelector('[data-map-activity]')).toBeNull()
+    expect(within(node('design')).getByRole('img', { name: 'done' }).getAttribute('title')).toBe('done: Every conversation finished.')
+  })
+
+  test('one sub-space alone has nothing to link: no panel', async () => {
     const spaces = fake()
-    const two = ['x', 'y', 'z'].map((id) => ({ id, name: id.toUpperCase(), children: [] }))
-    const link = { key: 'x>y', from: ['x'], to: ['y'], kind: 'blocks' as const, source: 'link' as const, at: null, by: null, session: null, why: null, stacked: false, plan: null }
-    spaces.read = () => Promise.resolve(mapOf({ tree: two, finished: [] }, { edges: [link], off: null }, { states: [], root: { parent: null } }))
+    spaces.read = () => Promise.resolve(mapOf({ tree: [{ id: 'x', name: 'X', children: [] }], finished: [] }, { edges: [], off: null }, { states: [], root: { parent: null } }))
     render(<Screen host={host()} spaces={spaces} width={900} />)
-    await waitFor(() => node('z'))
-    expect([...document.querySelectorAll('[data-map-unconnected]')].map((one) => one.getAttribute('data-map-unconnected'))).toEqual(['z'])
-    const badge = within(node('z')).getByText('Not linked')
-    expect(badge.getAttribute('title')).toStartWith('Not linked to any sibling. It would fit after Y.')
+    await waitFor(() => node('x'))
+    expect(document.querySelector('[data-map-get-started]')).toBeNull()
   })
 
   test('a name is drawn as text, never as markup', async () => {

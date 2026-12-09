@@ -32,11 +32,11 @@ describe('the manifest', () => {
     expect(new Set(uses).size).toBe(uses.length)
   })
 
-  test('points at doors it answers, and offers the design-flow skill', () => {
+  test('points at doors it answers, and offers its skills', () => {
     expect([MANIFEST.entry, MANIFEST.health, MANIFEST.mcp?.url]).toEqual(['/app', '/healthz', '/mcp'])
     expect(MANIFEST.declares.storage).toBe(true)
-    /* The person named the one skill for what it does, not after the module. */
-    expect((MANIFEST.declares.skills ?? []).map((skill) => skill.name)).toEqual(['design-flow'])
+    /* Each skill is named for what it does, not after the module. */
+    expect((MANIFEST.declares.skills ?? []).map((skill) => skill.name)).toEqual(['order-sub-spaces', 'design-flow'])
     for (const skill of MANIFEST.declares.skills ?? []) expect(isSkillName(skill.name)).toBe(true)
   })
 

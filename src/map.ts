@@ -16,7 +16,6 @@ import {
   type SpacesLinksResult,
   type SpacesStatesResult,
   type SpacesTreeResult,
-  type Unconnected,
 } from 'kehikot-module-protocol'
 
 /**
@@ -173,12 +172,6 @@ export interface Flow {
   /** Its children the person finished: folded under one "Finished" line. */
   finished: MapNode[]
   edges: FlowEdge[]
-  /**
-   * The space's sub-spaces as its chain to done (the protocol's `chainOf`, 2.145.0): their order, the ones linked to no
-   * sibling with where each would fit, what is next. Read from the same blocks links and plan order the host reads it
-   * from, so the Map says what my_place and the Inbox say. Null with no such space.
-   */
-  chain: SpaceChain | null
 }
 
 /** The "after" edges of a Map: its blocks lines (the links and the plans' order), as `chainOf` takes them. */
@@ -238,7 +231,6 @@ export function flowOf(map: Pick<MapRead, 'nodes' | 'edges'>, at: readonly strin
     line.carried!.push(edge)
     carried.set(key, line)
   }
-  const states = new Map(eachNode(map.nodes).map((node) => [node.key, node.state]))
   return {
     at: path,
     crumbs,
@@ -246,7 +238,6 @@ export function flowOf(map: Pick<MapRead, 'nodes' | 'edges'>, at: readonly strin
     nodes: level.filter((one) => !one.finished),
     finished: level.filter((one) => one.finished),
     edges: [...lines, ...carried.values()],
-    chain: chainOf(map.nodes, afterEdges(map.edges), path, (ids) => states.get(nodeKey(ids)) === 'done'),
   }
 }
 
@@ -384,16 +375,23 @@ export function nodeSaid(node: MapNode): string {
 }
 
 /**
- * What a sub-space linked to no sibling says (`chain.unconnected`), with where it would fit: a suggestion, never forced.
- * `names` by node key.
+ * The states whose why a node's face shows: something is true of it now — a conversation waits for the person or is
+ * at work, or it waits for another space. An idle, ready or done space says nothing under its name: that is the
+ * normal state, and its badge already names it. Its why stays in its spoken name (`nodeSaid`) and the badge's tooltip.
  */
-export function unconnectedSaid(one: Unconnected, names: ReadonlyMap<string, string>): string {
-  const where = one.after ? `It would fit after ${names.get(nodeKey(one.after)) ?? one.after.at(-1)}.` : 'It would start the chain.'
-  return `Not linked to any sibling. ${where} Sub-spaces work best one after another; leave it unlinked only when it depends on none of the others.`
+const ACTIVE: ReadonlySet<SpaceState> = new Set(['you', 'working', 'blocked'])
+
+/** The line under a node's name, or null when nothing is going on there. Pure. */
+export function activityOf(node: Pick<MapNode, 'state' | 'why'>): string | null {
+  return ACTIVE.has(node.state) && node.why ? node.why : null
 }
 
-/** The badge of a sub-space linked to no sibling. */
-export const UNCONNECTED_LABEL = 'Not linked'
+/**
+ * Whether a space's sub-spaces have no links at all between them: no blocks, no shares, nothing carried from below,
+ * no plan's order. Then the page offers the skill that orders them (`GetStarted`), and holds back the legend until
+ * there is a line for it to explain. Fewer than two sub-spaces have nothing to link.
+ */
+export const unlinked = (flow: Pick<Flow, 'nodes' | 'edges'>): boolean => flow.nodes.length > 1 && flow.edges.length === 0
 
 /** What a stacked line's icon says, as its tooltip and spoken name. */
 export const STACKED_SAID = 'Stacked: the later may start on the earlier’s unmerged branch once its run finished its turn; never rebased by Kehikot.'
@@ -422,6 +420,9 @@ export function edgeSaid(edge: Pick<MapEdge, 'from' | 'to' | 'kind'>, names: Rea
   const to = names.get(edge.to) ?? edge.to
   return edge.kind === 'blocks' ? `${to} waits for ${from}` : `${from} shares with ${to}`
 }
+
+/** The one sentence above the skill that orders the sub-spaces, when none of them is linked yet (`unlinked`). */
+export const GET_STARTED_LEDE = 'None of these sub-spaces is linked yet. An agent can put them in order, one after another to done, and link them for you.'
 
 /** The legend under the Map. */
 export const LEGEND = `Blocks: the later space waits until the earlier is done. Shares: ${SHARES_MEANS} Sibling spaces share without a line. A dotted line marked “from below” stands for links between spaces inside the two it joins.`
