@@ -22,7 +22,7 @@ import { Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { LABEL_MAX, NODE, labelSize, layoutOf, type Direction, type Point } from '@/layout'
-import { connectChoices, edgeAbout, edgeSaid, edgeTags, flowOrder, neighboursOf, nodeSaid, subStatesSaid, TAG_SAID, type FlowEdge, type MapNode } from '@/map'
+import { connectChoices, edgeSaid, edgeTags, edgeTold, flowOrder, neighboursOf, nodeSaid, subStatesSaid, type FlowEdge, type MapNode } from '@/map'
 import { EdgeMenuItems, EdgeTagWords, NodeButtons, NodeMenuItems, StateBadge, useActs } from '@/parts'
 
 /**
@@ -69,7 +69,6 @@ export function FlowCanvas({
   theme: 'light' | 'dark'
 }) {
   const acts = useActs()
-  const arrow = `map-arrow-${useId().replace(/:/g, '')}`
   const [open, setOpen] = useState<string | null>(null)
   const [pending, setPending] = useState<{ from: MapNode; to: MapNode } | null>(null)
 
@@ -109,9 +108,9 @@ export function FlowCanvas({
       edges.flatMap((edge) => {
         const line = layout.lines.get(edge.key)
         if (!line) return []
-        return [{ id: edge.key, type: 'link', source: edge.from, target: edge.to, focusable: false, selectable: false, ...(edge.kind === 'blocks' ? { markerEnd: arrow } : {}), data: { edge, path: line.path, label: line.label } }]
+        return [{ id: edge.key, type: 'link', source: edge.from, target: edge.to, focusable: false, selectable: false, data: { edge, path: line.path, label: line.label } }]
       }),
-    [edges, layout, arrow],
+    [edges, layout],
   )
   const byKey = useMemo(() => new Map(nodes.map((node) => [node.key, node])), [nodes])
   const onConnect = (connection: Connection) => {
@@ -125,14 +124,6 @@ export function FlowCanvas({
   return (
     <OpenLine.Provider value={{ open, set: setOpen }}>
       <div className="relative h-full min-h-0 w-full" data-map-canvas data-map-direction={direction}>
-        {/* Only the arrow's definition: no size, nothing drawn, and never in the way of a press (a line's label sits above it). */}
-        <svg aria-hidden className="pointer-events-none absolute size-0 overflow-hidden">
-          <defs>
-            <marker id={arrow} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-              <path d="M0 0L10 5L0 10z" className="fill-foreground" />
-            </marker>
-          </defs>
-        </svg>
         <ReactFlow
           nodes={flowNodes}
           edges={flowEdges}
@@ -284,19 +275,28 @@ export function dashOf(edge: Pick<FlowEdge, 'kind' | 'carried'>): string | undef
  * why under it when there is one, and the words of its tags. The label is the button that opens the line's menu; its
  * tooltip says the rest.
  */
-const LinkEdgeView = memo(function LinkEdgeView({ id, data, markerEnd }: EdgeProps<LinkFlowEdge>) {
+const LinkEdgeView = memo(function LinkEdgeView({ id, data }: EdgeProps<LinkFlowEdge>) {
   const acts = useActs()
   const line = useContext(OpenLine)
+  const arrow = `map-arrow-${useId().replace(/:/g, '')}`
   if (!data) return null
   const { edge, path, label } = data
   const said = edgeSaid(edge, acts.names)
-  const about = edgeAbout(edge, acts.names)
+  const told = edgeTold(edge, acts.names)
   const why = edge.carried ? null : edge.why
   return (
     <>
+      {/* A waits-for line's arrow, defined inside the line's own group: no other element on the canvas for it. */}
+      {edge.kind === 'blocks' ? (
+        <defs>
+          <marker id={arrow} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+            <path d="M0 0L10 5L0 10z" className="fill-foreground" />
+          </marker>
+        </defs>
+      ) : null}
       <BaseEdge
         path={path}
-        markerEnd={markerEnd}
+        markerEnd={edge.kind === 'blocks' ? `url(#${arrow})` : undefined}
         interactionWidth={16}
         className={edge.kind === 'blocks' ? 'stroke-foreground/70' : 'stroke-muted-foreground'}
         style={{ strokeWidth: 1.5, strokeDasharray: dashOf(edge), strokeLinecap: edge.carried ? 'round' : undefined }}
@@ -316,7 +316,7 @@ const LinkEdgeView = memo(function LinkEdgeView({ id, data, markerEnd }: EdgePro
                   <button
                     type="button"
                     className="bg-background hover:bg-accent focus-visible:ring-ring flex max-w-full min-w-0 flex-col items-center rounded-sm border px-1.5 py-0.5 text-[11px] leading-tight outline-none focus-visible:ring-2"
-                    aria-label={[said, ...about, ...edgeTags(edge).map((tag) => TAG_SAID[tag].means)].join('. ')}
+                    aria-label={told}
                     data-map-edge={edge.key}
                     data-map-edge-kind={edge.kind}
                   >
@@ -328,7 +328,7 @@ const LinkEdgeView = memo(function LinkEdgeView({ id, data, markerEnd }: EdgePro
                   </button>
                 </DropdownMenuTrigger>
               </TooltipTrigger>
-              <TooltipContent className="max-w-64">{[said, ...about, ...edgeTags(edge).map((tag) => TAG_SAID[tag].means)].join(' · ')}</TooltipContent>
+              <TooltipContent className="max-w-64">{told}</TooltipContent>
             </Tooltip>
             <DropdownMenuContent align="center" data-map-edge-menu={edge.key}>
               <EdgeMenuItems edge={edge} />

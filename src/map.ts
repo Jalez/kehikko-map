@@ -483,6 +483,14 @@ export function edgeAbout(edge: FlowEdge, names: ReadonlyMap<string, string>): s
   ].filter(Boolean)
 }
 
+/**
+ * A line said whole, for its label's accessible name and its tooltip: its sentence, then `edgeAbout`. Each tag drawn
+ * on it is one of those lines in a word, so the tags add nothing here.
+ */
+export function edgeTold(edge: FlowEdge, names: ReadonlyMap<string, string>): string {
+  return [`${edgeSaid(edge, names)}.`, ...edgeAbout(edge, names)].join(' ')
+}
+
 /** The lines and tags drawn on a Map, for its legend: only what is there to explain, in a fixed order. */
 export type LegendEntry = SpaceLinkKind | EdgeTag
 

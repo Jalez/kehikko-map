@@ -105,7 +105,10 @@ describe('the Map is a flow canvas', () => {
     expect(lines).toHaveLength(3)
     for (const line of lines) {
       expect(line.getAttribute('d')).toStartWith('M')
-      expect(line.getAttribute('marker-end')).toMatch(/^url\('#map-arrow-/)
+      /* The arrow it ends in is defined beside it, in the line's own group. */
+      const marker = /^url\(#(map-arrow-[^)]+)\)$/.exec(line.getAttribute('marker-end') ?? '')?.[1]
+      expect(marker).toBeDefined()
+      expect(line.parentElement!.querySelector(`marker[id="${marker}"]`)).not.toBeNull()
       expect((line as SVGPathElement).style.strokeDasharray).toBe('')
     }
   })

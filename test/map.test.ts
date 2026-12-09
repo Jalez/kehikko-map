@@ -13,6 +13,7 @@ import {
   declinedSaid,
   drawnEdges,
   edgeAbout,
+  edgeTold,
   edgeSaid,
   edgeTags,
   eachNode,
@@ -196,6 +197,9 @@ describe('a line in words: who waits for whom, why, and a word for what else it 
     expect(edgeSaid(carried, names)).toBe('Build and Design share work')
     expect(edgeTags(carried)).toEqual(['inside'])
     expect(edgeAbout(carried, names)).toEqual(['Set between spaces inside these two: Copy and UI share work. Change it there.'])
+    /* Said whole for a screen reader and the tooltip: sentences, each ended once. */
+    expect(edgeTold(mine!, names)).toBe('Build waits for Design.')
+    expect(edgeTold(agents!, names)).toBe('Ship waits for Build. Why: Ship needs the build. Added by Claude, not kept yet. Ship may start on Build’s unmerged branch.')
   })
 
   test('the legend explains only what is drawn, in a fixed order', () => {
