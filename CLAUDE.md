@@ -14,8 +14,8 @@ what follows is how THIS repository is built, and the rules a change here keeps.
 | `serve.ts`, `build.ts` | How it runs once installed: `bun run build` compiles the page into `dist/` and stamps the commit, and `serve.ts` (`start`) serves it on the same doors. A release ships that as its ready-built bundle. `start` never runs Vite (`test/serving.test.ts`, `bun run check:serving`). |
 | `vite.config.ts` | The dev server (`bun run dev`, and `run.sh` in a checkout with no build of its commit). |
 | `map-door.ts` | `read_map` and `link_spaces`: the host door's tools, asked of the host with `askHost` (`spaces.*`). |
-| `src/map.ts` | THE rules: the three reads as one Map (`mapOf`), the Map of one space (`flowOf`), the layout (`layoutSpace`), every word, and the person's edits as calls. Pure. |
-| `src/wire/spaces.ts` | The page's `spaces.*` and `view.goto` calls. |
+| `src/map.ts` | THE rules: the three reads as one Map (`mapOf`), the Map of one space (`flowOf`), the numbered path (`roadmapOf`), a card's badge and buttons (`badgeOf`, `actionsOf`), every word including every error (`failureSaid`, `readFailSaid`, `callSaid`), and the person's edits as calls. Pure. |
+| `src/wire/spaces.ts` | The page's `spaces.*`, `view.goto` and `services.call` (Start / Stop) calls; the tree and links are asked again only on spaces news. |
 | `skills-offered.ts` | Which skills the Map offers, and `PAGE_SKILLS`: what its get-started panel lists, the host's `kehikko-spaces` skill (ordering sub-spaces is the host's job; the Map is a view and never ships its own copy). |
 | `skills.ts`, `plugin/skills/<name>/SKILL.md` | The Claude Code skills offered, served with the real origin filled in. |
 | `src/header.ts` | What goes in the container's header: a pure function of state. |
@@ -30,14 +30,20 @@ what follows is how THIS repository is built, and the rules a change here keeps.
   the files. Should Map ever keep data, it goes under `<project>/.kehikot/map/`
   with the protocol's `moduleDir`/`moduleFile`; `test/storage-boundary.test.ts`
   and Kehikot's `check:storage` fail on anything else.
-- **Whose an edit is.** A `spaces.link` or `spaces.parent` from the page is the
-  person's and is asked only from their press. A `spaces.link` from the door is
+- **Whose an edit is.** A `spaces.link`, a Start or a Stop from the page is the
+  person's and is asked only from their press (Start and Stop go through
+  Kehikot's own dialog every time; no header item starts anything, and no
+  `agents: true` on one). A `spaces.link` from the door is
   an agent's: a server call carrying the conversation's place token, never
   `keep` or `take-back`. The host enforces `linkRefusal`, provenance and pace;
   never re-implement or bypass them here.
 - **The door's words are the host's.** `read_map` and `link_spaces` keep the
   names, arguments and sentences the host's door gave them, so an agent sees no
   difference; change them only together with the host's.
+- **Ask the host little.** One read at a time, again only on `CONTENT_SPACES`
+  (news during a read asks for one more after it); `spaces.tree` and
+  `spaces.links` are kept per news stamp, so going into a card asks only for
+  states. Never a timer. `test/tree-asks.test.ts` holds it.
 - **Never move the view.** The Map follows the canvas's space and re-reads on
   `CONTENT_SPACES`; nothing scrolls, re-centres or moves focus unasked. Going
   into a node moves the Map only; Open on the kehikko (`view.goto`) is its own press.

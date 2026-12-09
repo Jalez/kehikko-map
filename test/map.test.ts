@@ -1,27 +1,39 @@
 import { describe, expect, test } from 'bun:test'
 
 import {
-  NARROW,
+  actionsOf,
   actsOn,
   addCall,
+  badgeOf,
+  callSaid,
   childrenSaid,
+  declinedSaid,
   edgeSaid,
+  editorCall,
   eachNode,
+  failureSaid,
   flowOf,
   flowOrder,
   gotoParams,
   kehikkoSaid,
-  layoutSpace,
   linkCall,
+  linkNote,
   mapOf,
   nodeSaid,
-  parentCall,
+  offSaid,
+  primaryLoud,
+  readFailSaid,
+  roadmapOf,
+  startBody,
+  stopBody,
   subSpacesSaid,
+  subStatesSaid,
   activityOf,
+  toReview,
   unlinked,
-  whoseOf,
 } from '../src/map.ts'
-import type { SpacesTreeResult } from 'kehikot-module-protocol'
+import { SERVICE_CALL_SAYS, type SpacesTreeResult } from 'kehikot-module-protocol'
+import { HostRefused } from 'kehikot-module-protocol/client'
 import { LINKS, STATES, STEPS, TREE, TREE_KEHIKOT } from './fixture.ts'
 
 const map = mapOf(TREE, LINKS, STATES)
@@ -75,18 +87,37 @@ describe('the Map of a space is its direct children as a flow', () => {
   })
 })
 
-describe('the layout runs left to right by what blocks what', () => {
-  test('a child stands one column right of what it waits for; shares move nothing', () => {
+describe('the sub-spaces are a numbered path: the order IS the "waits for" links', () => {
+  test('each step is numbered by what it waits for; shares move nothing', () => {
     const flow = flowOf(map, [])
-    const layout = layoutSpace(flow.nodes, flow.edges)
-    expect([...layout.columns.entries()]).toEqual([
-      ['design', 0],
-      ['build', 1],
-      ['ship', 2],
-    ])
-    for (const line of layout.lines.filter((one) => one.edge.kind === 'blocks' && !one.edge.carried)) {
-      expect(layout.boxes.get(line.edge.to)!.x).toBeGreaterThan(layout.boxes.get(line.edge.from)!.x)
-    }
+    const { steps, loose } = roadmapOf(flow.nodes, flow.edges)
+    expect(steps.map((one) => `${one.number} ${one.node.name}`)).toEqual(['1 Design', '2 Build', '3 Ship'])
+    expect(loose).toEqual([])
+    /* Each waits for the one just above it: the arrow says so, and no card adds an "After" line. */
+    expect(steps.map((one) => one.followsAbove)).toEqual([false, true, true])
+    /* The shares line carried up from inside is said on both cards it joins. */
+    expect(steps[0]!.shares.map((one) => one.name)).toEqual(['Build'])
+    expect(steps[1]!.shares.map((one) => one.name)).toEqual(['Design'])
+  })
+
+  test('a step that waits for more than the one above says what it comes after; one no link orders is loose', () => {
+    const tree = ['a', 'b', 'c', 'd'].map((id) => ({ id, name: id.toUpperCase(), children: [] }))
+    const link = (from: string, to: string) => ({ key: `${from}>${to}`, from: [from], to: [to], kind: 'blocks' as const, source: 'link' as const, at: null, by: null, session: null, why: null, stacked: false, plan: null })
+    const read = mapOf({ tree, finished: [] }, { edges: [link('a', 'c'), link('b', 'c')], off: null }, { states: [], root: { parent: null } })
+    const flow = flowOf(read, [])
+    const { steps, loose } = roadmapOf(flow.nodes, flow.edges)
+    expect(steps.map((one) => `${one.number} ${one.node.id}`)).toEqual(['1 a', '1 b', '2 c'])
+    expect(steps[2]!.followsAbove).toBe(false)
+    expect(steps[2]!.after.map((one) => one.id)).toEqual(['a', 'b'])
+    expect(loose.map((one) => one.id)).toEqual(['d'])
+  })
+
+  test('a done step hidden by the Show switch is still what the next one waits for', () => {
+    const flow = flowOf(map, [])
+    const shown = flow.nodes.filter((one) => one.state !== 'done')
+    const { steps } = roadmapOf(shown, flow.edges, flow.nodes)
+    expect(steps.map((one) => one.node.name)).toEqual(['Build', 'Ship'])
+    expect(steps[0]!.after.map((one) => one.name)).toEqual(['Design'])
   })
 
   test('a loop, which the host refuses, cannot run away', () => {
@@ -101,45 +132,116 @@ describe('the layout runs left to right by what blocks what', () => {
       },
       { states: [], root: { parent: null } },
     )
-    const layout = layoutSpace(loop.nodes, loop.edges)
-    for (const column of layout.columns.values()) expect(column).toBeLessThan(2)
+    for (const { column } of flowOrder(loop.nodes, loop.edges)) expect(column).toBeLessThan(2)
   })
 
-  test('the narrow list is the same children in flow order', () => {
+  test('the path is the children in flow order, whatever order the tree has them in', () => {
     const flow = flowOf(map, [])
     expect(flowOrder([...flow.nodes].reverse(), flow.edges).map((one) => `${one.node.key}:${one.column}`)).toEqual(['design:0', 'build:1', 'ship:2'])
-    expect(NARROW).toBeGreaterThan(300)
   })
 })
 
-describe('a node and a line in words', () => {
-  test('a node says its name, state, why, sub-spaces and parent switch', () => {
-    const build = map.nodes[1]!
-    expect(nodeSaid(build)).toBe('Build, working, A conversation is working., 2 sub-spaces · 1 needs you · 1 blocked · 0 done, Sub-spaces: with you')
-    expect(subSpacesSaid(map.nodes[2]!)).toBe('no sub-spaces')
-    expect(childrenSaid(map.nodes[0]!)).toBe('2 sub-spaces · 2 done')
+describe('a card in words: a labelled badge, never an icon alone', () => {
+  test('each state is a word; a blocked space names what it waits for', () => {
+    const named = (state: Parameters<typeof badgeOf>[0]['state']) => badgeOf({ state, why: '' }).label
+    expect(['you', 'working', 'ready', 'idle', 'done'].map((one) => named(one as never))).toEqual(['Needs you', 'Working', 'Ready to start', 'Not started', 'Done'])
+    expect(badgeOf({ state: 'blocked', why: 'Waits for Build.' }, [{ name: 'Build', state: 'working' }]).label).toBe('Waiting for Build')
+    /* What it waits for is done (or not on this Map): the host's why is the tooltip, the badge says Blocked. */
+    expect(badgeOf({ state: 'blocked', why: 'Waits for a review.' }, [{ name: 'Design', state: 'done' }])).toEqual({ label: 'Blocked', tone: 'quiet', title: 'Blocked: Waits for a review.' })
+    expect(badgeOf({ state: 'you', why: '' }).tone).toBe('strong')
   })
 
-  test('a node’s face says what is going on only when something is: someone waits, works, or it waits for a space', () => {
+  test('a node says its name, its badge’s word, why and sub-spaces', () => {
+    const build = map.nodes[1]!
+    expect(nodeSaid(build)).toBe('Build, Working, A conversation is working., 2 sub-spaces · 1 needs you · 1 blocked · 0 done')
+    expect(subSpacesSaid(map.nodes[2]!)).toBe('no sub-spaces')
+    expect(childrenSaid(map.nodes[0]!)).toBe('2 sub-spaces · 2 done')
+    expect(subStatesSaid(map.nodes[0]!)).toBe('all done')
+    expect(subStatesSaid(build)).toBe('1 needs you · 1 waiting · 0 of 2 done')
+    expect(subStatesSaid(map.nodes[2]!)).toBeNull()
+  })
+
+  test('a card says what is going on only when something is; a blocked one only when its badge cannot', () => {
     expect(activityOf({ state: 'working', why: 'A conversation here is at work.' })).toBe('A conversation here is at work.')
     expect(activityOf({ state: 'you', why: 'A conversation here waits for you.' })).toBe('A conversation here waits for you.')
-    expect(activityOf({ state: 'blocked', why: 'It waits for Design.' })).toBe('It waits for Design.')
+    expect(activityOf({ state: 'blocked', why: 'It waits for Design.' }, [{ name: 'Design', state: 'working' }])).toBeNull()
+    expect(activityOf({ state: 'blocked', why: 'It waits for a review.' })).toBe('It waits for a review.')
     for (const state of ['idle', 'ready', 'done'] as const) expect(activityOf({ state, why: 'Nobody is on it, and it waits for nothing.' })).toBeNull()
     expect(activityOf({ state: 'working', why: '' })).toBeNull()
   })
 
-  test('a line says who waits for whom and whose it is', () => {
-    const [mine, agents] = flowOf(map, []).edges
-    expect(edgeSaid(mine!, names)).toBe('Build waits for Design')
-    expect(whoseOf(mine!)).toBe('yours')
-    expect(whoseOf(agents!)).toBe('an agent’s: Claude — “Ship needs the build”')
-    const carried = flowOf(map, []).edges.find((one) => one.carried)!
-    expect(whoseOf(carried)).toContain('carried from below: 1 link')
-    expect(edgeSaid(carried, names)).toBe('Build shares with Design')
+  test('the buttons: Start where nobody is on it; Stop only for work Map started; Open everywhere', () => {
+    expect(actionsOf('idle', false)).toEqual(['start', 'open'])
+    expect(actionsOf('ready', false)).toEqual(['start', 'open'])
+    expect(actionsOf('working', false)).toEqual(['open'])
+    expect(actionsOf('working', true)).toEqual(['stop', 'open'])
+    expect(actionsOf('you', true)).toEqual(['open', 'stop'])
+    expect(actionsOf('blocked', false)).toEqual(['open'])
+    expect(actionsOf('done', true)).toEqual(['open'])
+    expect([primaryLoud('done'), primaryLoud('blocked'), primaryLoud('idle')]).toEqual([false, false, true])
+  })
+
+  test('Start asks for a conversation in that space, the same words at every depth; Stop names the space', () => {
+    const api = map.nodes[1]!.children[0]!
+    const body = startBody(api)
+    expect(body.title).toBe('Work on API')
+    expect(body.space).toEqual(['build', 'api'])
+    expect(body.brief).toContain('“API”')
+    expect(body.brief).not.toMatch(/claude|codex|\/kehikko/i)
+    expect(startBody(map.nodes[0]!).brief.replace('Design', 'API')).toBe(body.brief)
+    expect(stopBody(api)).toEqual({ forSpace: ['build', 'api'] })
   })
 })
 
-describe('the person’s edits are spaces.link and spaces.parent calls', () => {
+describe('a link in words: only where it matters', () => {
+  test('a line says who waits for whom; a short note only for an agent’s, a stacked, a carried or a plan’s', () => {
+    const [mine, agents] = flowOf(map, []).edges
+    expect(edgeSaid(mine!, names)).toBe('Build waits for Design')
+    expect(linkNote(mine!, names)).toBeNull()
+    expect(linkNote(agents!, names)).toBe('Added by Claude: “Ship needs the build” Can start before Build is merged.')
+    const carried = flowOf(map, []).edges.find((one) => one.carried)!
+    expect(linkNote(carried, names)).toBe('Set between spaces inside these two. Change it there.')
+    expect(edgeSaid(carried, names)).toBe('Build shares with Design')
+    expect(toReview(flowOf(map, []).edges)).toBe(1)
+  })
+
+  test('no developer words reach the person', () => {
+    const said = flowOf(map, []).edges.map((one) => `${edgeSaid(one, names)} ${linkNote(one, names) ?? ''}`).join(' ')
+    for (const word of ['carried from below', 'Stacked', 'yours', 'an agent’s', 'unmerged branch', 'rebased']) expect(said).not.toContain(word)
+  })
+})
+
+describe('what went wrong, in one line: what happened and what to do', () => {
+  const silent = new HostRefused({ reason: 'silent', error: 'The host was asked spaces.states and had not answered 12 seconds later.' })
+  test('a timeout says try again, with no method name or seconds', () => {
+    const said = failureSaid('read the spaces', silent)
+    expect(said).toBe('Kehikot did not answer in time, so Map could not read the spaces. Try again.')
+    expect(said).not.toMatch(/spaces\.states|seconds/)
+  })
+
+  test('a read Kehikot was too busy to answer says so plainly: the map updates when it does', () => {
+    expect(readFailSaid(silent)).toBe('Kehikot is busy and didn’t answer; the map will update when it does.')
+    expect(readFailSaid(new HostRefused({ reason: 'failed', error: 'No project here' }))).toBe('Map could not read the spaces. No project here.')
+  })
+
+  test('a host too old says update Kehikot; a page nobody greeted says reload; anything else keeps the host’s sentence', () => {
+    expect(failureSaid('change the link', new HostRefused({ reason: 'unknown-method', error: 'x' }))).toBe('This Kehikot is too old to change the link. Update Kehikot, then try again.')
+    expect(failureSaid('read the spaces', new HostRefused({ reason: 'silent', error: 'Nothing has greeted this page, so there is nobody to ask.' }))).toBe('Map is not connected to Kehikot yet, so it could not read the spaces. Reload the container.')
+    expect(failureSaid('open Build', new HostRefused({ reason: 'failed', error: 'That space is gone' }))).toBe('Map could not open Build. That space is gone.')
+    expect(failureSaid('open Build', new Error(''))).toBe('Map could not open Build. Try again.')
+  })
+
+  test('a refused link, unreadable links, and what Start and Stop came to', () => {
+    expect(declinedSaid('A space cannot link to itself.')).toBe('Not changed. A space cannot link to itself.')
+    expect(offSaid('space-links.json is not valid JSON; fix or remove it')).toBe('The links of this project cannot be read, so no order is shown. space-links.json is not valid JSON; fix or remove it.')
+    expect(callSaid('start', { outcome: 'asked', why: '', answer: null })).toEqual({ text: 'Choose the agent and confirm in Kehikot’s dialog.', alert: false })
+    expect(callSaid('start', { outcome: 'unavailable', why: SERVICE_CALL_SAYS.none, answer: null })?.text).toBe('No agent is in use here to start it. Put an agent module on this kehikko, then press Start again.')
+    expect(callSaid('start', { outcome: 'declined', why: 'Nothing was done: this takes a press in the module’s page, just before.', answer: null })).toEqual({ text: 'Not started. Nothing was done: this takes a press in the module’s page, just before.', alert: true })
+    expect(callSaid('stop', { outcome: 'answered', why: '', answer: { outcome: 'notYours', why: 'x' } })?.text).toBe('Map can stop only work it started. Open the space to stop this one.')
+  })
+})
+
+describe('the person’s edits are spaces.link calls', () => {
   test('a person’s link can be stacked or removed; an agent’s kept or taken back; a carried one is changed below', () => {
     const [mine, agents] = flowOf(map, []).edges
     expect(actsOn(mine!)).toEqual(['stack', 'remove'])
@@ -156,10 +258,11 @@ describe('the person’s edits are spaces.link and spaces.parent calls', () => {
     expect(addCall(design!, design!, 'blocks')).toBeNull()
   })
 
-  test('the parent switch turns running off when on, and on otherwise; the root is []', () => {
-    expect(parentCall(['build'], 'on')).toEqual({ space: ['build'], runs: false })
-    expect(parentCall(['build'], 'off')).toEqual({ space: ['build'], runs: true })
-    expect(parentCall([], 'stopped')).toEqual({ space: [], runs: true })
+  test('the editor’s “Ship waits for Build” runs from Build to Ship; “shares with” from the first to the second', () => {
+    const [design, build, ship] = map.nodes
+    expect(editorCall(ship!, 'blocks', build!)).toEqual({ act: 'add', from: ['build'], to: ['ship'], kind: 'blocks' })
+    expect(editorCall(ship!, 'shares', design!)).toEqual({ act: 'add', from: ['ship'], to: ['design'], kind: 'shares' })
+    expect(editorCall(ship!, 'blocks', ship!)).toBeNull()
   })
 
   test('opening a space goes to it with its epic; Root is no one space', () => {
@@ -239,8 +342,9 @@ describe('the chain of a space (protocol 2.145.0 chainOf), the same at Root and 
       const read = chained(at)
       const flow = flowOf(read, at)
       expect(flowOrder(flow.nodes, flow.edges).map((one) => `${one.node.id}:${one.column}`)).toEqual(['a:0', 'c:0', 'b:1', 'd:0'])
-      const layout = layoutSpace(flow.nodes, flow.edges)
-      expect(layout.columns.get([...at, 'b'].join('/'))).toBe(1)
+      const { steps, loose } = roadmapOf(flow.nodes, flow.edges)
+      expect(steps.map((one) => `${one.number} ${one.node.id}`)).toEqual(['1 a', '1 c', '2 b'])
+      expect(loose.map((one) => one.id)).toEqual(['d'])
       expect(unlinked(flow)).toBe(false)
     })
   }

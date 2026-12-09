@@ -1,27 +1,31 @@
 # Map — a Kehikot module
 
-The sub-spaces of the space you are in, drawn as a flow: what has to be done
-before what, what shares, and where each one stands. The same at every depth,
-Root included.
+The sub-spaces of the space you are in, as a roadmap: a numbered path, first to
+last, where each one stands, and a button to get each one running. The same at
+every depth, Root included.
 
-- **The space you stand in.** Map shows the direct sub-spaces of the space the
-  kehikko stands in, left to right by what blocks what, and follows you when
-  you move. Each one says its name, its state (needs you, working, blocked,
-  ready, idle, done), the kehikko it uses (its own, or the one of the space
-  above it) and how many sub-spaces it has. Only spaces are drawn:
-  a plan's steps belong to the plan's module and refs to the tracker.
-- **Go in, come back up.** The arrow on a sub-space, a double-click or Enter
-  shows its own Map; the header's Go menu goes back up and its Open on the
-  kehikko takes the kehikko there; nothing else moves your view.
-- **Links.** Blocks (the later waits for the earlier) and shares are drawn as
-  their own lines; a link between spaces deeper down is drawn dotted between
-  the two sub-spaces it runs between, "from below". Add a link, remove yours,
-  keep or take back an agent's, and say whether the next may start on an
-  unmerged branch — each on your press.
-- **Who runs the sub-spaces.** The switch on a parent space says whether its
-  conversation runs its sub-spaces or they work with you directly.
-- **Narrow containers.** In a narrow container the sub-spaces are a list in the
-  order the flow runs.
+- **The path.** Map shows the direct sub-spaces of the space the kehikko stands
+  in, numbered in their order, with an arrow where one waits for the one above
+  it — the order IS the "waits for" links. Each card says its name and its
+  status in words ("Done", "Working", "Needs you", "Waiting for Build", "Not
+  started"), what is going on only when something is, and how its own
+  sub-spaces stand. Sub-spaces no link orders yet are listed under it. Only
+  spaces are drawn: a plan's steps belong to the plan's module and refs to the
+  tracker.
+- **Run from the Map.** Start on a card asks Kehikot to start agent work in that
+  space; Kehikot's own dialog asks you which agent, and whether, every time.
+  While the work Map started runs, the card offers Stop. Open takes the kehikko
+  there. No agent can press Start.
+- **Go in, come back up.** "2 sub-spaces" on a card shows its own Map; the
+  header's Go menu goes back up and its Open on the kehikko takes the kehikko
+  there; nothing else moves your view.
+- **Edit links.** Folded under one button, which says how many links an agent
+  added for you to review: each link in words, Remove yours, Keep or Take back
+  an agent's, let a step start before the merge, and add one with three
+  pickers ("Ship" "waits for" "Build").
+- **Kind to a busy Kehikot.** One read at a time, again only when Kehikot says
+  the spaces changed; going into a card asks for no new tree. A slow answer
+  keeps the Map with "Updating…"; every problem is one plain line.
 - **Agents read and link.** An agent on the kehikko reads the Map with
   `read_map` and links two spaces with `link_spaces`; its links are marked as
   its own, for you to keep or take back.
@@ -54,7 +58,7 @@ through the protocol's spaces' map; the host keeps the rules.
 ## Development
 
 ```
-bun test               # the layout rule, the words, the link calls, the door against a fake host, the skill, the page
+bun test               # the path rule, the words, the link calls, the door against a fake host, the skill, the page
 bun run typecheck
 bun run stub           # look at it, framed, without Kehikot
 ```

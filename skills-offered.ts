@@ -26,7 +26,7 @@ export const PAGE_SKILLS = {
     skills: [
       {
         name: HOST_ROADMAP_SKILL,
-        summary: 'Makes these sub-spaces a roadmap, one after another to done: names each for what it delivers, regroups where that helps, and links them. It asks you before it changes their shape.',
+        summary: 'Plans the sub-spaces of a space, or puts the ones it has in order, one after another to done, and links them. It asks you before it changes anything.',
         version: 'host',
         starts: true as const,
       },
