@@ -6,6 +6,7 @@ import { skillPath, skillTextIssue, type ModuleSkill } from 'kehikot-module-prot
 import { originFor, preferred } from 'kehikot-module-protocol/serve'
 
 import { PREFERRED_PORT } from './manifest.ts'
+import { OFFERED } from './skills-offered.ts'
 
 /**
  * The Claude Code skills this module offers (protocol 2.5.0, `declares.skills`).
@@ -21,19 +22,15 @@ import { PREFERRED_PORT } from './manifest.ts'
  * origin, shows it, and installs it on the person's press (or keeps it installed
  * when they chose that in Settings). This module installs nothing itself.
  *
- * `design-flow` is the one skill, named by the person for what it does: it designs the flow the Map draws.
+ * Which skills is `OFFERED` in `skills-offered.ts`. None fills the Map's blank: what the page offers there is the
+ * host's own `kehikko-spaces` skill (`PAGE_SKILLS`), which the Map does not serve.
  */
+
+export { OFFERED }
 
 export const PLUGIN_DIR = join(import.meta.dirname, 'plugin')
 export const ORIGIN_SLOT = '{{origin}}'
 export const VERSION_SLOT = '{{version}}'
-
-export const OFFERED = [
-  {
-    name: 'design-flow',
-    summary: 'Type /design-flow: an agent reads the sub-spaces of a space and their plans, proposes the flow between them (what blocks what, what shares), asks you where it is unsure, and links them in the Map.',
-  },
-] as const
 
 const LOOPBACK_ORIGIN = /^http:\/\/127\.0\.0\.1:\d{1,5}$/
 

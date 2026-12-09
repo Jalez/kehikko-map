@@ -15,3 +15,7 @@ dist
 .kehikot
 
 .DS_Store
+
+# The visual fixture's build and pictures (.github/workflows/visual.yml): made in CI, never committed.
+visual/out
+visual/shots

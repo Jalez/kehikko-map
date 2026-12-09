@@ -60,10 +60,12 @@ export const DECLARED: Manifest = manifestSchema.parse({
      * Only what is called:
      * - spaces:read — `spaces.tree`, `spaces.links`, `spaces.states`, from the page and from the MCP door.
      * - spaces:links — `spaces.link` (the person's press in the page; an agent's from the door, with its place
-     *   token) and `spaces.parent` (the person's switch of a parent's running of its sub-spaces).
-     * - view:navigate — `view.goto` with a space: Open on the kehikko, on the person's press.
+     *   token).
+     * - view:navigate — `view.goto` with a space: a card's Open, on the person's press.
+     * - services:call — `services.call` → `agent.tasks.start` / `agent.tasks.stop` in a space: a card's Start and
+     *   Stop, on the person's press; Kehikot's own dialog asks them which agent, and whether, every time.
      */
-    uses: ['spaces:read', 'spaces:links', 'view:navigate'],
+    uses: ['spaces:read', 'spaces:links', 'view:navigate', 'services:call'],
     /* Framed on its real origin, so its page and scripts are same-origin and need no permissive CORS header. */
     storage: true,
     prompt: false,

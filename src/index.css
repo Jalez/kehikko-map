@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* The protocol's shadcn components (`client/ui`: the get-started panel) are drawn with this stylesheet's Tailwind and theme. */
+@source "../node_modules/kehikot-module-protocol/dist/client";
 
 /*
  * shadcn's tokens at shadcn's names, neutral, in two palettes. The host's theme
