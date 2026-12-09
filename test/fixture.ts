@@ -1,5 +1,7 @@
 import { linkKey, type SpacesLinksResult, type SpacesStatesResult, type SpacesTreeResult } from 'kehikot-module-protocol'
 
+import { mapOf, type MapRead } from '../src/map.ts'
+
 /*
  * One project's spaces' map, as the host would answer the three reads (protocol 2.132.0):
  *
@@ -64,6 +66,24 @@ export const TREE_KEHIKOT: Omit<SpacesTreeResult, 'holds'> = {
       : { ...node, kehikko: null },
   ),
   root: { kehikko: { key: 'main', name: 'Main', id: 1, own: true } },
+}
+
+/**
+ * Jalez/kehikko-map#10, as it was found: the space Catalog with four sub-spaces and three blocks links an agent made
+ * with edit_space's follows, with no why — a chain with a branch (Catalog → Tools → Migration, and Catalog → Skills).
+ * `why` gives each link a reason, as edit_space now takes one.
+ */
+export function catalog(why: string | null = null): MapRead {
+  const ids = ['catalog', 'tools', 'migration', 'skills']
+  const tree = [{ id: 'catalog', name: 'Catalog', children: ids.map((id) => ({ id, name: id[0]!.toUpperCase() + id.slice(1), children: [] })) }]
+  const by = { module: 'kehikot.kehikko', name: 'Kehikko' }
+  const links = [
+    edge({ from: ['catalog', 'catalog'], to: ['catalog', 'tools'], kind: 'blocks', by, why }),
+    edge({ from: ['catalog', 'tools'], to: ['catalog', 'migration'], kind: 'blocks', by, why }),
+    edge({ from: ['catalog', 'catalog'], to: ['catalog', 'skills'], kind: 'blocks', by, why }),
+  ]
+  const states = ids.map((id) => ({ space: ['catalog', id], state: id === 'catalog' ? ('working' as const) : ('blocked' as const), why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' }))
+  return mapOf({ tree, finished: [] }, { edges: links, off: null }, { states, root: { parent: null } })
 }
 
 /** 2.134.0: Build's plan — one step started (in Build › API), two not started yet (ghosts). */

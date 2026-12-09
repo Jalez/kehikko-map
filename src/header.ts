@@ -1,8 +1,8 @@
 import { LIMITS, headerItemsSchema, type HeaderItem } from 'kehikot-module-protocol'
 
 /**
- * What Map puts in its container's header: one Show switch, every sub-space or only those not done. The host draws
- * it and relays a press; this page owns the state and declares the whole list again whenever it changes.
+ * What Map puts in its container's header: a View switch (the flow canvas or the ordered list) and a Show switch
+ * (every sub-space or only those not done). The host draws them and relays a press; this page owns the state and declares the whole list again whenever it changes.
  *
  * The page draws no breadcrumb, heading or "Open" button of its own: the host's bar already says which space the
  * canvas is in. Only when the person has gone INTO a node, so the Map shows a space the canvas is not in, two more
@@ -16,6 +16,15 @@ import { LIMITS, headerItemsSchema, type HeaderItem } from 'kehikot-module-proto
 export type Showing = 'all' | 'not-done'
 
 export const SHOWING: readonly Showing[] = ['all', 'not-done']
+
+/**
+ * How the Map is drawn: as a flow canvas (the default), or as an ordered list, first to last, that reads the same
+ * links in words — the view for a narrow container, the keyboard and a screen reader. A switch an agent may press:
+ * switching a view loses nothing.
+ */
+export type View = 'canvas' | 'list'
+
+export const VIEWS: readonly View[] = ['canvas', 'list']
 
 /** How long a label may be and still read in a menu 200 pixels wide. The protocol's bound is 48. */
 export const LABEL_FIT = 24
@@ -32,8 +41,19 @@ function above(names: readonly string[]) {
   }))
 }
 
-export function headerItems(showing: Showing, place: Place = null): HeaderItem[] {
+export function headerItems(showing: Showing, place: Place = null, view: View = 'canvas'): HeaderItem[] {
   return headerItemsSchema.parse([
+    {
+      kind: 'switch',
+      id: 'view',
+      label: 'View',
+      agents: true,
+      options: [
+        { id: 'canvas', label: 'Flow' },
+        { id: 'list', label: 'List' },
+      ],
+      value: view,
+    },
     {
       kind: 'switch',
       id: 'show',
@@ -54,10 +74,11 @@ export function headerItems(showing: Showing, place: Place = null): HeaderItem[]
   ])
 }
 
-/** What a press asks for: the view, or a sentence saying why it was not taken. */
-export function pressed(item: string, value: unknown): Showing | string {
-  if (item !== 'show') return `Map has nothing called "${item.slice(0, 40)}" to press.`
-  return SHOWING.includes(value as Showing) ? (value as Showing) : `"${String(value).slice(0, 40)}" is not a view of Map.`
+/** What a press of a switch asks for: which sub-spaces to show, or how to draw them; else a sentence saying why it was not taken. */
+export function pressed(item: string, value: unknown): { show: Showing } | { view: View } | string {
+  if (item === 'show') return SHOWING.includes(value as Showing) ? { show: value as Showing } : `"${String(value).slice(0, 40)}" is not a choice of Show.`
+  if (item === 'view') return VIEWS.includes(value as View) ? { view: value as View } : `"${String(value).slice(0, 40)}" is not a view of Map.`
+  return `Map has nothing called "${item.slice(0, 40)}" to press.`
 }
 
 /** What a press of the place items asks for: go up to the space with this many ids, open the space shown, or why not. */

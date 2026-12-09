@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { HEADER_MENUS, LIMITS } from 'kehikot-module-protocol'
 
-import { LABEL_FIT, SHOWING, headerItems, placePressed, pressed } from '../src/header.ts'
+import { LABEL_FIT, SHOWING, VIEWS, headerItems, placePressed, pressed } from '../src/header.ts'
 
 /*
  * The host draws a container's header in one row, at every width a person
@@ -13,12 +13,17 @@ const WIDTHS = [380, 280, 200] as const
 const mode = (width: number) => (width < 220 ? 'merged' : width < 300 ? 'icons' : 'words')
 
 describe('the header', () => {
-  test('one View switch, on the view the page is showing', () => {
+  test('two switches in the View menu: the flow or the list, and which sub-spaces, each on what the page shows', () => {
     for (const showing of SHOWING) {
-      const items = headerItems(showing)
-      expect(items.map((item) => `${HEADER_MENUS[item.kind]}:${item.id}`)).toEqual(['view:show'])
-      expect(items[0]?.kind === 'switch' && items[0].value).toBe(showing)
+      for (const view of VIEWS) {
+        const items = headerItems(showing, null, view)
+        expect(items.map((item) => `${HEADER_MENUS[item.kind]}:${item.id}`)).toEqual(['view:view', 'view:show'])
+        expect(items[0]?.kind === 'switch' && items[0].value).toBe(view)
+        expect(items[1]?.kind === 'switch' && items[1].value).toBe(showing)
+      }
     }
+    const [view] = headerItems('all')
+    expect(view?.kind === 'switch' && view.value).toBe('canvas')
   })
 
   test('fits at 380, 280 and 200 pixels: short labels, and nothing pinned beyond what a narrow header drops', () => {
@@ -44,21 +49,23 @@ describe('the header', () => {
     }
   })
 
-  test('a press is a view, or a sentence saying why it was not taken', () => {
-    expect(pressed('show', 'all')).toBe('all')
-    expect(pressed('show', 'everything')).toContain('not a view')
+  test('a press is a choice of a switch, or a sentence saying why it was not taken', () => {
+    expect(pressed('show', 'all')).toEqual({ show: 'all' })
+    expect(pressed('view', 'list')).toEqual({ view: 'list' })
+    expect(pressed('show', 'everything')).toContain('not a choice')
+    expect(pressed('view', 'graph')).toContain('not a view')
     expect(pressed('other', 'all')).toContain('nothing called')
   })
 })
 
 describe('the place items', () => {
   test('declared only when the Map shows a space the canvas is not in; fit at 380, 280 and 200 pixels', () => {
-    expect(headerItems('all', null).map((item) => item.id)).toEqual(['show'])
+    expect(headerItems('all', null).map((item) => item.id)).toEqual(['view', 'show'])
     const long = Array.from({ length: 70 }, (_, index) => `A space with a rather long name number ${index}`)
     for (const width of WIDTHS) {
       void width
       const items = headerItems('all', long)
-      expect(items.map((item) => `${HEADER_MENUS[item.kind]}:${item.id}`)).toEqual(['view:show', 'go:up', 'run:open'])
+      expect(items.map((item) => `${HEADER_MENUS[item.kind]}:${item.id}`)).toEqual(['view:view', 'view:show', 'go:up', 'run:open'])
       for (const item of items) {
         expect(item.label.length).toBeLessThanOrEqual(LABEL_FIT)
         for (const option of 'options' in item ? item.options : []) expect(option.label.length).toBeLessThanOrEqual(LABEL_FIT)

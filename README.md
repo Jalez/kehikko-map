@@ -1,28 +1,31 @@
 # Map — a Kehikot module
 
-The sub-spaces of the space you are in, as a roadmap: a numbered path, first to
-last, where each one stands, and a button to get each one running. The same at
-every depth, Root included.
+The sub-spaces of the space you are in, as a flow: where each one stands, who
+waits for whom, and a button to get each one running. The same at every depth,
+Root included.
 
-- **The path.** Map shows the direct sub-spaces of the space the kehikko stands
-  in, numbered in their order, with an arrow where one waits for the one above
-  it — the order IS the "waits for" links. Each card says its name and its
-  status in words ("Done", "Working", "Needs you", "Waiting for Build", "Not
-  started"), what is going on only when something is, and how its own
-  sub-spaces stand. Sub-spaces no link orders yet are listed under it. Only
-  spaces are drawn: a plan's steps belong to the plan's module and refs to the
-  tracker.
-- **Run from the Map.** Start on a card asks Kehikot to start agent work in that
+- **The flow.** Map lays out the direct sub-spaces of the space the kehikko
+  stands in, first to last, left to right when wide and top down when narrow.
+  A solid line with an arrow says one waits for another ("Tools waits for
+  Catalog", and why); a dashed one says two share work; an agent's line says
+  "agent" until you keep it. A short legend explains only the kinds drawn. Each
+  node says its status in words ("Done", "Working", "Needs you", "Waiting for
+  Build", "Not started") and how its own sub-spaces stand. Only spaces are
+  drawn: a plan's steps belong to the plan's module and refs to the tracker.
+- **Link by drawing.** Drag from one node to another and pick "waits for" or
+  "share work"; or, from the keyboard, a node's menu. A line's own menu keeps
+  or takes back an agent's link, removes yours, or lets the waiting space start
+  on the other's unmerged branch.
+- **Run from the Map.** Start on a node asks Kehikot to start agent work in that
   space; Kehikot's own dialog asks you which agent, and whether, every time.
-  While the work Map started runs, the card offers Stop. Open takes the kehikko
+  While the work Map started runs, the node offers Stop. Open takes the kehikko
   there. No agent can press Start.
-- **Go in, come back up.** "2 sub-spaces" on a card shows its own Map; the
-  header's Go menu goes back up and its Open on the kehikko takes the kehikko
-  there; nothing else moves your view.
-- **Edit links.** Folded under one button, which says how many links an agent
-  added for you to review: each link in words, Remove yours, Keep or Take back
-  an agent's, let a step start before the merge, and add one with three
-  pickers ("Ship" "waits for" "Build").
+- **Go in, come back up.** A double click, or "Show its 2 sub-spaces" in a
+  node's menu, shows its own Map; the header's Go menu goes back up and its
+  Open on the kehikko takes the kehikko there; nothing else moves your view.
+- **A list, too.** View › List is the same Map as an ordered list, each link in
+  words. The canvas fits its container at any width, with labelled zoom
+  buttons, and Tab and Enter reach every node and line.
 - **Kind to a busy Kehikot.** One read at a time, again only when Kehikot says
   the spaces changed; going into a card asks for no new tree. A slow answer
   keeps the Map with "Updating…"; every problem is one plain line.
@@ -34,8 +37,9 @@ every depth, Root included.
 
 - **Putting sub-spaces in order** is Kehikot's own `/kehikko-spaces` skill,
   not the Map's: it makes a space's sub-spaces a roadmap to done with or without
-  the Map on the kehikko. When a space's sub-spaces have no links yet, the Map
-  shows that skill above them, spelled the way the kehikko's agent runs skills.
+  the Map on the kehikko. When a space has no sub-spaces, or none linked yet,
+  the Map names that skill in one line, spelled the way the kehikko's agent
+  runs skills.
 - **`/design-flow`**: an agent reads the sub-spaces of a space (this
   conversation's, or one you name), proposes the flow between them, asks you
   where it is unsure, and links them. Offered in Kehikot's Settings › Skills
@@ -58,7 +62,7 @@ through the protocol's spaces' map; the host keeps the rules.
 ## Development
 
 ```
-bun test               # the path rule, the words, the link calls, the door against a fake host, the skill, the page
+bun test               # the layout, the words, the link calls, the door against a fake host, the skill, the page
 bun run typecheck
 bun run stub           # look at it, framed, without Kehikot
 ```

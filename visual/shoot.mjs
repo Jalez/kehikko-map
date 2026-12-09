@@ -1,7 +1,8 @@
 // Photographs the Map fixture (visual/fixture.tsx, built into visual/out/) at the widths a container is drawn at,
-// 380, 280 and 200 px, light and dark: a linked roadmap, an unlinked one, a running sub-space, a blocked one, the link
-// editor open, and an error state (`CASES`). Writes PNGs to visual/shots/ and fails when a page is wider than its
-// window or the page threw.
+// 380, 280 and 200 px, light and dark: the flow canvas at Root and with a branch, an agent's line with its menu open,
+// the menu a drawn link opens, a running sub-space, a blocked one, the list view, an unlinked space, an empty one, and
+// an error state (`CASES`). Writes PNGs to visual/shots/ and fails when a page is wider than its window, the page
+// threw, or a line on the canvas is missing or hidden under its own label (Jalez/kehikko-map#10).
 //
 //   node visual/shoot.mjs        (after `bunx vite build --config visual/vite.config.ts`; see .github/workflows/visual.yml)
 //
@@ -30,16 +31,49 @@ async function answer(route) {
 
 const WIDTHS = [380, 280, 200]
 const THEMES = ['light', 'dark']
-/* `press`: what the shot presses first (a selector), as the person would; then it waits for `wait`. */
+/*
+ * `press`: what the shot presses first (a selector), as the person would; `drag`: from one selector to another with
+ * the mouse, as the person draws a link; then it waits for `wait`. `lines`: how many lines the canvas must draw.
+ */
 const CASES = [
-  { name: 'linked', query: 'case=linked', wait: '[data-map-path]' },
-  { name: 'unlinked', query: 'case=unlinked', wait: '[data-map-get-started]' },
-  { name: 'unlinked-agent', query: 'case=unlinked&agent=1', wait: '[data-map-get-started]' },
-  { name: 'running', query: 'case=running', press: '[data-map-node="build"] [data-map-action="start"]', wait: '[data-map-node="build"] [data-map-action="stop"]' },
-  { name: 'blocked', query: 'case=blocked', wait: '[data-map-node="build/ui"] [data-state-badge="blocked"]' },
-  { name: 'editor', query: 'case=editor', press: '[data-map-editor] button', wait: '[data-map-editor-body]' },
+  { name: 'linked', query: 'case=linked', wait: '[data-map-label]', lines: 3 },
+  { name: 'branched', query: 'case=branched', wait: '[data-map-label]', lines: 3 },
+  { name: 'agent-menu', query: 'case=agent-menu', press: '[data-map-edge]', wait: '[data-map-edge-menu]', lines: 3 },
+  {
+    name: 'connect',
+    query: 'case=connect',
+    drag: ['[data-map-node="catalog/skills"] .react-flow__handle.source', '[data-map-node="catalog/migration"] .react-flow__handle.target'],
+    wait: '[data-map-connect]',
+    lines: 3,
+  },
+  { name: 'running', query: 'case=running', press: '[data-map-node="build"] [data-map-action="start"]', wait: '[data-map-node="build"] [data-map-action="stop"]', lines: 3 },
+  { name: 'blocked', query: 'case=blocked', wait: '[data-map-node="build/ui"] [data-state-badge="blocked"]', lines: 1 },
+  { name: 'list', query: 'case=linked&view=list', wait: '[data-map-list]' },
+  { name: 'unlinked', query: 'case=unlinked&agent=1', wait: '[data-map-next-step="unlinked"]' },
+  { name: 'empty', query: 'case=empty', wait: '[data-map-next-step="empty"]' },
   { name: 'error', query: 'case=error', press: '[data-map-node="build"] [data-map-action="start"]', wait: '[data-map-read-failed]' },
 ]
+
+/** Every line the canvas should draw is there, and none is hidden under its own label: its path reaches past the label. */
+async function linesSeen(page) {
+  return page.evaluate(() => {
+    const wrong = []
+    const labels = [...document.querySelectorAll('[data-map-label]')]
+    for (const label of labels) {
+      const key = label.getAttribute('data-map-label')
+      const path = document.querySelector(`path[data-map-line="${CSS.escape(key)}"]`)
+      if (!path) {
+        wrong.push(`${key}: no line`)
+        continue
+      }
+      const a = path.getBoundingClientRect()
+      const b = label.getBoundingClientRect()
+      const covered = a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom
+      if (covered) wrong.push(`${key}: the line is hidden under its label`)
+    }
+    return { count: labels.length, wrong }
+  })
+}
 
 const browser = await chromium.launch()
 const wrong = []
@@ -57,10 +91,22 @@ try {
           await page.waitForSelector(shot.press)
           await page.click(shot.press)
         }
+        if (shot.drag) {
+          const [from, to] = await Promise.all(shot.drag.map(async (selector) => (await page.waitForSelector(selector)).boundingBox()))
+          await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+          await page.mouse.down()
+          await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 })
+          await page.mouse.up()
+        }
         await page.waitForSelector(shot.wait)
         /* Let a press's note and the news after it settle before the picture. */
         await page.waitForTimeout(300)
         if (errors.length) wrong.push(`${shot.name} ${width} ${theme}: ${errors.join('; ')}`)
+        if (shot.lines !== undefined) {
+          const seen = await linesSeen(page)
+          if (seen.count !== shot.lines) wrong.push(`${shot.name} ${width} ${theme}: ${seen.count} lines drawn, ${shot.lines} expected`)
+          for (const one of seen.wrong) wrong.push(`${shot.name} ${width} ${theme}: ${one}`)
+        }
         const wide = await page.evaluate(() => document.documentElement.scrollWidth)
         if (wide > width) wrong.push(`${shot.name} at ${width}px ${theme}: ${wide}px wide`)
         const file = join(shots, `map-${shot.name}-${width}-${theme}.png`)
