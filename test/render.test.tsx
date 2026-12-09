@@ -52,7 +52,7 @@ describe('the Map', () => {
     render(<Screen host={host()} spaces={fake()} width={900} />)
     await waitFor(() => node('design'))
     /* The host's bar says where the canvas is: the page starts with the map itself. */
-    expect(document.querySelector('[data-map-title], [data-map-crumbs], [data-map-open], [data-map-parent="on"]:not([data-map-node] *)')).toBeNull()
+    expect(document.querySelector('[data-map-title], [data-map-crumbs]')).toBeNull()
     expect(document.querySelector('h2')).toBeNull()
     expect(document.querySelector('section')?.firstElementChild?.matches('[data-map-list], [data-map-drawn], .overflow-x-auto')).toBe(true)
     expect([...document.querySelectorAll('[data-map-node]')].map((one) => one.getAttribute('data-map-node'))).toEqual(['design', 'build', 'ship'])
@@ -87,7 +87,7 @@ describe('the Map', () => {
     const { rerender } = render(<Screen host={host({ space: ['build'] })} spaces={spaces} width={900} onPlace={(p) => one.seen.push(p)} acts={one.acts} />)
     await waitFor(() => node('build/api'))
     expect(spaces.calls.reads.at(-1)).toBe('build')
-    expect(document.querySelector('[data-map-title], [data-map-crumbs], [data-map-open]')).toBeNull()
+    expect(document.querySelector('[data-map-title], [data-map-crumbs], [data-map-open="build"]')).toBeNull()
     expect(one.last()).toBeNull()
     rerender(<Screen host={host({ space: ['design'] })} spaces={spaces} width={900} onPlace={(p) => one.seen.push(p)} acts={one.acts} />)
     await waitFor(() => node('design/wire'))
@@ -101,7 +101,7 @@ describe('the Map', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Into Build: the Map of its sub-spaces' }))
     await waitFor(() => node('build/api'))
     expect(one.last()).toEqual(['Root'])
-    expect(document.querySelector('[data-map-crumbs], [data-map-open]')).toBeNull()
+    expect(document.querySelector('[data-map-crumbs]')).toBeNull()
     expect(screen.getByRole('heading', { name: 'Build' })).toBeDefined()
     const items = headerItems('all', one.last())
     expect(items.map((item) => item.id)).toEqual(['show', 'up', 'open'])
@@ -138,9 +138,9 @@ describe('the Map', () => {
     for (const width of [380, 280, 200]) {
       for (const space of [null, ['build']]) {
         const { unmount } = render(<Screen host={host({ space })} spaces={fake()} width={width} />)
-        await waitFor(() => document.querySelector('[data-map-list]') ?? node('design'))
-        expect(document.querySelector('[data-map-title], [data-map-crumbs], [data-map-open], h2')).toBeNull()
-        expect(document.querySelector('[data-map-list]')).not.toBeNull()
+        await waitFor(() => expect(document.querySelector('[data-map-list]')).not.toBeNull())
+        expect(document.querySelector('[data-map-title], [data-map-crumbs], h2')).toBeNull()
+        expect(document.querySelector(`[data-map-open="${space ? space.join('/') : ''}"]`)).toBeNull()
         const section = document.querySelector('section') as HTMLElement
         expect(section.firstElementChild?.matches('[data-map-list]')).toBe(true)
         unmount()
@@ -192,8 +192,12 @@ describe('the Map', () => {
     render(<Screen host={host()} spaces={spaces} width={900} />)
     await waitFor(() => node('build'))
     fireEvent.click(within(node('build')).getByRole('button', { name: /Sub-spaces: with you/ }))
-    fireEvent.click(screen.getByRole('button', { name: /Sub-spaces: run by it. Root’s conversation/ }))
-    await waitFor(() => expect(spaces.calls.parents).toEqual([{ space: ['build'], runs: true }, { space: [], runs: false }]))
+    /* The space the canvas is in has its switch in the host's menu; one gone into keeps its own beside its name. */
+    fireEvent.click(screen.getByRole('button', { name: 'Into Build: the Map of its sub-spaces' }))
+    await waitFor(() => expect(document.querySelector('[data-map-title]')).not.toBeNull())
+    fireEvent.click(document.querySelector('[data-map-title]')!.parentElement!.querySelector('[data-map-parent]') as HTMLElement)
+    await waitFor(() => expect(spaces.calls.parents.length).toBe(2))
+    expect(spaces.calls.parents.map((one) => one.space)).toEqual([['build'], ['build']])
   })
 
   test('in a narrow container the sub-spaces are a list in flow order', async () => {

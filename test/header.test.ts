@@ -72,7 +72,7 @@ describe('the place items', () => {
   test('a press goes up to a space above, opens, or says why not', () => {
     expect(placePressed('up', 'up-1', ['Root', 'A'])).toEqual({ up: 1 })
     expect(placePressed('up', 'up-2', ['Root', 'A'])).toContain('not a space above')
-    expect(placePressed('open', undefined, ['Root'])).toBe('open')
+    expect(placePressed('open', undefined, ['Root'])).toEqual({ open: true })
     expect(placePressed('open', undefined, null)).toContain('nowhere')
   })
 })

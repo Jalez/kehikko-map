@@ -61,7 +61,7 @@ export function App() {
       if (item === 'up' || item === 'open') {
         const asked = placePressed(item, value, place)
         if (typeof asked === 'string') return asked
-        if (asked === 'open') acts.current?.open()
+        if ('open' in asked) acts.current?.open()
         else acts.current?.up(asked.up)
         return
       }
@@ -232,7 +232,9 @@ function SpacesMap({
   }
   /* Tell the header, and give it what its place items do. A name has no NUL, so the key says when the list changes. */
   const place = useMemo<Place>(() => (aboveKey ? aboveKey.split('\u0000') : null), [aboveKey])
-  useEffect(() => onPlace?.(place), [onPlace, place])
+  useEffect(() => {
+    onPlace?.(place)
+  }, [onPlace, place])
   useEffect(() => {
     if (!acts) return
     acts.current = { up: (depth) => { const crumb = flow.crumbs[depth]; if (crumb) go(crumb.path) }, open: () => void open(flow.at) }

@@ -61,11 +61,11 @@ export function pressed(item: string, value: unknown): Showing | string {
 }
 
 /** What a press of the place items asks for: go up to the space with this many ids, open the space shown, or why not. */
-export type PlacePress = { up: number } | 'open' | string
+export type PlacePress = { up: number } | { open: true } | string
 
 export function placePressed(item: string, value: unknown, place: Place): PlacePress {
   if (!place || !place.length) return 'Map is on the space the canvas is in: there is nowhere to go up to or open.'
-  if (item === 'open') return 'open'
+  if (item === 'open') return { open: true }
   const depth = typeof value === 'string' && /^up-\d{1,3}$/.test(value) ? Number(value.slice(3)) : -1
   return depth >= 0 && depth < place.length ? { up: depth } : `"${String(value).slice(0, 40)}" is not a space above this Map.`
 }
