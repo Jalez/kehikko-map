@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test'
+import { createRef } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 import type { SpacesLinkResult } from 'kehikot-module-protocol'
 
 import { Screen } from '../src/app.tsx'
+import { headerItems, placePressed, type Place } from '../src/header.ts'
 import { mapOf, type LinkCall } from '../src/map.ts'
 import type { Spaces } from '../src/wire/spaces.ts'
 import type { Host } from '../src/wire/use-kehikot.ts'
@@ -49,7 +51,10 @@ describe('the Map', () => {
   test('at Root: the top-level spaces as nodes with name, state and sub-spaces; finished ones folded', async () => {
     render(<Screen host={host()} spaces={fake()} width={900} />)
     await waitFor(() => node('design'))
-    expect(screen.getByText('Root', { selector: 'h2' })).toBeDefined()
+    /* The host's bar says where the canvas is: the page starts with the map itself. */
+    expect(document.querySelector('[data-map-title], [data-map-crumbs]')).toBeNull()
+    expect(document.querySelector('h2')).toBeNull()
+    expect(document.querySelector('section')?.firstElementChild?.matches('[data-map-list], [data-map-drawn], .overflow-x-auto')).toBe(true)
     expect([...document.querySelectorAll('[data-map-node]')].map((one) => one.getAttribute('data-map-node'))).toEqual(['design', 'build', 'ship'])
     expect(node('build').getAttribute('aria-label')).toContain('Build, working')
     expect(within(node('build')).getByText('2 sub-spaces · 1 needs you · 1 blocked · 0 done')).toBeDefined()
@@ -68,32 +73,79 @@ describe('the Map', () => {
     expect(within(edges).getByText(/carried from below: Copy shares with UI/)).toBeDefined()
   })
 
-  test('follows the canvas’s space, and the breadcrumb goes back up from Root', async () => {
+  /** The header's place items, as the page declares them and as a press reaches the Map. */
+  function placed() {
+    const acts = createRef<{ up(depth: number): void; open(): void } | null>() as { current: { up(depth: number): void; open(): void } | null }
+    acts.current = null
+    const seen: Place[] = []
+    return { acts, seen, last: () => seen.at(-1) ?? null }
+  }
+
+  test('follows the canvas’s space and draws no breadcrumb or heading of its own; the header goes back up', async () => {
     const spaces = fake()
-    const { rerender } = render(<Screen host={host({ space: ['build'] })} spaces={spaces} width={900} />)
+    const one = placed()
+    const { rerender } = render(<Screen host={host({ space: ['build'] })} spaces={spaces} width={900} onPlace={(p) => one.seen.push(p)} acts={one.acts} />)
     await waitFor(() => node('build/api'))
     expect(spaces.calls.reads.at(-1)).toBe('build')
-    fireEvent.click(screen.getByRole('button', { name: 'Back up to the Map of Root' }))
-    await waitFor(() => node('design'))
-    rerender(<Screen host={host({ space: ['design'] })} spaces={spaces} width={900} />)
+    expect(document.querySelector('[data-map-title], [data-map-crumbs], [data-map-open="build"]')).toBeNull()
+    expect(one.last()).toBeNull()
+    rerender(<Screen host={host({ space: ['design'] })} spaces={spaces} width={900} onPlace={(p) => one.seen.push(p)} acts={one.acts} />)
     await waitFor(() => node('design/wire'))
+  })
+
+  test('gone into a node: the header says the spaces above and goes up or opens; the canvas is not moved', async () => {
+    const spaces = fake()
+    const one = placed()
+    render(<Screen host={host()} spaces={spaces} width={900} onPlace={(p) => one.seen.push(p)} acts={one.acts} />)
+    await waitFor(() => node('build'))
+    fireEvent.click(screen.getByRole('button', { name: 'Into Build: the Map of its sub-spaces' }))
+    await waitFor(() => node('build/api'))
+    expect(one.last()).toEqual(['Root'])
+    expect(document.querySelector('[data-map-crumbs]')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Build' })).toBeDefined()
+    const items = headerItems('all', one.last())
+    expect(items.map((item) => item.id)).toEqual(['show', 'up', 'open'])
+    expect(items.find((item) => item.id === 'open')?.agents).toBe(false)
+    act(() => one.acts.current?.open())
+    await waitFor(() => expect(spaces.calls.opened).toEqual([['build']]))
+    const asked = placePressed('up', 'up-0', one.last())
+    expect(asked).toEqual({ up: 0 })
+    act(() => one.acts.current?.up(0))
+    await waitFor(() => node('design'))
+    expect(one.last()).toBeNull()
+    expect(document.querySelector('h2')).toBeNull()
   })
 
   test('the arrow, a double-click or Enter goes into a node; the canvas is not moved', async () => {
     const spaces = fake()
-    render(<Screen host={host()} spaces={spaces} width={900} />)
+    const one = placed()
+    render(<Screen host={host()} spaces={spaces} width={900} onPlace={(p) => one.seen.push(p)} acts={one.acts} />)
     await waitFor(() => node('build'))
     fireEvent.click(screen.getByRole('button', { name: 'Into Build: the Map of its sub-spaces' }))
     await waitFor(() => node('build/api'))
-    fireEvent.click(screen.getByRole('button', { name: 'Back up to the Map of Root' }))
+    act(() => one.acts.current?.up(0))
     await waitFor(() => node('design'))
     fireEvent.doubleClick(node('design'))
     await waitFor(() => node('design/copy'))
-    fireEvent.click(screen.getByRole('button', { name: 'Back up to the Map of Root' }))
+    act(() => one.acts.current?.up(0))
     await waitFor(() => node('ship'))
     fireEvent.keyDown(node('ship'), { key: 'Enter' })
     await waitFor(() => screen.getByText('Ship has no sub-spaces yet.'))
     expect(spaces.calls.opened).toEqual([])
+  })
+
+  test('at 380, 280 and 200 pixels the page starts with the map: no heading, crumbs or open line, at Root and inside a space', async () => {
+    for (const width of [380, 280, 200]) {
+      for (const space of [null, ['build']]) {
+        const { unmount } = render(<Screen host={host({ space })} spaces={fake()} width={width} />)
+        await waitFor(() => expect(document.querySelector('[data-map-list]')).not.toBeNull())
+        expect(document.querySelector('[data-map-title], [data-map-crumbs], h2')).toBeNull()
+        expect(document.querySelector(`[data-map-open="${space ? space.join('/') : ''}"]`)).toBeNull()
+        const section = document.querySelector('section') as HTMLElement
+        expect(section.firstElementChild?.matches('[data-map-list]')).toBe(true)
+        unmount()
+      }
+    }
   })
 
   test('Open on the kehikko is the person’s own press, with the space', async () => {
@@ -140,8 +192,12 @@ describe('the Map', () => {
     render(<Screen host={host()} spaces={spaces} width={900} />)
     await waitFor(() => node('build'))
     fireEvent.click(within(node('build')).getByRole('button', { name: /Sub-spaces: with you/ }))
-    fireEvent.click(screen.getByRole('button', { name: /Sub-spaces: run by it. Root’s conversation/ }))
-    await waitFor(() => expect(spaces.calls.parents).toEqual([{ space: ['build'], runs: true }, { space: [], runs: false }]))
+    /* The space the canvas is in has its switch in the host's menu; one gone into keeps its own beside its name. */
+    fireEvent.click(screen.getByRole('button', { name: 'Into Build: the Map of its sub-spaces' }))
+    await waitFor(() => expect(document.querySelector('[data-map-title]')).not.toBeNull())
+    fireEvent.click(document.querySelector('[data-map-title]')!.parentElement!.querySelector('[data-map-parent]') as HTMLElement)
+    await waitFor(() => expect(spaces.calls.parents.length).toBe(2))
+    expect(spaces.calls.parents.map((one) => one.space)).toEqual([['build'], ['build']])
   })
 
   test('in a narrow container the sub-spaces are a list in flow order', async () => {
@@ -157,32 +213,38 @@ describe('the Map', () => {
     expect(node('design')).toBeNull()
   })
 
-  test('each space says its kehikko, its own or the one above it, and Root says its own (2.134.0)', async () => {
+  test('each sub-space says its kehikko, its own or the one above it (2.134.0); the page draws none for the space it is in', async () => {
     const spaces = fake()
     spaces.read = () => Promise.resolve(mapOf(TREE_KEHIKOT, LINKS, { ...STATES, steps: STEPS }))
     render(<Screen host={host()} spaces={spaces} width={900} />)
     await waitFor(() => expect(node('build')).not.toBeNull())
     expect(within(node('build')).getByRole('img', { name: 'Its kehikko: Wide.' }).getAttribute('data-map-kehikko')).toBe('own')
-    expect(screen.getByRole('img', { name: 'Its kehikko: Main.' })).toBeDefined()
+    expect(screen.queryByRole('img', { name: 'Its kehikko: Main.' })).toBeNull()
   })
 
-  test('a step not started is a dashed ghost with nothing to go into or open; going into its space shows it (2.134.0)', async () => {
+  test('a plan step with no space is no sub-space: only real children are drawn, listed and offered to link', async () => {
     const spaces = fake()
     spaces.read = () => Promise.resolve(mapOf(TREE_KEHIKOT, LINKS, { ...STATES, steps: STEPS }))
     render(<Screen host={host({ space: ['build'] })} spaces={spaces} width={900} />)
-    await waitFor(() => expect(node('build/~kehikot.plans~docs')).not.toBeNull())
-    const ghost = node('build/~kehikot.plans~docs')
-    expect(ghost.className).toContain('border-dashed')
-    expect(within(ghost).getByText('Not started: a step of the plan in Plans, with no space yet.')).toBeDefined()
-    expect(ghost.querySelector('[data-map-open]')).toBeNull()
-    expect(ghost.querySelector('[data-map-into]')).toBeNull()
+    await waitFor(() => expect(node('build/api')).not.toBeNull())
+    expect([...document.querySelectorAll('[data-map-node]')].map((one) => one.getAttribute('data-map-node'))).toEqual(['build/api', 'build/ui'])
     expect(within(node('build/api')).getByRole('img', { name: 'Its kehikko: Wide, the one of the space above it.' })).toBeDefined()
-    fireEvent.doubleClick(ghost)
-    expect(document.querySelector('[data-map-at]')?.getAttribute('data-map-at')).toBe('build')
-    /* The plan's order to the ghosts is drawn; linking offers spaces only. */
-    expect(document.querySelector('[data-map-line="plan:build/api>build/~kehikot.plans~docs"]')).not.toBeNull()
+    expect(document.body.textContent).not.toContain('Not started')
+    expect(document.body.textContent).not.toContain('Write the docs')
+    expect(document.querySelector('[data-map-line^="plan:"]')).toBeNull()
     const from = screen.getByRole('combobox', { name: 'From' })
     expect([...from.querySelectorAll('option')].map((one) => one.textContent)).toEqual(['API', 'UI'])
+  })
+
+  test('a space with no sub-spaces shows the empty state and no node, at 380, 280 and 200 pixels too, plan steps or not', async () => {
+    for (const width of [900, 380, 280, 200]) {
+      const spaces = fake()
+      spaces.read = () => Promise.resolve(mapOf(TREE_KEHIKOT, LINKS, { ...STATES, steps: STEPS }))
+      const { unmount } = render(<Screen host={host({ space: ['ship'] })} spaces={spaces} width={width} />)
+      await waitFor(() => screen.getByText('Ship has no sub-spaces yet.'))
+      expect(document.querySelector('[data-map-node], [data-map-unconnected], [data-map-ghost]')).toBeNull()
+      unmount()
+    }
   })
 
   test('a sub-space linked to no sibling carries “Not linked”, its tooltip saying where it would fit; a linked one carries none', async () => {

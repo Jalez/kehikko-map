@@ -8,10 +8,10 @@ Root included.
   kehikko stands in, left to right by what blocks what, and follows you when
   you move. Each one says its name, its state (needs you, working, blocked,
   ready, idle, done), the kehikko it uses (its own, or the one of the space
-  above it) and how many sub-spaces it has. A step of a plan that has no space
-  yet is drawn as a dashed box, in the plan's order.
+  above it) and how many sub-spaces it has. Only spaces are drawn:
+  a plan's steps belong to the plan's module and refs to the tracker.
 - **Go in, come back up.** The arrow on a sub-space, a double-click or Enter
-  shows its own Map; the breadcrumb from Root goes back up. Open on the
+  shows its own Map; the header's Go menu goes back up and its Open on the
   kehikko takes the kehikko there; nothing else moves your view.
 - **Links.** Blocks (the later waits for the earlier) and shares are drawn as
   their own lines; a link between spaces deeper down is drawn dotted between

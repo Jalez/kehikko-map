@@ -7,7 +7,6 @@ import {
   type ParentMark,
   type SpaceEdge,
   type SpaceKehikko,
-  type SpaceStepRow,
   type SpaceLinkAct,
   type SpaceLinkBy,
   type SpaceChain,
@@ -22,7 +21,7 @@ import {
 
 /**
  * The Map, as rules: what the three reads of the spaces' map (`spaces.tree`, `spaces.links`, `spaces.states`,
- * protocol 2.132.0; each space's kehikko and the plans' steps not started yet, 2.134.0) come to as one tree of nodes
+ * protocol 2.132.0; each space's kehikko, 2.134.0) come to as one tree of nodes
  * and a list of edges (`mapOf`, walking the tree with the protocol's `mapSpaces`/`eachSpace`); the Map of one space (`flowOf`: its
  * direct children and the lines between them, the same at every depth, Root included); how those children are laid out
  * left to right in the order of its chain (`layoutSpace`, from the protocol's `chainOf`, 2.145.0); and the words a node and a line are said in. Pure: no `window`,
@@ -35,25 +34,19 @@ export const nodeKey = (path: readonly string[]): string => path.join('/')
 /** The root space's name: the project's own space, which holds its top-level spaces. */
 export const ROOT_NAME = 'Root'
 
-/** A step of a plan that has no space yet (a ghost): which step, and the plan's module as the person reads it. */
-export interface GhostStep {
-  module: string
-  id: string
-  plan: string | null
-}
-
-/** One space of the project, with what the host says of it — or a step of a plan not started yet (`ghost`). */
+/**
+ * One space of the project, with what the host says of it. Only spaces are nodes: a plan's step with no space belongs
+ * to the module that keeps the plan, and a ref to the tracker, so neither is a child of anything here.
+ */
 export interface MapNode {
-  /** Its own id: a space's id, or for a ghost `~<module>~<step>` (the host's ghost key, under its top-level space). */
+  /** Its own id: a space's id. */
   id: string
   key: string
   /** Its path of ids, root first. */
   path: string[]
   name: string
-  /** The one kehikko the space uses (its own, or the one above it); null for a ghost or when the host does not say. */
+  /** The one kehikko the space uses (its own, or the one above it); null when the host does not say. */
   kehikko: SpaceKehikko | null
-  /** Set for a step of a plan that has no space yet: drawn, never gone into or opened. */
-  ghost: GhostStep | null
   state: SpaceState
   why: string
   /** How many open watches of its parent space's conversation name it. */
@@ -95,13 +88,11 @@ export interface MapRead {
 
 const IDLE: Pick<SpaceStateRow, 'state' | 'why' | 'watched' | 'parent' | 'finished'> = { state: 'idle', why: '', watched: 0, parent: null, finished: false }
 
-/** A ghost's id under its space: the host's own spelling (`<top>/~<module>~<step>`), so a key is the same on both sides. */
-export const ghostId = (step: Pick<SpaceStepRow, 'module' | 'id'>): string => `~${step.module}~${step.id}`
 
 /**
- * The three reads as one Map. A state the host did not say is `idle`, with no why. The plans' steps with no space
- * (`states.steps`, 2.134.0) are ghosts under the space whose plan they are, and their plan order is drawn as edges from
- * the steps (an order between two started spaces comes in `links` already). Pure.
+ * The three reads as one Map. A state the host did not say is `idle`, with no why. Its nodes are the spaces of the
+ * tree and nothing else: the plans' steps with no space (`states.steps`) are the plan module's to show, never children
+ * here (an order between two started spaces comes in `links` already). Pure.
  */
 export function mapOf(
   tree: Omit<SpacesTreeResult, 'root' | 'holds'> & Partial<Pick<SpacesTreeResult, 'root' | 'holds'>>,
@@ -111,17 +102,6 @@ export function mapOf(
   const byKey = new Map(states.states.map((row) => [nodeKey(row.space), row]))
   const finished = new Set(tree.finished.map(nodeKey))
   const under = (key: string) => finished.has(key) || [...finished].some((one) => key.startsWith(`${one}/`))
-  const steps = states.steps ?? []
-  /* Where each step is on the Map: its space's key, or its ghost's. */
-  const stepKey = new Map(steps.map((step) => [`${step.module}:${step.id}`, step.space ? nodeKey(step.space) : nodeKey([step.top, ghostId(step)])]))
-  const ghostsUnder = new Map<string, MapNode[]>()
-  for (const step of steps) {
-    if (step.space) continue
-    const path = [step.top, ghostId(step)]
-    const list = ghostsUnder.get(step.top) ?? []
-    list.push({ id: ghostId(step), key: nodeKey(path), path, name: step.title || step.id, kehikko: null, ghost: { module: step.module, id: step.id, plan: step.plan }, state: step.state as SpaceState, why: step.why, watched: 0, parent: null, finished: false, children: [] })
-    ghostsUnder.set(step.top, list)
-  }
   const nodes = mapSpaces(tree.tree, (node, path, children: MapNode[]): MapNode => {
     const key = nodeKey(path)
     const row = byKey.get(key) ?? IDLE
@@ -131,28 +111,17 @@ export function mapOf(
       path,
       name: node.name || node.id,
       kehikko: node.kehikko ?? null,
-      ghost: null,
       state: row.state as SpaceState,
       why: row.why,
       watched: row.watched,
       parent: row.parent,
       finished: row.finished || under(key),
-      children: [...children, ...(ghostsUnder.get(key) ?? [])],
+      children,
     }
   })
-  const planEdges: MapEdge[] = []
-  for (const step of steps) {
-    for (const before of step.after) {
-      const from = steps.find((one) => one.module === step.module && one.id === before)
-      if (!from || (from.space && step.space)) continue
-      const a = stepKey.get(`${from.module}:${from.id}`)!
-      const b = stepKey.get(`${step.module}:${step.id}`)!
-      planEdges.push({ key: `plan:${a}>${b}`, from: a, to: b, fromPath: a.split('/'), toPath: b.split('/'), kind: 'blocks', source: 'plan', by: null, why: null, stacked: false, plan: step.plan })
-    }
-  }
   return {
     nodes,
-    edges: [...links.edges.map(edgeOf), ...planEdges],
+    edges: links.edges.map(edgeOf),
     root: states.root.parent,
     rootKehikko: tree.root?.kehikko ?? null,
     off: links.off,
@@ -245,7 +214,7 @@ export function flowOf(map: Pick<MapRead, 'nodes' | 'edges'>, at: readonly strin
   let here: MapNode | null = null
   const path: string[] = []
   for (const id of at) {
-    const node = level.find((one) => one.id === id && !one.ghost)
+    const node = level.find((one) => one.id === id)
     if (!node) break
     path.push(id)
     crumbs.push({ path: [...path], name: node.name })
@@ -405,16 +374,12 @@ export function childrenSaid(node: Pick<MapNode, 'children'>): string {
     .join(' · ')
 }
 
-/** What a ghost says it is: a step of a plan with no space yet. */
-export const ghostSaid = (ghost: GhostStep): string => `Not started: a step of ${ghost.plan ? `the plan in ${ghost.plan}` : 'a plan'}, with no space yet.`
-
 /** Which kehikko a space uses, in words: its own, or the one above it. */
 export const kehikkoSaid = (kehikko: SpaceKehikko): string =>
   kehikko.own ? `Its kehikko: ${kehikko.name || kehikko.key}.` : `Its kehikko: ${kehikko.name || kehikko.key}, the one of the space above it.`
 
-/** A node's whole spoken name: its name, state, why, its kehikko, and its sub-spaces — or, for a ghost, that it is a step not started. */
+/** A node's whole spoken name: its name, state, why, its kehikko, and its sub-spaces. */
 export function nodeSaid(node: MapNode): string {
-  if (node.ghost) return [node.name, SPACE_STATE_WORDS[node.state], node.why, ghostSaid(node.ghost)].filter(Boolean).join(', ')
   return [node.name, SPACE_STATE_WORDS[node.state], node.why, node.kehikko ? kehikkoSaid(node.kehikko) : '', childrenSaid(node), node.parent ? parentSaid(node.parent, node.name).label : ''].filter(Boolean).join(', ')
 }
 
@@ -501,7 +466,7 @@ export function linkCall(edge: Pick<MapEdge, 'fromPath' | 'toPath' | 'kind'>, ac
 
 /** A new link between two siblings, as the `spaces.link` call the page makes; null when it is no link (one end twice). */
 export function addCall(from: MapNode, to: MapNode, kind: SpaceLinkKind, stacked = false): LinkCall | null {
-  if (from.key === to.key || from.ghost || to.ghost) return null
+  if (from.key === to.key) return null
   return { act: 'add', from: [...from.path], to: [...to.path], kind, ...(kind === 'blocks' && stacked ? { stacked: true } : {}) }
 }
 

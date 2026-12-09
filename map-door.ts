@@ -192,7 +192,7 @@ export function mapText(map: MapRead, only: string | null, projectName: string, 
   if (map.off) lines.push(map.off)
   const walk = (nodes: readonly MapNode[], depth: number) => {
     for (const node of nodes) {
-      const where = node.ghost ? `a step of a plan, ${node.ghost.id}` : `${node.key}${node.kehikko ? `, kehikko ${JSON.stringify(node.kehikko.name || node.kehikko.key)}${node.kehikko.own ? '' : ' (the one of the space above it)'}` : ''}`
+      const where = `${node.key}${node.kehikko ? `, kehikko ${JSON.stringify(node.kehikko.name || node.kehikko.key)}${node.kehikko.own ? '' : ' (the one of the space above it)'}` : ''}`
       if (keep(node)) lines.push(`${'  '.repeat(depth)}- ${node.name} (${where}): ${SPACE_STATE_WORDS[node.state]} — ${node.why}${parentLine(node)}`)
       walk(node.children, depth + 1)
     }
@@ -205,7 +205,7 @@ export function mapText(map: MapRead, only: string | null, projectName: string, 
     return edge.kind === 'blocks' ? `- ${named(edge.to)} waits for ${named(edge.from)} — ${whose}${stack}` : `- ${named(edge.from)} shares with ${named(edge.to)} — ${whose}`
   }
   if (map.edges.length) lines.push('Edges:', ...map.edges.map(edgeLine))
-  else lines.push('No edges: no links, and no plan orders the steps of an unfolded space.')
+  else lines.push('No edges: no links between these spaces.')
   lines.push(`Sibling sub-spaces share without a link. ${SHARES_MEANS}`)
   return lines.join('\n')
 }
