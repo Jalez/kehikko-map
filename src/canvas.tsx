@@ -125,7 +125,8 @@ export function FlowCanvas({
   return (
     <OpenLine.Provider value={{ open, set: setOpen }}>
       <div className="relative h-full min-h-0 w-full" data-map-canvas data-map-direction={direction}>
-        <svg aria-hidden className="absolute size-0">
+        {/* Only the arrow's definition: no size, nothing drawn, and never in the way of a press (a line's label sits above it). */}
+        <svg aria-hidden className="pointer-events-none absolute size-0 overflow-hidden">
           <defs>
             <marker id={arrow} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
               <path d="M0 0L10 5L0 10z" className="fill-foreground" />
