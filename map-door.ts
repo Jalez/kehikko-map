@@ -159,18 +159,16 @@ export function unfoldedOf(asked: readonly string[], tops: readonly string[]): s
 type StatesRead = Omit<SpacesStatesResult, 'steps'> & Partial<Pick<SpacesStatesResult, 'steps'>>
 
 /**
- * Several `spaces.states` answers as one: each unfolded top-level space's rows, and its plans' steps (2.134.0), from
- * the answer that worked it out. Pure.
+ * Several `spaces.states` answers as one: each unfolded top-level space's rows, from the answer that worked it out.
+ * A plan's steps (`steps`) are not spaces and are not carried. Pure.
  */
 export function mergedStates(base: StatesRead, unfolded: ReadonlyMap<string, StatesRead>): StatesRead {
   if (!unfolded.size) return base
   const rows = new Map(base.states.map((row) => [nodeKey(row.space), row]))
-  const steps = [...(base.steps ?? [])]
   for (const [top, answer] of unfolded) {
     for (const row of answer.states) if (row.space[0] === top) rows.set(nodeKey(row.space), row)
-    steps.push(...(answer.steps ?? []).filter((step) => step.top === top))
   }
-  return { ...base, states: [...rows.values()], steps }
+  return { ...base, states: [...rows.values()] }
 }
 
 /** What a parent space's switch says of it in the agent's lines. */
