@@ -120,6 +120,11 @@ try {
         }
         const wide = await page.evaluate(() => document.documentElement.scrollWidth)
         if (wide > width) wrong.push(`${shot.name} at ${width}px ${theme}: ${wide}px wide`)
+        /* An open menu is portaled out of the page, so the page's width does not show it running off the side. */
+        const menus = await page.evaluate(() =>
+          [...document.querySelectorAll('[role="menu"]')].map((menu) => menu.getBoundingClientRect()).filter((box) => box.left < 0 || box.right > window.innerWidth).length,
+        )
+        if (menus) wrong.push(`${shot.name} at ${width}px ${theme}: ${menus} open menu(s) past the window's edge`)
         const file = join(shots, `map-${shot.name}-${width}-${theme}.png`)
         await page.screenshot({ path: file, fullPage: true })
         console.log(file)
