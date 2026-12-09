@@ -5,12 +5,12 @@
 //
 //   node visual/shoot.mjs        (after `bunx vite build --config visual/vite.config.ts`; see .github/workflows/visual.yml)
 //
-// The built page is served from this process on a port the system picks, on 127.0.0.1 only: Chromium will not run a
-// module script from a file:// address.
+// The built page is answered from visual/out/ by Playwright itself (`context.route`) under a made-up address: no
+// server is started and no port is taken, and Chromium runs the module script it would refuse from a file:// address.
+// Playwright makes visual/shots/ when it writes the first picture.
 
-import { createReadStream, existsSync, mkdirSync, statSync } from 'node:fs'
-import { createServer } from 'node:http'
-import { dirname, extname, join, normalize, sep } from 'node:path'
+import { existsSync, statSync } from 'node:fs'
+import { dirname, join, normalize, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { chromium } from 'playwright'
@@ -18,21 +18,15 @@ import { chromium } from 'playwright'
 const here = dirname(fileURLToPath(import.meta.url))
 const out = join(here, 'out')
 const shots = join(here, 'shots')
-mkdirSync(shots, { recursive: true })
+const origin = 'http://fixture.invalid/'
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }
-const server = createServer((request, response) => {
-  const path = normalize(join(out, decodeURIComponent(new URL(request.url, 'http://x').pathname)))
+/** A request for the made-up address, answered from the build; anything outside it is refused. */
+async function answer(route) {
+  const path = normalize(join(out, decodeURIComponent(new URL(route.request().url()).pathname)))
   const file = path.endsWith(sep) ? join(path, 'index.html') : path
-  if (!file.startsWith(out) || !existsSync(file) || !statSync(file).isFile()) {
-    response.writeHead(404).end()
-    return
-  }
-  response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' })
-  createReadStream(file).pipe(response)
-})
-await new Promise((done) => server.listen(0, '127.0.0.1', done))
-const origin = `http://127.0.0.1:${server.address().port}/`
+  if (!file.startsWith(out + sep) || !existsSync(file) || !statSync(file).isFile()) return route.fulfill({ status: 404 })
+  return route.fulfill({ path: file })
+}
 
 const WIDTHS = [380, 280, 200]
 const THEMES = ['light', 'dark']
@@ -49,6 +43,7 @@ try {
     for (const width of WIDTHS) {
       for (const shot of CASES) {
         const context = await browser.newContext({ viewport: { width, height: 640 }, deviceScaleFactor: 2, colorScheme: theme })
+        await context.route(`${origin}**`, answer)
         const page = await context.newPage()
         const errors = []
         page.on('pageerror', (error) => errors.push(String(error)))
@@ -66,7 +61,6 @@ try {
   }
 } finally {
   await browser.close()
-  server.close()
 }
 if (wrong.length) {
   console.error(`Not right:\n${wrong.join('\n')}`)
