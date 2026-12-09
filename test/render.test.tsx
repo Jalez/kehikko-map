@@ -77,7 +77,8 @@ describe('the Map is a numbered path', () => {
     expect(document.querySelector('h2')).toBeNull()
     const path = screen.getByRole('list', { name: 'The order, first to last' })
     expect([...path.querySelectorAll('[data-map-node]')].map((one) => one.getAttribute('data-map-node'))).toEqual(['design', 'build', 'ship'])
-    expect([...path.querySelectorAll('[data-map-number]')].map((one) => one.textContent)).toEqual(['Step 1', 'Step 2', 'Step 3'])
+    expect([...path.querySelectorAll('[data-map-number]')].map((one) => one.textContent)).toEqual(['1', '2', '3'])
+    expect(node('build').getAttribute('aria-label')).toStartWith('Step 2, Build, Working')
     expect([...path.querySelectorAll('[data-map-joint]')].map((one) => one.getAttribute('data-map-joint'))).toEqual(['follows', 'follows'])
     /* No "X waits for Y" rows outside the editor, and no "After" line where the arrow says it. */
     expect(document.querySelector('[data-map-edges]')).toBeNull()

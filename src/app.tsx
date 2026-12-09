@@ -403,7 +403,7 @@ function StateBadge({ node, after }: { node: MapNode; after: readonly MapNode[] 
   const badge = badgeOf(node, after)
   const Icon = ICONS[node.state]
   return (
-    <Badge variant={BADGE_VARIANT[badge.tone]} title={badge.title} data-state-badge={node.state} className={`max-w-full ${badge.tone === 'quiet' && node.state !== 'blocked' ? 'text-muted-foreground' : ''}`}>
+    <Badge variant={BADGE_VARIANT[badge.tone]} title={badge.title} data-state-badge={node.state} className={`max-w-full shrink ${badge.tone === 'quiet' && node.state !== 'blocked' ? 'text-muted-foreground' : ''}`}>
       <Icon aria-hidden />
       <span className="truncate">{badge.label}</span>
     </Badge>
@@ -440,12 +440,12 @@ function Card({
   const activity = activityOf(node, after)
   const under = subStatesSaid(node)
   return (
-    <div aria-label={nodeSaid(node, after)} role="group" className="bg-background flex min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5" data-map-node={node.key}>
+    <div aria-label={`${step ? `Step ${step.number}, ` : ''}${nodeSaid(node, after)}`} role="group" className="bg-background flex min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5" data-map-node={node.key}>
+      {/* The name takes its own width, so a badge that does not fit beside it goes to the next line rather than over it. */}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        <span className="flex min-w-0 grow basis-auto items-center gap-1.5">
           {step ? (
-            <span className="text-muted-foreground flex size-5 shrink-0 items-center justify-center rounded-full border text-[10px] tabular-nums" data-map-number>
-              <span className="sr-only">Step </span>
+            <span aria-hidden className="text-muted-foreground flex size-5 shrink-0 items-center justify-center rounded-full border text-[10px] tabular-nums" data-map-number>
               {step.number}
             </span>
           ) : null}
@@ -529,7 +529,7 @@ function LinkEditor({ nodes, edges, names, onEdit }: { nodes: readonly MapNode[]
           <li>{LINK_MEANS.shares}</li>
         </ul>
         {edges.length ? (
-          <ul aria-label="Links" className="flex flex-col gap-1.5" data-map-edges>
+          <ul aria-label="Links" className="flex flex-col gap-2.5" data-map-edges>
             {edges.map((edge) => (
               <LinkRow key={edge.key} edge={edge} names={names} onAct={(act) => onEdit(linkCall(edge, act))} />
             ))}
