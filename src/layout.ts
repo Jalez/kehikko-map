@@ -10,15 +10,17 @@ import type { SpaceLinkKind } from 'kehikot-module-protocol'
  * Each blocks line goes through dagre with its label's size, so dagre keeps that much room for the label between the
  * two ranks and routes the line around the nodes between them. That is what keeps every line visible: in 0.1.5 a
  * label wider than the gap between two columns covered the straight line under it, and two of three lines looked
- * missing (Jalez/kehikko-map#10). A shares line sets no order, so it does not rank the nodes; it is drawn between the
- * facing sides of its two nodes.
+ * missing (Jalez/kehikko-map#10). A shares line gets room for its label too (`layoutOf`).
  *
  * dagre over elkjs: both lay out a small layered graph equally well here, and dagre is about a twentieth of the
  * size (see the PR's numbers). Laying out the few sub-spaces of one space takes well under a millisecond.
  */
 
-/** A node's size on the canvas, in flow pixels: fixed, so the layout needs no measuring. */
-export const NODE = { width: 184, height: 112 } as const
+/**
+ * A node's size on the canvas, in flow pixels: fixed, so the layout needs no measuring. Tall enough for a name and a
+ * summary of two lines each, its badge and its buttons.
+ */
+export const NODE = { width: 184, height: 136 } as const
 
 /** The container width, in CSS pixels, from which the flow runs left to right; below it, top down. */
 export const WIDE = 560
@@ -30,17 +32,29 @@ export const directionFor = (width: number): Direction => (width >= WIDE ? 'LR' 
 /** The space between nodes in one rank, and between ranks, before a label's room is added. */
 const GAP = { node: 28, rank: 40 } as const
 
-/** The most a label is wide, in flow pixels: a longer sentence is cut with an ellipsis and said whole in its tooltip. */
+/** The most a label is wide, in flow pixels: a longer sentence wraps onto more lines, never cut. */
 export const LABEL_MAX = 168
 
+/** 11 px text: about 6.2 px a character, 14 px a line; a tag's word is about 44 px; the label's border and padding. */
+const TEXT = { char: 6.2, line: 14, tag: 44, pad: 16, edge: 8 } as const
+
 /**
- * A label's size, from its words: one line of 11 px text (about 6.2 px a character), a word for each tag, and a second
- * line for a why. An estimate is enough: it only has to keep the label's room between two ranks.
+ * A label's size, from its words: the sentence (with a word for each tag) and its why, each wrapped at `LABEL_MAX`.
+ * An estimate, a little generous, is enough: it only has to keep the label's whole room between two ranks.
  */
-export function labelSize(text: string, tags: number, why: boolean): { width: number; height: number } {
-  const words = Math.ceil(text.length * 6.2) + tags * 44 + 16
-  return { width: Math.min(LABEL_MAX, words), height: why ? 36 : 22 }
+export function labelSize(text: string, tags: number, why: string | null): { width: number; height: number } {
+  const room = LABEL_MAX - TEXT.pad
+  const said = Math.ceil(text.length * TEXT.char) + tags * TEXT.tag
+  const reason = why ? Math.ceil(why.length * TEXT.char) : 0
+  const lines = Math.ceil(said / room) + (why ? Math.ceil(reason / room) : 0)
+  return { width: Math.min(LABEL_MAX, Math.max(said, reason) + TEXT.pad), height: lines * TEXT.line + TEXT.edge }
 }
+
+/** The space between two labels stacked in one room. */
+const STACK = 4
+
+/** How far a shares line runs beside the blocks line between the same two spaces. */
+const BESIDE = 12
 
 export interface Point {
   x: number
@@ -82,25 +96,18 @@ export function smoothPath(points: readonly Point[]): string {
 
 const round = (n: number): number => Math.round(n * 10) / 10
 
-/** A shares line: from the side of one node that faces the other to the side of the other that faces it, gently bent. */
-function sharesLine(a: Point, b: Point): { path: string; label: Point; points: Point[] } {
-  const ca = { x: a.x + NODE.width / 2, y: a.y + NODE.height / 2 }
-  const cb = { x: b.x + NODE.width / 2, y: b.y + NODE.height / 2 }
-  const across = Math.abs(cb.x - ca.x) / NODE.width >= Math.abs(cb.y - ca.y) / NODE.height
-  const side = (c: Point, toward: Point): Point =>
-    across ? { x: c.x + Math.sign(toward.x - c.x) * (NODE.width / 2), y: c.y } : { x: c.x, y: c.y + Math.sign(toward.y - c.y) * (NODE.height / 2) }
-  const start = side(ca, cb)
-  const end = side(cb, ca)
-  const pull = across ? { x: (end.x - start.x) / 2, y: 0 } : { x: 0, y: (end.y - start.y) / 2 }
-  const c1 = { x: start.x + pull.x, y: start.y + pull.y }
-  const c2 = { x: end.x - pull.x, y: end.y - pull.y }
-  const label = { x: (start.x + 3 * c1.x + 3 * c2.x + end.x) / 8, y: (start.y + 3 * c1.y + 3 * c2.y + end.y) / 8 }
-  return { path: `M${round(start.x)} ${round(start.y)} C${round(c1.x)} ${round(c1.y)} ${round(c2.x)} ${round(c2.y)} ${round(end.x)} ${round(end.y)}`, label, points: [start, end] }
-}
+/** The two spaces a line joins, whichever way it runs. */
+const pairOf = (line: LineIn): string => [line.from, line.to].sort().join('\u0000')
 
 /**
  * The layout of one space's Map: `nodes` in the order they are given (dagre keeps it among equals), `lines` between
  * them. A line whose end is not among the nodes is not laid out (the caller draws only lines between shown nodes).
+ *
+ * Every label gets room of its own. A blocks line goes through dagre with its label's size. A shares line between two
+ * spaces a blocks line already joins runs beside that line, and its label is stacked under the blocks line's in the
+ * one room dagre keeps for both: drawn where the blocks line runs, it lay on it and its label covered the blocks
+ * line's (#10 again). A shares line between two spaces nothing else joins goes through dagre like a blocks line, so
+ * its label has room between the two ranks it puts them in; it is still drawn dashed and with no arrow.
  */
 export function layoutOf(nodes: readonly { key: string }[], lines: readonly LineIn[], direction: Direction): Layout {
   const graph = new dagre.graphlib.Graph({ multigraph: true })
@@ -108,8 +115,25 @@ export function layoutOf(nodes: readonly { key: string }[], lines: readonly Line
   graph.setDefaultEdgeLabel(() => ({}))
   const keys = new Set(nodes.map((node) => node.key))
   for (const node of nodes) graph.setNode(node.key, { width: NODE.width, height: NODE.height })
-  const blocks = lines.filter((line) => line.kind === 'blocks' && keys.has(line.from) && keys.has(line.to) && line.from !== line.to)
-  for (const line of blocks) graph.setEdge(line.from, line.to, { width: line.label.width, height: line.label.height, labelpos: 'c', minlen: 1 }, line.key)
+  const shown = lines.filter((line) => keys.has(line.from) && keys.has(line.to) && line.from !== line.to)
+  /* The first blocks line of each pair carries the room for the shares lines beside it. */
+  const carrier = new Map<string, LineIn>()
+  for (const line of shown) if (line.kind === 'blocks' && !carrier.has(pairOf(line))) carrier.set(pairOf(line), line)
+  const beside = new Map<string, LineIn[]>()
+  const ranked: LineIn[] = []
+  for (const line of shown) {
+    const host = line.kind === 'shares' ? carrier.get(pairOf(line)) : undefined
+    if (host) beside.set(host.key, [...(beside.get(host.key) ?? []), line])
+    else ranked.push(line)
+  }
+  for (const line of ranked) {
+    const stacked = [line, ...(beside.get(line.key) ?? [])]
+    const room = {
+      width: Math.max(...stacked.map((one) => one.label.width)),
+      height: stacked.reduce((sum, one) => sum + one.label.height, 0) + STACK * (stacked.length - 1),
+    }
+    graph.setEdge(line.from, line.to, { ...room, labelpos: 'c', minlen: 1 }, line.key)
+  }
   dagre.layout(graph)
 
   const placed = new Map<string, Point>()
@@ -118,14 +142,21 @@ export function layoutOf(nodes: readonly { key: string }[], lines: readonly Line
     placed.set(node.key, { x: round((at.x ?? 0) - NODE.width / 2), y: round((at.y ?? 0) - NODE.height / 2) })
   }
   const laid = new Map<string, { path: string; label: Point; points: Point[] }>()
-  for (const line of blocks) {
+  for (const line of ranked) {
     const edge = graph.edge({ v: line.from, w: line.to, name: line.key })
-    const points = (edge?.points ?? []).map((one: Point) => ({ x: one.x, y: one.y }))
-    laid.set(line.key, { path: smoothPath(points), label: { x: edge?.x ?? 0, y: edge?.y ?? 0 }, points })
-  }
-  for (const line of lines) {
-    if (line.kind !== 'shares' || !placed.has(line.from) || !placed.has(line.to) || line.from === line.to) continue
-    laid.set(line.key, sharesLine(placed.get(line.from)!, placed.get(line.to)!))
+    const points: Point[] = (edge?.points ?? []).map((one: Point) => ({ x: one.x, y: one.y }))
+    const stacked = [line, ...(beside.get(line.key) ?? [])]
+    const total = stacked.reduce((sum, one) => sum + one.label.height, 0) + STACK * (stacked.length - 1)
+    /* Down the room from its top: each label's middle. */
+    let top = (edge?.y ?? 0) - total / 2
+    stacked.forEach((one, index) => {
+      const label = { x: edge?.x ?? 0, y: top + one.label.height / 2 }
+      top += one.label.height + STACK
+      /* A line beside the carrier runs parallel to it, across the direction of flow, still within both nodes' sides. */
+      const shift = index * BESIDE
+      const run = shift ? points.map((p) => (direction === 'TB' ? { x: p.x + shift, y: p.y } : { x: p.x, y: p.y + shift })) : points
+      laid.set(one.key, { path: smoothPath(run), label, points: run })
+    })
   }
   const size = graph.graph()
   return { direction, nodes: placed, lines: laid, width: size.width ?? 0, height: size.height ?? 0 }

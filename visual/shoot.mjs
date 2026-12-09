@@ -73,6 +73,15 @@ async function linesSeen(page) {
       const covered = a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom
       if (covered) wrong.push(`${key}: the line is hidden under its label`)
     }
+    /* No label lies on another label or on a node: each says something only while it can be read. */
+    const boxes = [
+      ...labels.map((label) => [`label ${label.getAttribute('data-map-label')}`, label.querySelector('[data-map-edge]').getBoundingClientRect()]),
+      ...[...document.querySelectorAll('[data-map-node]')].map((node) => [`node ${node.getAttribute('data-map-node')}`, node.getBoundingClientRect()]),
+    ]
+    const on = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1
+    for (let a = 0; a < boxes.length; a++) {
+      for (let b = a + 1; b < boxes.length; b++) if (on(boxes[a][1], boxes[b][1])) wrong.push(`${boxes[a][0]} lies on ${boxes[b][0]}`)
+    }
     return { count: labels.length, wrong }
   })
 }

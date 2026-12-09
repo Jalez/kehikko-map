@@ -78,7 +78,7 @@ export function FlowCanvas({
     () =>
       layoutOf(
         order,
-        edges.map((edge) => ({ key: edge.key, from: edge.from, to: edge.to, kind: edge.kind, label: labelSize(edgeSaid(edge, acts.names), edgeTags(edge).length, Boolean(edge.why) && !edge.carried) })),
+        edges.map((edge) => ({ key: edge.key, from: edge.from, to: edge.to, kind: edge.kind, label: labelSize(edgeSaid(edge, acts.names), edgeTags(edge).length, edge.carried ? null : edge.why) })),
         direction,
       ),
     [order, edges, direction, acts.names],
@@ -220,7 +220,9 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
   const under = subStatesSaid(node)
   const across = direction === 'LR'
   return (
-    <div className="bg-card text-card-foreground flex size-full min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5 shadow-xs" data-map-node={node.key} data-state={node.state}>
+    /* `pointer-events-auto`: React Flow gives a node that is neither selectable nor draggable none, which left its
+       buttons and menu unpressable with a pointer (the shots found it; a test DOM does no hit-testing). */
+    <div className="bg-card text-card-foreground pointer-events-auto flex size-full min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5 shadow-xs" data-map-node={node.key} data-state={node.state}>
       <Handle type="target" position={across ? Position.Left : Position.Top} className={HANDLE} />
       <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
         <DropdownMenuTrigger asChild>
@@ -238,7 +240,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
               } else setOpen(true)
             }}
           >
-            <span className="w-full truncate text-xs font-medium" data-map-name>
+            <span className="line-clamp-2 w-full text-xs font-medium [overflow-wrap:anywhere]" title={node.name} data-map-name>
               {node.name}
             </span>
             <StateBadge node={node} after={after} />
@@ -249,7 +251,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
         </DropdownMenuContent>
       </DropdownMenu>
       {under ? (
-        <p className="text-muted-foreground truncate text-[11px] leading-snug" title={`Sub-spaces: ${under}`} data-map-under={node.key}>
+        <p className="text-muted-foreground line-clamp-2 text-[11px] leading-snug" title={`Sub-spaces: ${under}`} data-map-under={node.key}>
           {under}
         </p>
       ) : null}
@@ -320,11 +322,12 @@ const LinkEdgeView = memo(function LinkEdgeView({ id, data }: EdgeProps<LinkFlow
                     data-map-edge={edge.key}
                     data-map-edge-kind={edge.kind}
                   >
-                    <span className="flex max-w-full min-w-0 items-center gap-1">
+                    {/* Whole, wrapped: the label is who waits for whom, and a cut one says neither (its room is `labelSize`). */}
+                    <span className="flex max-w-full min-w-0 flex-wrap items-center justify-center gap-1 text-center">
                       <EdgeTagWords edge={edge} />
-                      <span className="truncate">{said}</span>
+                      <span className="[overflow-wrap:anywhere]">{said}</span>
                     </span>
-                    {why ? <span className="text-muted-foreground max-w-full truncate">{why}</span> : null}
+                    {why ? <span className="text-muted-foreground max-w-full text-center [overflow-wrap:anywhere]">{why}</span> : null}
                   </button>
                 </DropdownMenuTrigger>
               </TooltipTrigger>
