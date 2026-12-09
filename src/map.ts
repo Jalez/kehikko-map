@@ -1,6 +1,7 @@
 import {
   SHARES_MEANS,
   SPACE_STATE_WORDS,
+  chainOf,
   eachSpace,
   mapSpaces,
   type ParentMark,
@@ -9,12 +10,14 @@ import {
   type SpaceStepRow,
   type SpaceLinkAct,
   type SpaceLinkBy,
+  type SpaceChain,
   type SpaceLinkKind,
   type SpaceState,
   type SpaceStateRow,
   type SpacesLinksResult,
   type SpacesStatesResult,
   type SpacesTreeResult,
+  type Unconnected,
 } from 'kehikot-module-protocol'
 
 /**
@@ -22,7 +25,7 @@ import {
  * protocol 2.132.0; each space's kehikko and the plans' steps not started yet, 2.134.0) come to as one tree of nodes
  * and a list of edges (`mapOf`, walking the tree with the protocol's `mapSpaces`/`eachSpace`); the Map of one space (`flowOf`: its
  * direct children and the lines between them, the same at every depth, Root included); how those children are laid out
- * left to right by what blocks what (`layoutSpace`); and the words a node and a line are said in. Pure: no `window`,
+ * left to right in the order of its chain (`layoutSpace`, from the protocol's `chainOf`, 2.145.0); and the words a node and a line are said in. Pure: no `window`,
  * no `node:fs`, so the page and the MCP door read the same rules and every rule is a line in a test.
  */
 
@@ -101,7 +104,7 @@ export const ghostId = (step: Pick<SpaceStepRow, 'module' | 'id'>): string => `~
  * the steps (an order between two started spaces comes in `links` already). Pure.
  */
 export function mapOf(
-  tree: Omit<SpacesTreeResult, 'root'> & Partial<Pick<SpacesTreeResult, 'root'>>,
+  tree: Omit<SpacesTreeResult, 'root' | 'holds'> & Partial<Pick<SpacesTreeResult, 'root' | 'holds'>>,
   links: SpacesLinksResult,
   states: Omit<SpacesStatesResult, 'steps'> & Partial<Pick<SpacesStatesResult, 'steps'>>,
 ): MapRead {
@@ -201,6 +204,26 @@ export interface Flow {
   /** Its children the person finished: folded under one "Finished" line. */
   finished: MapNode[]
   edges: FlowEdge[]
+  /**
+   * The space's sub-spaces as its chain to done (the protocol's `chainOf`, 2.145.0): their order, the ones linked to no
+   * sibling with where each would fit, what is next. Read from the same blocks links and plan order the host reads it
+   * from, so the Map says what my_place and the Inbox say. Null with no such space.
+   */
+  chain: SpaceChain | null
+}
+
+/** The "after" edges of a Map: its blocks lines (the links and the plans' order), as `chainOf` takes them. */
+const afterEdges = (edges: readonly MapEdge[], strip = 0): { from: string[]; to: string[] }[] =>
+  edges.filter((edge) => edge.kind === 'blocks').map((edge) => ({ from: edge.fromPath.slice(strip), to: edge.toPath.slice(strip) }))
+
+/**
+ * The chain of a space's children as `chainOf` reads it, from the children and the lines among them alone (each line's
+ * ends taken below the children's parent): the order the Map lays them out and lists them in. The same rule at every
+ * depth, Root included.
+ */
+export function chainHere(children: readonly MapNode[], edges: readonly MapEdge[]): SpaceChain {
+  const strip = children[0] ? children[0].path.length - 1 : 0
+  return chainOf(children, afterEdges(edges, strip), [], (ids) => children.find((one) => one.id === ids[0])?.state === 'done')!
 }
 
 /** The child of a space a node key is, or is under; null when it is none of them. */
@@ -246,6 +269,7 @@ export function flowOf(map: Pick<MapRead, 'nodes' | 'edges'>, at: readonly strin
     line.carried!.push(edge)
     carried.set(key, line)
   }
+  const states = new Map(eachNode(map.nodes).map((node) => [node.key, node.state]))
   return {
     at: path,
     crumbs,
@@ -253,6 +277,7 @@ export function flowOf(map: Pick<MapRead, 'nodes' | 'edges'>, at: readonly strin
     nodes: level.filter((one) => !one.finished),
     finished: level.filter((one) => one.finished),
     edges: [...lines, ...carried.values()],
+    chain: chainOf(map.nodes, afterEdges(map.edges), path, (ids) => states.get(nodeKey(ids)) === 'done'),
   }
 }
 
@@ -284,32 +309,34 @@ export interface SpaceLayout {
 }
 
 /**
- * The boxes of a space's children, laid out in columns by what blocks what: a child stands one column right of the
- * last one it waits for (a link's blocks, or the plan's order), so every blocks line runs left to right; children in
- * one column keep the tree's order. Shares do not move a box. Then one line per edge whose two ends are boxes here. A
- * loop, which the host refuses, is cut. Pure.
+ * Each child's column in its chain (`chainHere`): one right of the last sibling it comes directly after, so every
+ * blocks line runs left to right; 0 for one that comes after none. Shares do not move a box. A loop, which the host
+ * refuses, is cut where `chainOf` cuts it. By node key.
+ */
+function chainColumns(children: readonly MapNode[], chain: SpaceChain): Map<string, number> {
+  const columns = new Map<string, number>()
+  const keyOf = (ids: readonly string[]): string | undefined => children.find((one) => one.id === ids[0])?.key
+  chain.order.forEach((ids, at) => {
+    const before = chain.after[at]!.map((one) => columns.get(keyOf(one) ?? '')).filter((one): one is number => one !== undefined)
+    columns.set(keyOf(ids)!, before.length ? Math.max(...before) + 1 : 0)
+  })
+  return columns
+}
+
+/**
+ * The boxes of a space's children, laid out in columns by its chain (`chainColumns`); children in one column keep the
+ * chain's order. Then one line per edge whose two ends are boxes here. Pure.
  */
 export function layoutSpace(children: readonly MapNode[], edges: readonly FlowEdge[]): SpaceLayout {
   const ends = edges
     .map((edge) => ({ edge, from: childOf(children, edge.from), to: childOf(children, edge.to) }))
     .filter((one): one is { edge: FlowEdge; from: MapNode; to: MapNode } => one.from !== null && one.to !== null && one.from !== one.to)
-  const columns = new Map(children.map((child) => [child.key, 0]))
-  /* Longest path, at most one pass per box: enough for any order, and a loop cannot run away. */
-  for (let pass = 0; pass < children.length; pass += 1) {
-    let moved = false
-    for (const { edge, from, to } of ends) {
-      if (edge.kind !== 'blocks') continue
-      const want = columns.get(from.key)! + 1
-      if (want > columns.get(to.key)! && want < children.length) {
-        columns.set(to.key, want)
-        moved = true
-      }
-    }
-    if (!moved) break
-  }
+  const chain = chainHere(children, edges)
+  const columns = chainColumns(children, chain)
+  const inOrder = chain.order.map((ids) => children.find((one) => one.id === ids[0])!)
   const rows = new Map<number, number>()
   const boxes = new Map<string, { x: number; y: number }>()
-  for (const child of children) {
+  for (const child of inOrder) {
     const column = columns.get(child.key)!
     const row = rows.get(column) ?? 0
     rows.set(column, row + 1)
@@ -327,13 +354,11 @@ export function layoutSpace(children: readonly MapNode[], edges: readonly FlowEd
   }
 }
 
-/** The children in flow order, for the narrow list: by column, then the tree's order. */
+/** The children in their chain's order (`chainHere`), for the narrow list, each with its column. */
 export function flowOrder(children: readonly MapNode[], edges: readonly FlowEdge[]): { node: MapNode; column: number }[] {
-  const { columns } = layoutSpace(children, edges)
-  return children
-    .map((node, index) => ({ node, column: columns.get(node.key) ?? 0, index }))
-    .sort((a, b) => a.column - b.column || a.index - b.index)
-    .map(({ node, column }) => ({ node, column }))
+  const chain = chainHere(children, edges)
+  const columns = chainColumns(children, chain)
+  return chain.order.map((ids) => children.find((one) => one.id === ids[0])!).map((node) => ({ node, column: columns.get(node.key) ?? 0 }))
 }
 
 /** One line: rightward from the side of one box to the side of the next, or a loop under both when they share a column or run back. */
@@ -392,6 +417,18 @@ export function nodeSaid(node: MapNode): string {
   if (node.ghost) return [node.name, SPACE_STATE_WORDS[node.state], node.why, ghostSaid(node.ghost)].filter(Boolean).join(', ')
   return [node.name, SPACE_STATE_WORDS[node.state], node.why, node.kehikko ? kehikkoSaid(node.kehikko) : '', childrenSaid(node), node.parent ? parentSaid(node.parent, node.name).label : ''].filter(Boolean).join(', ')
 }
+
+/**
+ * What a sub-space linked to no sibling says (`chain.unconnected`), with where it would fit: a suggestion, never forced.
+ * `names` by node key.
+ */
+export function unconnectedSaid(one: Unconnected, names: ReadonlyMap<string, string>): string {
+  const where = one.after ? `It would fit after ${names.get(nodeKey(one.after)) ?? one.after.at(-1)}.` : 'It would start the chain.'
+  return `Not linked to any sibling. ${where} Sub-spaces work best one after another; leave it unlinked only when it depends on none of the others.`
+}
+
+/** The badge of a sub-space linked to no sibling. */
+export const UNCONNECTED_LABEL = 'Not linked'
 
 /** What a stacked line's icon says, as its tooltip and spoken name. */
 export const STACKED_SAID = 'Stacked: the later may start on the earlier’s unmerged branch once its run finished its turn; never rebased by Kehikot.'

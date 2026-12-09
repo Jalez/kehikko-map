@@ -9,7 +9,7 @@ import { linkKey, type SpacesLinksResult, type SpacesStatesResult, type SpacesTr
  *   ├─ Ship                       build/api blocks build/ui (inside Build)
  *   └─ Old (finished)             design/copy shares build/ui (across branches: carried to Root)
  */
-export const TREE: Omit<SpacesTreeResult, 'root'> = {
+export const TREE: Omit<SpacesTreeResult, 'root' | 'holds'> = {
   tree: [
     { id: 'design', name: 'Design', children: [{ id: 'wire', name: 'Wireframes', children: [] }, { id: 'copy', name: 'Copy', children: [] }] },
     { id: 'build', name: 'Build', children: [{ id: 'api', name: 'API', children: [] }, { id: 'ui', name: 'UI', children: [] }] },
@@ -43,20 +43,20 @@ export const LINKS: SpacesLinksResult = {
 
 export const STATES: Omit<SpacesStatesResult, 'steps'> = {
   states: [
-    { space: ['design'], state: 'done', why: 'Every conversation finished.', watched: 0, parent: 'on', finished: false },
-    { space: ['design', 'wire'], state: 'done', why: '', watched: 0, parent: null, finished: false },
-    { space: ['design', 'copy'], state: 'done', why: '', watched: 0, parent: null, finished: false },
-    { space: ['build'], state: 'working', why: 'A conversation is working.', watched: 1, parent: 'off', finished: false },
-    { space: ['build', 'api'], state: 'you', why: 'Waits for your answer.', watched: 0, parent: null, finished: false },
-    { space: ['build', 'ui'], state: 'blocked', why: 'Waits for API.', watched: 0, parent: null, finished: false },
-    { space: ['ship'], state: 'blocked', why: 'Waits for Build.', watched: 0, parent: null, finished: false },
-    { space: ['old'], state: 'done', why: '', watched: 0, parent: null, finished: true },
+    { space: ['design'], state: 'done', why: 'Every conversation finished.', watched: 0, parent: 'on', finished: false, turn: null, turnWhy: '' },
+    { space: ['design', 'wire'], state: 'done', why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' },
+    { space: ['design', 'copy'], state: 'done', why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' },
+    { space: ['build'], state: 'working', why: 'A conversation is working.', watched: 1, parent: 'off', finished: false, turn: null, turnWhy: '' },
+    { space: ['build', 'api'], state: 'you', why: 'Waits for your answer.', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' },
+    { space: ['build', 'ui'], state: 'blocked', why: 'Waits for API.', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' },
+    { space: ['ship'], state: 'blocked', why: 'Waits for Build.', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' },
+    { space: ['old'], state: 'done', why: '', watched: 0, parent: null, finished: true, turn: null, turnWhy: '' },
   ],
   root: { parent: 'on' },
 }
 
 /** 2.134.0: the same tree with each space's kehikko (Build has its own, its sub-spaces use it), and the root's. */
-export const TREE_KEHIKOT: SpacesTreeResult = {
+export const TREE_KEHIKOT: Omit<SpacesTreeResult, 'holds'> = {
   ...TREE,
   tree: TREE.tree.map((node) =>
     node.id === 'build'
