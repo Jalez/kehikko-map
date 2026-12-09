@@ -36,7 +36,7 @@ describe('the manifest', () => {
     expect([MANIFEST.entry, MANIFEST.health, MANIFEST.mcp?.url]).toEqual(['/app', '/healthz', '/mcp'])
     expect(MANIFEST.declares.storage).toBe(true)
     /* Each skill is named for what it does, not after the module. */
-    expect((MANIFEST.declares.skills ?? []).map((skill) => skill.name)).toEqual(['order-sub-spaces', 'design-flow'])
+    expect((MANIFEST.declares.skills ?? []).map((skill) => skill.name)).toEqual(['design-flow'])
     for (const skill of MANIFEST.declares.skills ?? []) expect(isSkillName(skill.name)).toBe(true)
   })
 

@@ -28,12 +28,10 @@ Root included.
 
 ## Skills
 
-- **`/order-sub-spaces`**: an agent reads the sub-spaces of a space (this
-  conversation's, or one you name), their plan and their tracker items, puts
-  them in one line to done — what is needed first, then what is riskiest, then
-  what is worth most — and links them in one pass. It tells you the order with
-  a reason per step; each link is marked as the agent's, with Take back. When a
-  space's sub-spaces have no links yet, the Map shows this skill above them.
+- **Putting sub-spaces in order** is Kehikot's own `/kehikko-spaces` skill,
+  not the Map's: it makes a space's sub-spaces a roadmap to done with or without
+  the Map on the kehikko. When a space's sub-spaces have no links yet, the Map
+  shows that skill above them, spelled the way the kehikko's agent runs skills.
 - **`/design-flow`**: an agent reads the sub-spaces of a space (this
   conversation's, or one you name), proposes the flow between them, asks you
   where it is unsure, and links them. Offered in Kehikot's Settings › Skills

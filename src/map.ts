@@ -388,7 +388,7 @@ export function activityOf(node: Pick<MapNode, 'state' | 'why'>): string | null 
 
 /**
  * Whether a space's sub-spaces have no links at all between them: no blocks, no shares, nothing carried from below,
- * no plan's order. Then the page offers the skill that orders them (`GetStarted`), and holds back the legend until
+ * no plan's order. Then the page offers the host's skill that orders them (`GetStarted`), and holds back the legend until
  * there is a line for it to explain. Fewer than two sub-spaces have nothing to link.
  */
 export const unlinked = (flow: Pick<Flow, 'nodes' | 'edges'>): boolean => flow.nodes.length > 1 && flow.edges.length === 0
@@ -421,7 +421,7 @@ export function edgeSaid(edge: Pick<MapEdge, 'from' | 'to' | 'kind'>, names: Rea
   return edge.kind === 'blocks' ? `${to} waits for ${from}` : `${from} shares with ${to}`
 }
 
-/** The one sentence above the skill that orders the sub-spaces, when none of them is linked yet (`unlinked`). */
+/** The one sentence above the host's skill that orders the sub-spaces (`PAGE_SKILLS`), when none of them is linked yet (`unlinked`). */
 export const GET_STARTED_LEDE = 'None of these sub-spaces is linked yet. An agent can put them in order, one after another to done, and link them for you.'
 
 /** The legend under the Map. */

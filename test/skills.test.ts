@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import { LIMITS, startingSkills } from 'kehikot-module-protocol'
+import { startingSkills } from 'kehikot-module-protocol'
 
 import { MANIFEST } from '../doors.ts'
 import { OFFERED, fill, serveFrom, skillAt, skillDeclarations, skillTemplate, skillText } from '../skills.ts'
-import { PAGE_SKILLS } from '../skills-offered.ts'
+import { HOST_ROADMAP_SKILL, PAGE_SKILLS } from '../skills-offered.ts'
 
 describe('the skills', () => {
   test('each is a person-only skill whose text names this module\'s real origin', () => {
@@ -46,23 +46,14 @@ describe('the skills', () => {
     })
   }
 
-  test('order-sub-spaces fills the Map’s blank: marked starts, served so, and the page lists it', () => {
-    expect(startingSkills(MANIFEST).map((one) => one.name)).toEqual(['order-sub-spaces'])
-    expect(startingSkills(PAGE_SKILLS).map((one) => one.name)).toEqual(['order-sub-spaces'])
-    expect(skillDeclarations().find((one) => one.name === 'design-flow')).not.toHaveProperty('starts')
-    expect(skillAt('/kehikot/skills/order-sub-spaces.md')?.text).toContain('name: order-sub-spaces')
-  })
-
-  test('order-sub-spaces names the practice it follows, keeps to Kehikot’s own rules, and says how to undo', () => {
-    const text = skillText('order-sub-spaces')!
-    for (const source of ['Kahn', 'Critical Path Method', 'Boehm', 'Cockburn', 'Reinertsen', 'INVEST']) expect(text).toContain(source)
-    expect(text).toContain('/kehikko-structure-spaces')
-    expect(text).toContain('You never make up, rename, merge or remove a sub-space')
-    expect(text).toContain('at every depth')
-    expect(text).toContain('Take back')
-    expect(text).toContain('There is no single press that takes back the whole pass')
-    /* The why it writes fits the host's limit on a link's why. */
-    expect(text).toContain(`at most ${LIMITS.SPACE_LINK_WHY} characters`)
+  test('the blank is filled by the host’s kehikko-spaces skill: the page lists it, the Map neither declares nor serves it', () => {
+    /* The Map is only a view of the flow: ordering sub-spaces is Kehikot's own skill, which works without the Map. */
+    expect(startingSkills(PAGE_SKILLS).map((one) => one.name)).toEqual([HOST_ROADMAP_SKILL])
+    expect(HOST_ROADMAP_SKILL).toBe('kehikko-spaces')
+    expect(startingSkills(MANIFEST)).toEqual([])
+    expect(skillDeclarations().map((one) => one.name)).not.toContain(HOST_ROADMAP_SKILL)
+    expect(skillAt(`/kehikot/skills/${HOST_ROADMAP_SKILL}.md`)).toBeNull()
+    expect(skillAt('/kehikot/skills/order-sub-spaces.md')).toBeNull()
   })
 
   test('only a loopback origin is said', () => {

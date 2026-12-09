@@ -257,7 +257,7 @@ describe('the Map', () => {
     return spaces
   }
 
-  test('sub-spaces with no links: the get-started panel above the cards names the ordering skill; no legend, no “Not linked”, no idle line', async () => {
+  test('sub-spaces with no links: the get-started panel above the cards names the host’s roadmap skill; no legend, no “Not linked”, no idle line', async () => {
     for (const width of [900, 380, 280, 200]) {
       const { unmount } = render(<Screen host={host()} spaces={eightUnlinked()} width={width} />)
       await waitFor(() => node('h'))
@@ -266,9 +266,9 @@ describe('the Map', () => {
       /* Above the cards: the panel comes before the drawing or the list. */
       const cards = document.querySelector('[data-map-list], [data-map-drawn]') as HTMLElement
       expect(panel.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-      expect(within(panel).getByText('/order-sub-spaces')).toBeDefined()
+      expect(within(panel).getByText('/kehikko-spaces')).toBeDefined()
       expect(panel.textContent).toContain('None of these sub-spaces is linked yet.')
-      expect(within(panel).getByRole('button', { name: 'Copy /order-sub-spaces' })).toBeDefined()
+      expect(within(panel).getByRole('button', { name: 'Copy /kehikko-spaces' })).toBeDefined()
       /* No "Ask the agent": Map does not ask the host to start conversations (no services:call). */
       expect(within(panel).queryByRole('button', { name: /Ask the agent/ })).toBeNull()
       expect(document.querySelector('[data-map-legend]')).toBeNull()
@@ -285,8 +285,8 @@ describe('the Map', () => {
     render(<Screen host={host({ agent: { name: 'Codex', skillPrefix: '$' } })} spaces={eightUnlinked()} width={900} />)
     await waitFor(() => node('h'))
     const panel = document.querySelector('[data-map-get-started]') as HTMLElement
-    expect(within(panel).getByText('$order-sub-spaces')).toBeDefined()
-    expect(panel.textContent).toContain('Type $order-sub-spaces in Codex.')
+    expect(within(panel).getByText('$kehikko-spaces')).toBeDefined()
+    expect(panel.textContent).toContain('Type $kehikko-spaces in Codex.')
   })
 
   test('once links exist: no panel, the legend, and a card says what is going on only when something is', async () => {

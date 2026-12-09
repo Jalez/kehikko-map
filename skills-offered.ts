@@ -1,24 +1,35 @@
 /**
- * The agent skills this module offers (protocol 2.5.0, `declares.skills`): name, a line about each for the person
- * choosing, and whether it fills this module's blank (`starts`, protocol 2.149.0). Pure, so the page reads the same
- * list for its get-started panel (`GetStarted`) that the server declares with each skill's version (`skills.ts`).
- * Each skill's text is `plugin/skills/<name>/SKILL.md`.
+ * The agent skills this module offers (protocol 2.5.0, `declares.skills`): name and a line about each for the person
+ * choosing. Each skill's text is `plugin/skills/<name>/SKILL.md`; the server declares them with their versions
+ * (`skills.ts`).
  *
- * - `order-sub-spaces` puts a space's sub-spaces in one line to done and links them in one pass: what the page offers
- *   when a space's sub-spaces have no links yet.
  * - `design-flow` designs the flow with the person, asking where unsure: blocks, shares and stacked links.
  */
 export const OFFERED = [
   {
-    name: 'order-sub-spaces',
-    summary: 'Puts the sub-spaces of a space in order, one after another to done, and links them for you. Says why each step comes where it does; you can take back any link.',
-    starts: true,
-  },
-  {
     name: 'design-flow',
     summary: 'Type /design-flow: an agent reads the sub-spaces of a space and their plans, proposes the flow between them (what blocks what, what shares), asks you where it is unsure, and links them in the Map.',
   },
-] as const satisfies readonly { name: string; summary: string; starts?: true }[]
+] as const satisfies readonly { name: string; summary: string }[]
 
-/** The list as the page's get-started panel reads it: a manifest's `declares.skills`, without versions (the server's to say). */
-export const PAGE_SKILLS = { declares: { skills: OFFERED.map((one) => ({ ...one, version: 'page' })) } }
+/**
+ * What the page's get-started panel (`GetStarted`) lists when a space's sub-spaces have no links yet: Kehikot's own
+ * `kehikko-spaces` skill, which makes them a roadmap to done with the host's tools alone. The Map is only a view of
+ * that flow, so ordering sub-spaces is the host's skill, installed for every agent module by Kehikot itself, not one
+ * the Map serves. It is in the shape `GetStarted` reads (a manifest's `declares.skills`, `starts` marking the row) and
+ * is never declared in the Map's manifest, which offers only the skills above.
+ */
+export const HOST_ROADMAP_SKILL = 'kehikko-spaces'
+
+export const PAGE_SKILLS = {
+  declares: {
+    skills: [
+      {
+        name: HOST_ROADMAP_SKILL,
+        summary: 'Makes these sub-spaces a roadmap, one after another to done: names each for what it delivers, regroups where that helps, and links them. It asks you before it changes their shape.',
+        version: 'host',
+        starts: true as const,
+      },
+    ],
+  },
+}

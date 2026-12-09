@@ -22,8 +22,8 @@ import { OFFERED } from './skills-offered.ts'
  * origin, shows it, and installs it on the person's press (or keeps it installed
  * when they chose that in Settings). This module installs nothing itself.
  *
- * Which skills, and which of them fill the Map's blank (`starts`), is `OFFERED` in `skills-offered.ts`: pure, so
- * the page's get-started panel reads the same list.
+ * Which skills is `OFFERED` in `skills-offered.ts`. None fills the Map's blank: what the page offers there is the
+ * host's own `kehikko-spaces` skill (`PAGE_SKILLS`), which the Map does not serve.
  */
 
 export { OFFERED }
@@ -65,7 +65,7 @@ export function skillText(name: string, origin = served): string | null {
 
 /** What the manifest declares: each skill's name, summary and version for `origin`. */
 export function skillDeclarations(origin = served): ModuleSkill[] {
-  return OFFERED.map((one) => ({ name: one.name, summary: one.summary, version: fill(skillTemplate(one.name)!, origin).version, ...('starts' in one ? { starts: one.starts } : {}) }))
+  return OFFERED.map((one) => ({ name: one.name, summary: one.summary, version: fill(skillTemplate(one.name)!, origin).version }))
 }
 
 /** The skill a path asks for, or null for a path that is not one of ours (or text that would not pass). */
