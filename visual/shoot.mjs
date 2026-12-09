@@ -100,7 +100,12 @@ try {
         await page.goto(`${fixture}?${shot.query}&theme=${theme}`)
         if (shot.press) {
           await page.waitForSelector(shot.press)
+          /* A press never moves the canvas: where it stood before, it stands after. */
+          const stood = () => page.evaluate(() => document.querySelector('.react-flow__viewport')?.getAttribute('style') ?? '')
+          const before = await stood()
           await page.click(shot.press)
+          await page.waitForTimeout(300)
+          if ((await stood()) !== before) wrong.push(`${shot.name} at ${width}px ${theme}: the press moved the canvas`)
         }
         if (shot.drag) {
           const [from, to] = await Promise.all(shot.drag.map(async (selector) => (await page.waitForSelector(selector)).boundingBox()))

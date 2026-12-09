@@ -132,6 +132,8 @@ export function FlowCanvas({
           forceColorMode={theme}
           fitView
           fitViewOptions={FIT}
+          /* Never move the person's view unasked: React Flow pans to a node when focus or a press reaches it. */
+          autoPanOnNodeFocus={false}
           minZoom={0.25}
           maxZoom={2}
           nodesDraggable={false}
