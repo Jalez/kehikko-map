@@ -18,8 +18,10 @@ import {
   nodeSaid,
   parentCall,
   subSpacesSaid,
+  unconnectedSaid,
   whoseOf,
 } from '../src/map.ts'
+import type { SpacesTreeResult } from 'kehikot-module-protocol'
 import { LINKS, STATES, STEPS, TREE, TREE_KEHIKOT } from './fixture.ts'
 
 const map = mapOf(TREE, LINKS, STATES)
@@ -188,5 +190,49 @@ describe('2.134.0 each space’s kehikko, and the plans’ steps not started', (
   test('a ghost is never gone into, and never linked', () => {
     expect(flowOf(full, ['build', '~kehikot.plans~docs']).at).toEqual(['build'])
     expect(addCall(build.children[0]!, build.children[2]!, 'blocks')).toBeNull()
+  })
+})
+
+describe('the chain of a space (protocol 2.145.0 chainOf), the same at Root and at every depth', () => {
+  const DEPTHS: { name: string; at: string[] }[] = [
+    { name: 'Root', at: [] },
+    { name: 'depth 1', at: ['app'] },
+    { name: 'depth 3', at: ['app', 'auth', 'login'] },
+  ]
+  /** The space `at` with sub-spaces A, B, C, D: a blocks b (a link), c blocks b's inside (carried up), d linked to none. */
+  function chained(at: readonly string[]) {
+    const leaves = ['a', 'b', 'c', 'd'].map((id) => ({ id, name: id.toUpperCase(), children: id === 'b' ? [{ id: 'inner', name: 'Inner', children: [] }] : [] }))
+    let tree: { id: string; name: string; children: unknown[] }[] = leaves
+    for (const id of [...at].reverse()) tree = [{ id, name: id, children: tree }]
+    const link = (from: string[], to: string[]) => ({ key: `${from.join('/')}>${to.join('/')}`, from: [...at, ...from], to: [...at, ...to], kind: 'blocks' as const, source: 'link' as const, at: null, by: null, session: null, why: null, stacked: false, plan: null })
+    return mapOf(
+      { tree: tree as SpacesTreeResult['tree'], finished: [] },
+      { edges: [link(['a'], ['b']), link(['c'], ['b', 'inner'])], off: null },
+      { states: [{ space: [...at, 'a'], state: 'done', why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' }], root: { parent: null } },
+    )
+  }
+  for (const { name, at } of DEPTHS) {
+    test(`${name}: the boxes stand and list in the chain's order, and the one linked to no sibling is flagged with where it fits`, () => {
+      const read = chained(at)
+      const flow = flowOf(read, at)
+      expect(flow.chain!.order.map((one) => one.at(-1))).toEqual(['a', 'c', 'b', 'd'])
+      expect(flowOrder(flow.nodes, flow.edges).map((one) => `${one.node.id}:${one.column}`)).toEqual(['a:0', 'c:0', 'b:1', 'd:0'])
+      const layout = layoutSpace(flow.nodes, flow.edges)
+      expect(layout.columns.get([...at, 'b'].join('/'))).toBe(1)
+      expect(flow.chain!.unconnected).toEqual([{ space: [...at, 'd'], after: [...at, 'b'] }])
+      const said = new Map(eachNode(read.nodes).map((node) => [node.key, node.name]))
+      expect(unconnectedSaid(flow.chain!.unconnected[0]!, said)).toBe(
+        'Not linked to any sibling. It would fit after B. Sub-spaces work best one after another; leave it unlinked only when it depends on none of the others.',
+      )
+      expect(flow.chain!.next).toEqual([...at, 'c'])
+    })
+  }
+
+  test('with nothing linked, the first would start the chain; one sub-space alone is never flagged', () => {
+    const bare = mapOf({ tree: [{ id: 'x', name: 'X', children: [] }, { id: 'y', name: 'Y', children: [] }], finished: [] }, { edges: [], off: null }, { states: [], root: { parent: null } })
+    const chain = flowOf(bare, []).chain!
+    expect(unconnectedSaid(chain.unconnected[0]!, new Map())).toStartWith('Not linked to any sibling. It would start the chain.')
+    const one = mapOf({ tree: [{ id: 'x', name: 'X', children: [] }], finished: [] }, { edges: [], off: null }, { states: [], root: { parent: null } })
+    expect(flowOf(one, []).chain!.unconnected).toEqual([])
   })
 })

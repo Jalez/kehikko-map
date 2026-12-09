@@ -185,6 +185,22 @@ describe('the Map', () => {
     expect([...from.querySelectorAll('option')].map((one) => one.textContent)).toEqual(['API', 'UI'])
   })
 
+  test('a sub-space linked to no sibling carries “Not linked”, its tooltip saying where it would fit; a linked one carries none', async () => {
+    render(<Screen host={host()} spaces={fake()} width={900} />)
+    await waitFor(() => node('design'))
+    expect(document.querySelector('[data-map-unconnected]')).toBeNull()
+    cleanup()
+    const spaces = fake()
+    const two = ['x', 'y', 'z'].map((id) => ({ id, name: id.toUpperCase(), children: [] }))
+    const link = { key: 'x>y', from: ['x'], to: ['y'], kind: 'blocks' as const, source: 'link' as const, at: null, by: null, session: null, why: null, stacked: false, plan: null }
+    spaces.read = () => Promise.resolve(mapOf({ tree: two, finished: [] }, { edges: [link], off: null }, { states: [], root: { parent: null } }))
+    render(<Screen host={host()} spaces={spaces} width={900} />)
+    await waitFor(() => node('z'))
+    expect([...document.querySelectorAll('[data-map-unconnected]')].map((one) => one.getAttribute('data-map-unconnected'))).toEqual(['z'])
+    const badge = within(node('z')).getByText('Not linked')
+    expect(badge.getAttribute('title')).toStartWith('Not linked to any sibling. It would fit after Y.')
+  })
+
   test('a name is drawn as text, never as markup', async () => {
     const spaces = fake()
     spaces.read = () => Promise.resolve(mapOf({ tree: [{ id: 'x', name: '<b>bold</b>', children: [] }], finished: [] }, { edges: [], off: null }, { states: [], root: { parent: null } }))

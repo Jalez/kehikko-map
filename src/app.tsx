@@ -14,6 +14,7 @@ import {
   NARROW,
   ROOT_NAME,
   STACKED_SAID,
+  UNCONNECTED_LABEL,
   actsOn,
   addCall,
   childrenSaid,
@@ -29,6 +30,7 @@ import {
   nodeSaid,
   parentCall,
   parentSaid,
+  unconnectedSaid,
   watchedSaid,
   whoseOf,
   type FlowEdge,
@@ -189,7 +191,9 @@ function SpacesMap({ host, spaces, showing, width: given }: { host: Host; spaces
       setSaid(saidError(error))
     }
   }
-  const handlers: NodeHandlers = { onInto: (node) => go(node.path), onOpen: (node) => void open(node.path), onSwitch: (node, mark) => void switchParent(node.path, mark) }
+  /* The sub-spaces linked to no sibling, each with where it would fit in the chain (`flow.chain`): a suggestion, never forced. */
+  const alone = new Map((flow.chain?.unconnected ?? []).map((one) => [nodeKey(one.space), unconnectedSaid(one, names)]))
+  const handlers: NodeHandlers = { alone, onInto: (node) => go(node.path), onOpen: (node) => void open(node.path), onSwitch: (node, mark) => void switchParent(node.path, mark) }
 
   return (
     <section ref={region} tabIndex={-1} aria-label={`The Map of ${hereName}`} data-map-at={flow.at.join('/')} className="flex min-w-0 flex-col gap-2 outline-none">
@@ -323,6 +327,8 @@ function ParentSwitch({ mark, name, onSwitch, quiet = false }: { mark: ParentMar
 }
 
 interface NodeHandlers {
+  /** What a sub-space linked to no sibling says, by its key (`unconnectedSaid`). */
+  alone: ReadonlyMap<string, string>
   onInto(node: MapNode): void
   onOpen(node: MapNode): void
   onSwitch(node: MapNode, mark: ParentMark): void
@@ -332,7 +338,17 @@ interface NodeHandlers {
  * A node's own face: its name, marks and state; its why; its kehikko and sub-spaces with Open on the kehikko and the
  * arrow into it. A ghost — a step of a plan with no space yet — says so, and has nothing to go into or open.
  */
-function NodeFace({ node, onInto, onOpen, onSwitch }: { node: MapNode } & NodeHandlers) {
+/** A sub-space linked to no sibling: one word, the suggestion as its tooltip and spoken name. Text, never a link. */
+function Unlinked({ node, said }: { node: MapNode; said: string | undefined }) {
+  if (!said) return null
+  return (
+    <span title={said} aria-label={said} className="shrink-0 rounded border border-dashed px-1 text-[10px] text-amber-700 dark:text-amber-400" data-map-unconnected={node.key}>
+      {UNCONNECTED_LABEL}
+    </span>
+  )
+}
+
+function NodeFace({ node, alone, onInto, onOpen, onSwitch }: { node: MapNode } & NodeHandlers) {
   if (node.ghost) {
     return (
       <>
@@ -340,6 +356,7 @@ function NodeFace({ node, onInto, onOpen, onSwitch }: { node: MapNode } & NodeHa
           <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs font-medium italic" data-map-name>
             {node.name}
           </span>
+          <Unlinked node={node} said={alone.get(node.key)} />
           <StateBadge state={node.state} />
         </div>
         {node.why ? <p className="text-muted-foreground line-clamp-2 text-[11px] leading-snug">{node.why}</p> : null}
@@ -357,6 +374,7 @@ function NodeFace({ node, onInto, onOpen, onSwitch }: { node: MapNode } & NodeHa
         </span>
         {node.parent ? <ParentSwitch mark={node.parent} name={node.name} onSwitch={() => onSwitch(node, node.parent!)} quiet /> : null}
         <WatchedEye n={node.watched} />
+        <Unlinked node={node} said={alone.get(node.key)} />
         <StateBadge state={node.state} />
       </div>
       {node.why ? <p className="text-muted-foreground line-clamp-2 text-[11px] leading-snug">{node.why}</p> : null}
@@ -406,7 +424,7 @@ const enterGoesInto = (node: MapNode, onInto: (node: MapNode) => void) => (event
 }
 
 /**
- * One space's Map drawn: its sub-spaces as boxes in columns by what blocks what (`layoutSpace`), and every line between
+ * One space’s Map drawn: its sub-spaces as boxes in columns by their chain (`layoutSpace`), and every line between
  * two of them in an SVG layer under the boxes that never catches a press — blocks a solid arrow, shares dashed with a
  * dot at both ends, a line carried from below dotted and fainter — each with its label on the line. The same lines,
  * with what can be done to each, are listed in words under the drawing (`Links`).
