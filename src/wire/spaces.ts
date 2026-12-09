@@ -86,7 +86,7 @@ export function spacesOf(request: Host['request']): Spaces {
       const read = await Promise.all(
         paths.map(async (path) => {
           try {
-            const reading = trackerReadingResult.safeParse(await request('tracker.get', { space: [...path] }, within))
+            const reading = trackerReadingResult.safeParse(await request('tracker.get', { space: [...path] }))
             return reading.success ? ([nodeKey(path), reading.data.rows] as const) : null
           } catch {
             return null
