@@ -23,7 +23,7 @@ import { Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { LABEL_MAX, NODE, labelSize, layoutOf, type Direction, type Point } from '@/layout'
 import { connectChoices, edgeSaid, edgeTags, edgeTold, flowOrder, neighboursOf, nodeSaid, subStatesSaid, type FlowEdge, type MapNode } from '@/map'
-import { EdgeMenuItems, EdgeTagWords, NodeButtons, NodeMenuItems, StateBadge, useActs } from '@/parts'
+import { EdgeMenuItems, EdgeTagWords, HeldChips, NodeButtons, NodeMenuItems, StateBadge, useActs } from '@/parts'
 
 /**
  * One space's Map as a flow canvas (React Flow): its sub-spaces as nodes where `layout.ts` puts them, every line
@@ -257,6 +257,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
           {under}
         </p>
       ) : null}
+      <HeldChips node={node} />
       <div className="mt-auto">
         <NodeButtons node={node} />
       </div>

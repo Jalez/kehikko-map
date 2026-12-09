@@ -1,4 +1,4 @@
-import { linkKey, type SpacesLinksResult, type SpacesStatesResult, type SpacesTreeResult } from 'kehikot-module-protocol'
+import { linkKey, trackerRowSchema, type SpacesLinksResult, type SpacesStatesResult, type SpacesTreeResult, type TrackerRow } from 'kehikot-module-protocol'
 
 import { mapOf, type MapRead } from '../src/map.ts'
 
@@ -92,3 +92,40 @@ export const STEPS: SpacesStatesResult['steps'] = [
   { top: 'build', module: 'kehikot.plans', id: 'docs', title: 'Write the docs', after: ['api'], space: null, plan: 'Plans', state: 'blocked', why: 'It waits for API.' },
   { top: 'build', module: 'kehikot.plans', id: 'demo', title: 'Demo', after: ['docs'], space: null, plan: 'Plans', state: 'blocked', why: 'It waits for Write the docs.' },
 ]
+
+/** One row of the host's shared tracker reading, as `tracker.get` answers it: a GitHub issue unless `over` says else. */
+export function trackerRow(over: Partial<TrackerRow> & Pick<TrackerRow, 'number'>): TrackerRow {
+  const tracker = over.tracker ?? 'github'
+  const repo = over.repo ?? (tracker === 'gitlab' ? 'thesis/app' : 'jalez/thesis')
+  const kind = over.kind ?? 'issue'
+  return trackerRowSchema.parse({
+    ref: `${tracker === 'gitlab' && kind === 'change' ? '!' : 'gh#'}${over.number}`,
+    tracker,
+    host: tracker === 'gitlab' ? 'gitlab.com' : 'github.com',
+    repo,
+    kind,
+    state: 'open',
+    title: `Item ${over.number}`,
+    url: `https://${tracker === 'gitlab' ? 'gitlab.com' : 'github.com'}/${repo}/${over.number}`,
+    readAt: '2026-12-10T08:00:00.000Z',
+    ...over,
+  })
+}
+
+/**
+ * What the spaces of `TREE` hold of the trackers, by node key, as `Spaces.held` answers: Build a pull request whose CI
+ * failed and whose review asks for changes, an open issue and a closed one (one more than a node shows); Ship a GitLab
+ * merge request in draft with its CI running; Design one closed issue.
+ */
+export const HELD: ReadonlyMap<string, TrackerRow[]> = new Map([
+  [
+    'build',
+    [
+      trackerRow({ number: 12, title: 'Build the API' }),
+      trackerRow({ number: 9, state: 'closed', title: 'Pick the stack' }),
+      trackerRow({ number: 41, kind: 'change', pipeline: 'failed', review: 'changes-requested', title: 'API: first endpoints' }),
+    ],
+  ],
+  ['ship', [trackerRow({ number: 56, tracker: 'gitlab', kind: 'change', draft: true, pipeline: 'running', title: 'Release script' })]],
+  ['design', [trackerRow({ number: 3, state: 'closed', title: 'Wireframes' })]],
+])

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { edgeSaid, flowOrder, neighboursOf, nodeSaid, subStatesSaid, type FlowEdge, type MapNode } from '@/map'
-import { EdgeMenuItems, EdgeTagWords, NodeButtons, NodeMenuItems, StateBadge, useActs } from '@/parts'
+import { EdgeMenuItems, EdgeTagWords, HeldChips, NodeButtons, NodeMenuItems, StateBadge, useActs } from '@/parts'
 
 /**
  * The same Map as an ordered list, first to last in the order of its chain: the view for a narrow container, the
@@ -60,6 +60,7 @@ function ListItem({ node, nodes, edges, siblings }: { node: MapNode; nodes: read
           Sub-spaces: {under}
         </p>
       ) : null}
+      <HeldChips node={node} />
       <NodeButtons node={node} />
     </div>
   )

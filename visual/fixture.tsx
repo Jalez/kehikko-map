@@ -10,7 +10,7 @@ import type { View } from '../src/header.ts'
 import { mapOf, type MapRead } from '../src/map.ts'
 import type { Spaces } from '../src/wire/spaces.ts'
 import type { Host } from '../src/wire/use-kehikot.ts'
-import { LINKS, STATES, TREE, catalog } from '../test/fixture.ts'
+import { HELD, LINKS, STATES, TREE, catalog, trackerRow } from '../test/fixture.ts'
 
 /*
  * The page `shoot.mjs` photographs: the Map's own `Screen`, as wide as the window (which is how a container holds
@@ -27,6 +27,7 @@ import { LINKS, STATES, TREE, catalog } from '../test/fixture.ts'
  *   ?view=list       the ordered list view instead of the canvas.
  *   ?theme=dark      the `dark` class on <html>, set before the first draw, as `useHost` sets it from the host.
  *   ?agent=1         the host named the kehikko's agent and its spelling (`context.agent`).
+ * Every case's spaces hold issues and changes (`ALL_HELD`), drawn on their nodes.
  */
 
 const params = new URLSearchParams(location.search)
@@ -47,6 +48,17 @@ const withBuild = (state: 'idle' | 'working'): MapRead =>
   mapOf(TREE, LINKS, { ...STATES, states: STATES.states.map((row) => (row.space.join('/') === 'build' ? { ...row, state, why: state === 'working' ? 'A conversation is working.' : '' } : row)) })
 
 const CATALOG = ['branched', 'agent-menu', 'connect'].includes(which)
+
+/**
+ * What each space holds of the trackers: the tests' (`HELD`: Build's failing pull request with changes asked, Ship's
+ * draft merge request with CI running, Design's closed issue), and in the catalog a merged pull request and a passing
+ * one waiting for review.
+ */
+const ALL_HELD = new Map([
+  ...HELD,
+  ['catalog/catalog', [trackerRow({ number: 120, kind: 'change', state: 'merged', pipeline: 'success', review: 'approved', title: 'The tool list' })]],
+  ['catalog/tools', [trackerRow({ number: 131, kind: 'change', pipeline: 'success', review: 'required', title: 'Tools read the list' }), trackerRow({ number: 118, title: 'Tools' })]],
+])
 
 function Fixture() {
   const [stamp, setStamp] = useState('s0')
@@ -71,6 +83,7 @@ function Fixture() {
         return Promise.resolve({ outcome: 'asked', why: '', answer: null })
       },
       stop: () => Promise.resolve({ outcome: 'asked', why: '', answer: null }),
+      held: (paths) => Promise.resolve(new Map(paths.map((path) => [path.join('/'), ALL_HELD.get(path.join('/')) ?? []]))),
     }),
     [build, busy],
   )
@@ -84,6 +97,7 @@ function Fixture() {
     space: which === 'blocked' ? ['build'] : CATALOG ? ['catalog'] : which === 'empty' ? ['ship'] : null,
     spacesStamp: stamp,
     agent: params.get('agent') === '1' ? { name: 'Claude', skillPrefix: '/' } : null,
+    trackerAt: 't0',
   }
   return <Screen host={host} spaces={spaces} view={view} />
 }

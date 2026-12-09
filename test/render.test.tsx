@@ -10,7 +10,7 @@ import { headerItems, placePressed, type Place } from '../src/header.ts'
 import { mapOf, type LinkCall, type MapRead } from '../src/map.ts'
 import type { Spaces } from '../src/wire/spaces.ts'
 import type { Host } from '../src/wire/use-kehikot.ts'
-import { LINKS, STATES, STEPS, TREE, TREE_KEHIKOT, catalog } from './fixture.ts'
+import { HELD, LINKS, STATES, STEPS, TREE, TREE_KEHIKOT, catalog } from './fixture.ts'
 
 afterEach(cleanup)
 
@@ -25,6 +25,7 @@ function host(over: Partial<Host> = {}): Host {
     space: null,
     spacesStamp: '',
     agent: null,
+    trackerAt: null,
     ...over,
   }
 }
@@ -35,12 +36,13 @@ interface Calls {
   opened: string[][]
   started: string[][]
   stopped: string[][]
+  held: string[][][]
 }
 
 const ASKED: ServicesCallResult = { outcome: 'asked', why: '', answer: null }
 
 function fake(reply: SpacesLinkResult = { outcome: 'changed', why: '', key: null }, call: ServicesCallResult = ASKED, read: () => MapRead = () => mapOf(TREE, LINKS, STATES)): Spaces & { calls: Calls } {
-  const calls: Calls = { reads: [], links: [], opened: [], started: [], stopped: [] }
+  const calls: Calls = { reads: [], links: [], opened: [], started: [], stopped: [], held: [] }
   return {
     calls,
     read: (space) => (calls.reads.push([...space]), Promise.resolve(read())),
@@ -48,6 +50,7 @@ function fake(reply: SpacesLinkResult = { outcome: 'changed', why: '', key: null
     open: (path) => (calls.opened.push([...path]), Promise.resolve(null)),
     start: (node) => (calls.started.push([...node.path]), Promise.resolve(call)),
     stop: (node) => (calls.stopped.push([...node.path]), Promise.resolve(call)),
+    held: (paths) => (calls.held.push(paths.map((path) => [...path])), Promise.resolve(new Map(HELD))),
   }
 }
 
@@ -264,6 +267,45 @@ describe('the ordered list view', () => {
     expect(within(node('ship')).getByRole('button', { name: /Ship waits for Build/ }).textContent).toContain('Ship needs the build')
     /* The legend still says what the words on a line mean. */
     expect(document.querySelector('[data-map-legend]')).not.toBeNull()
+  })
+})
+
+describe('what each node holds of the trackers', () => {
+  test('each node shown is asked for with its space; its chips say number, state, CI and review in words, the most pressing first', async () => {
+    const spaces = fake()
+    render(<Screen host={host()} spaces={spaces} />)
+    await waitFor(() => expect(document.querySelector('[data-map-held="build"]')).not.toBeNull())
+    expect(spaces.calls.held.at(-1)).toEqual([['design'], ['build'], ['ship']])
+    const build = within(node('build')).getByRole('list', { name: 'What Build holds' })
+    const chips = [...build.querySelectorAll('[data-map-held-item]')]
+    expect(chips.map((chip) => chip.getAttribute('aria-label'))).toEqual(['Pull request #41, open, CI failed, changes requested: API: first endpoints', 'Issue #12, open: Build the API'])
+    expect(chips[0]!.textContent).toContain('CI failed')
+    expect(chips[0]!.textContent).toContain('changes requested')
+    expect(build.querySelector('[data-map-held-more]')?.textContent).toBe('+1 more')
+    expect(within(node('ship')).getByLabelText('Merge request !56, draft, CI running: Release script')).toBeDefined()
+  })
+
+  test('the list view draws the same chips', async () => {
+    render(<Screen host={host()} spaces={fake()} view="list" />)
+    await waitFor(() => expect(document.querySelector('[data-map-held="ship"]')).not.toBeNull())
+    expect(document.querySelector('[data-map-held="design"] [data-map-held-item="#3"]')?.getAttribute('data-standing')).toBe('closed')
+  })
+
+  test('asked again when the host’s tracker reading moves, and not otherwise', async () => {
+    const spaces = fake()
+    const { rerender } = render(<Screen host={host({ trackerAt: 'a' })} spaces={spaces} />)
+    await waitFor(() => expect(spaces.calls.held.length).toBe(1))
+    rerender(<Screen host={host({ trackerAt: 'a', project: 'Thesis' })} spaces={spaces} />)
+    rerender(<Screen host={host({ trackerAt: 'b' })} spaces={spaces} />)
+    await waitFor(() => expect(spaces.calls.held.length).toBe(2))
+  })
+
+  test('a node whose space holds nothing, or whose read failed, draws no chips; the Map still draws', async () => {
+    const spaces = { ...fake(), held: () => Promise.reject(new Error('the host refused')) }
+    render(<Screen host={host()} spaces={spaces} />)
+    await waitFor(() => node('build'))
+    expect(document.querySelector('[data-map-held]')).toBeNull()
+    expect(document.querySelector('[data-map-said]')).toBeNull()
   })
 })
 

@@ -18,9 +18,9 @@ import type { SpaceLinkKind } from 'kehikot-module-protocol'
 
 /**
  * A node's size on the canvas, in flow pixels: fixed, so the layout needs no measuring. Tall enough for a name and a
- * summary of two lines each, its badge and its buttons.
+ * summary of two lines each, its badge, two lines of what it holds of the trackers, and its buttons.
  */
-export const NODE = { width: 184, height: 136 } as const
+export const NODE = { width: 184, height: 176 } as const
 
 /** The container width, in CSS pixels, from which the flow runs left to right; below it, top down. */
 export const WIDE = 560

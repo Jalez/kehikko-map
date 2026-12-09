@@ -1,7 +1,7 @@
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 
-import type { HeaderItem, PressValue, SpaceState } from 'kehikot-module-protocol'
+import type { HeaderItem, PressValue, SpaceState, TrackerRow } from 'kehikot-module-protocol'
 import { Cover, coverFor, useServerStanding } from 'kehikot-module-protocol/client/react'
 import { Button } from 'kehikot-module-protocol/client/ui'
 
@@ -197,6 +197,24 @@ function SpacesMap({
   const names = useMemo(() => new Map(eachNode(map?.nodes ?? []).map((node) => [node.key, node.name])), [map])
   const shown = useMemo(() => (showing === 'not-done' ? flow.nodes.filter((node) => node.state !== 'done') : flow.nodes), [showing, flow])
   const lines = useMemo(() => drawnEdges(shown, flow.edges), [shown, flow])
+
+  /*
+   * What each node shown holds of the trackers: asked for the nodes shown, again when the host's reading moves
+   * (`trackerAt`), never on a timer. An answer for nodes no longer shown is dropped.
+   */
+  const [held, setHeld] = useState<ReadonlyMap<string, readonly TrackerRow[]>>(NONE_HELD)
+  const shownKeys = shown.map((node) => node.key).join('\n')
+  useEffect(() => {
+    if (!shownKeys) return setHeld(NONE_HELD)
+    let live = true
+    spaces
+      .held(shownKeys.split('\n').map((key) => key.split('/')))
+      .then((read) => live && setHeld(read))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [spaces, shownKeys, host.trackerAt])
   const hereName = flow.here?.name ?? ROOT_NAME
   /* The host's bar already says where the canvas is. Only a Map gone INTO a node shows a space the bar does not. */
   const drilled = map !== null && flow.at.join('/') !== followed
@@ -272,8 +290,9 @@ function SpacesMap({
       link: (call) => void handlers.current.edit(call),
       started: (node) => started.has(node.key),
       names,
+      held,
     }),
-    [names, started],
+    [names, started, held],
   )
   const empty = flow.nodes.length === 0 && flow.finished.length === 0
   /* A note said of a node is gone once that node's state moves on (the work it asked for began, or ended). */
@@ -340,6 +359,8 @@ function SpacesMap({
     </section>
   )
 }
+
+const NONE_HELD: ReadonlyMap<string, readonly TrackerRow[]> = new Map()
 
 /** Whether news came while a read was out: read once more. A function, so the loop sees what the news set. */
 const askedAgain = (reading: { current: string }): boolean => reading.current === 'again'

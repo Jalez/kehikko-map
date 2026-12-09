@@ -5,7 +5,7 @@ import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { Screen } from '../src/app.tsx'
 import { spacesOf } from '../src/wire/spaces.ts'
 import type { Host } from '../src/wire/use-kehikot.ts'
-import { LINKS, STATES, TREE } from './fixture.ts'
+import { HELD, LINKS, STATES, TREE } from './fixture.ts'
 
 afterEach(cleanup)
 
@@ -37,7 +37,28 @@ const host = (request: Host['request'], over: Partial<Host> = {}): Host => ({
   space: null,
   spacesStamp: 's0',
   agent: null,
+  trackerAt: null,
   ...over,
+})
+
+describe('what each space holds is asked of the host’s tracker reading, a space at a time', () => {
+  test('tracker.get with each space; one that fails or does not parse is left out, never the whole answer', async () => {
+    const asked: unknown[] = []
+    const request = ((method: string, params: { space: string[] }) => {
+      asked.push([method, params])
+      if (params.space[0] === 'design') return Promise.reject(new Error('refused'))
+      if (params.space[0] === 'ship') return Promise.resolve({ rows: 'not rows' })
+      return Promise.resolve({ rows: [HELD.get('build')![0]], missing: [] })
+    }) as unknown as Host['request']
+    const held = await spacesOf(request).held([['design'], ['build'], ['ship']])
+    expect(asked).toEqual([
+      ['tracker.get', { space: ['design'] }],
+      ['tracker.get', { space: ['build'] }],
+      ['tracker.get', { space: ['ship'] }],
+    ])
+    expect([...held.keys()]).toEqual(['build'])
+    expect(held.get('build')!.map((row) => row.number)).toEqual([12])
+  })
 })
 
 describe('spaces.tree is asked once, and again only on the host’s news of the spaces', () => {
