@@ -17,13 +17,6 @@ import { gotoParams, mapOf, nodeKey, startBody, stopBody, type LinkCall, type Ma
 import type { Host } from './use-kehikot'
 
 /**
- * How long the Map waits for each read, in ms. `spaces.tree` costs the host a walk of the whole project and
- * `spaces.states` the turns of the space asked about (protocol 2.138.0), so a busy host may take longer than the
- * connection's 12 seconds: the Map waits, keeps the Map it has, rather than calling it a failure and asking again.
- */
-export const READ_WITHIN_MS = 30_000
-
-/**
  * The spaces' map as the page asks the host for it (protocol 2.132.0): the three reads, the person's edit of a link,
  * opening a space on the canvas (`view.goto`), and starting or stopping agent work in a space through Kehikot
  * (`services.call` → `agent.tasks`, 2.116.0; in a space, 2.138.0), which shows the person its own dialog every time.
@@ -55,14 +48,13 @@ export interface Spaces {
 export function spacesOf(request: Host['request']): Spaces {
   /* The tree and the links as last read, and the news stamp they were read at. Held in memory only, for this page's life. */
   let kept: { stamp: string; tree: ReturnType<typeof spacesTreeResult.parse>; links: ReturnType<typeof spacesLinksResult.parse> } | null = null
-  const within = { within: READ_WITHIN_MS }
   return {
     async read(space, stamp) {
       const same = kept !== null && kept.stamp === stamp
       const [tree, links, states] = await Promise.all([
-        same ? kept!.tree : request('spaces.tree', {}, within).then((one) => spacesTreeResult.parse(one)),
-        same ? kept!.links : request('spaces.links', {}, within).then((one) => spacesLinksResult.parse(one)),
-        request('spaces.states', space.length ? { space: [...space] } : {}, within).then((one) => spacesStatesResult.parse(one)),
+        same ? kept!.tree : request('spaces.tree', {}).then((one) => spacesTreeResult.parse(one)),
+        same ? kept!.links : request('spaces.links', {}).then((one) => spacesLinksResult.parse(one)),
+        request('spaces.states', space.length ? { space: [...space] } : {}).then((one) => spacesStatesResult.parse(one)),
       ])
       kept = { stamp, tree, links }
       return mapOf(tree, links, states)
