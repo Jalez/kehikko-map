@@ -35,8 +35,11 @@ const GAP = { node: 28, rank: 40 } as const
 /** The most a label is wide, in flow pixels: a longer sentence wraps onto more lines, never cut. */
 export const LABEL_MAX = 168
 
-/** 11 px text: about 6.2 px a character, 14 px a line; a tag's word is about 44 px; the label's border and padding. */
-const TEXT = { char: 6.2, line: 14, tag: 44, pad: 16, edge: 8 } as const
+/**
+ * 11 px text: at most about 6.4 px a character; a line 16 px, the height of a tag's outlined word, which sits in the
+ * line; a tag about 44 px wide; the label's border and padding across and down.
+ */
+const TEXT = { char: 6.4, line: 16, tag: 44, pad: 16, edge: 8 } as const
 
 /**
  * A label's size, from its words: the sentence (with a word for each tag) and its why, each wrapped at `LABEL_MAX`.

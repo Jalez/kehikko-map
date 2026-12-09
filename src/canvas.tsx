@@ -323,9 +323,11 @@ const LinkEdgeView = memo(function LinkEdgeView({ id, data }: EdgeProps<LinkFlow
                     data-map-edge-kind={edge.kind}
                   >
                     {/* Whole, wrapped: the label is who waits for whom, and a cut one says neither (its room is `labelSize`). */}
-                    <span className="flex max-w-full min-w-0 flex-wrap items-center justify-center gap-1 text-center">
+                    {/* The tags inline, wrapping with the words as `labelSize` counts them; not flex items, which put
+                        a wrapped sentence on a row of its own below them. */}
+                    <span className="max-w-full text-center [overflow-wrap:anywhere] [&_[data-map-tag]]:mr-1 [&_[data-map-tag]]:align-middle">
                       <EdgeTagWords edge={edge} />
-                      <span className="[overflow-wrap:anywhere]">{said}</span>
+                      {said}
                     </span>
                     {why ? <span className="text-muted-foreground max-w-full text-center [overflow-wrap:anywhere]">{why}</span> : null}
                   </button>
