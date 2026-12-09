@@ -20,6 +20,8 @@ const here = dirname(fileURLToPath(import.meta.url))
 const out = join(here, 'out')
 const shots = join(here, 'shots')
 const origin = 'http://fixture.invalid/'
+/* Where the build puts the page: under the path of visual/index.html in the module (visual/vite.config.ts). */
+const fixture = `${origin}visual/index.html`
 
 /** A request for the made-up address, answered from the build; anything outside it is refused. */
 async function answer(route) {
@@ -86,7 +88,7 @@ try {
         const page = await context.newPage()
         const errors = []
         page.on('pageerror', (error) => errors.push(String(error)))
-        await page.goto(`${origin}?${shot.query}&theme=${theme}`)
+        await page.goto(`${fixture}?${shot.query}&theme=${theme}`)
         if (shot.press) {
           await page.waitForSelector(shot.press)
           await page.click(shot.press)
