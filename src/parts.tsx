@@ -128,13 +128,13 @@ function HeldChip({ row }: { row: TrackerRow }) {
       <span className={standing === 'open' ? undefined : 'text-muted-foreground'}>{STANDING_SAID[standing]}</span>
       {Pipe && row.pipeline ? (
         <span className="inline-flex items-center gap-0.5" data-pipeline={row.pipeline}>
-          <Pipe aria-hidden className={row.pipeline === 'running' ? 'motion-safe:animate-spin' : undefined} />
+          <Pipe aria-hidden className={`size-3 shrink-0 ${row.pipeline === 'running' ? 'motion-safe:animate-spin' : ''}`} />
           <span className={ROOMY}>{PIPELINE_SAID[row.pipeline]}</span>
         </span>
       ) : null}
       {Seen && row.review ? (
         <span className="inline-flex items-center gap-0.5" data-review={row.review}>
-          <Seen aria-hidden />
+          <Seen aria-hidden className="size-3 shrink-0" />
           <span className={ROOMY}>{REVIEW_SAID[row.review]}</span>
         </span>
       ) : null}
