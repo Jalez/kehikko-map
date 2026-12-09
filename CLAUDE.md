@@ -11,6 +11,8 @@ what follows is how THIS repository is built, and the rules a change here keeps.
 |---|---|
 | `manifest.ts` | Who the module is. `DECLARED`; the version is package.json's. |
 | `doors.ts` | Every door but the page: `/healthz`, `/mcp`, `/api/*`, the skills. Pure `answer()`; tests call it directly. |
+| `serve.ts`, `build.ts` | How it runs once installed: `bun run build` compiles the page into `dist/` and stamps the commit, and `serve.ts` (`start`) serves it on the same doors. A release ships that as its ready-built bundle. `start` never runs Vite (`test/serving.test.ts`, `bun run check:serving`). |
+| `vite.config.ts` | The dev server (`bun run dev`, and `run.sh` in a checkout with no build of its commit). |
 | `map-door.ts` | `read_map` and `link_spaces`: the host door's tools, asked of the host with `askHost` (`spaces.*`). |
 | `src/map.ts` | THE rules: the three reads as one Map (`mapOf`), the Map of one space (`flowOf`), the layout (`layoutSpace`), every word, and the person's edits as calls. Pure. |
 | `src/wire/spaces.ts` | The page's `spaces.*` and `view.goto` calls. |
