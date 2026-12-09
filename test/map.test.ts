@@ -120,7 +120,7 @@ describe('a node and a line in words', () => {
     expect(childrenSaid(map.nodes[0]!)).toBe('2 sub-spaces · 2 done')
   })
 
-  test('a node's face says what is going on only when something is: someone waits, works, or it waits for a space', () => {
+  test('a node’s face says what is going on only when something is: someone waits, works, or it waits for a space', () => {
     expect(activityOf({ state: 'working', why: 'A conversation here is at work.' })).toBe('A conversation here is at work.')
     expect(activityOf({ state: 'you', why: 'A conversation here waits for you.' })).toBe('A conversation here waits for you.')
     expect(activityOf({ state: 'blocked', why: 'It waits for Design.' })).toBe('It waits for Design.')
