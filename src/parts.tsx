@@ -1,7 +1,27 @@
-import { Activity, Check, Circle, CircleHelp, Clock, Play, type LucideIcon } from 'lucide-react'
-import { createContext, useContext } from 'react'
+import {
+  Activity,
+  Check,
+  Circle,
+  CircleCheck,
+  CircleDashed,
+  CircleHelp,
+  CirclePause,
+  CircleSlash,
+  CircleX,
+  Clock,
+  Eye,
+  LoaderCircle,
+  MessageSquareWarning,
+  Play,
+  ThumbsUp,
+  type LucideIcon,
+} from 'lucide-react'
+import { createContext, useContext, useMemo } from 'react'
 
-import type { SpaceState } from 'kehikot-module-protocol'
+import type { SpaceSection, SpaceState, TrackerRow } from 'kehikot-module-protocol'
+
+import { placeChoices, sectionCall, type SectionCall } from '@/sections'
+import { PIPELINE_SAID, REVIEW_SAID, STANDING_SAID, heldOf, heldSaid, moreSaid, numberOf, standingOf, type Pipeline, type Review } from '@/held'
 
 import { Badge, Button } from 'kehikot-module-protocol/client/ui'
 
@@ -52,9 +72,81 @@ export interface MapActs {
   started(node: MapNode): boolean
   /** The names of every space, by key, for a line's words. */
   names: ReadonlyMap<string, string>
+  /** What each node's space holds of the trackers, by node key (`Spaces.held`); empty until read, and where a read failed. */
+  held: ReadonlyMap<string, readonly TrackerRow[]>
+  /** One `spaces.sections` call: the person's edit of the sections of the space shown, or of which one a sub-space is in. */
+  section(call: SectionCall): void
+  /** The space shown, by path ([] is Root), and its sections in order: the Map's columns. */
+  at: readonly string[]
+  sections: readonly SpaceSection[]
 }
 
 export const Acts = createContext<MapActs | null>(null)
+
+const PIPELINE_ICON: Record<Pipeline, LucideIcon> = {
+  success: CircleCheck,
+  failed: CircleX,
+  running: LoaderCircle,
+  pending: CircleDashed,
+  canceled: CircleSlash,
+  skipped: CircleSlash,
+  manual: CirclePause,
+}
+const REVIEW_ICON: Record<Review, LucideIcon> = { approved: ThumbsUp, 'changes-requested': MessageSquareWarning, required: Eye }
+
+/**
+ * The issues and changes a node's space holds, as chips: the number as its tracker writes it, where it stands, and on
+ * a change its CI and review, each an icon with its word. The CI and review words fold away when the list is narrow
+ * (`@container`) and stay in the chip's label and tooltip. The most pressing first, then "+N more". Nothing while the
+ * space holds nothing, or before the reading has answered.
+ */
+export function HeldChips({ node }: { node: MapNode }) {
+  const rows = useActs().held.get(node.key)
+  const held = useMemo(() => heldOf(rows ?? []), [rows])
+  if (!held.shown.length) return null
+  return (
+    <ul className="@container flex w-full min-w-0 flex-wrap items-center gap-1" aria-label={`What ${node.name} holds`} data-map-held={node.key}>
+      {held.shown.map((row) => (
+        <li key={`${row.repo} ${row.kind} ${row.number}`} className="max-w-full min-w-0">
+          <HeldChip row={row} />
+        </li>
+      ))}
+      {held.more ? (
+        <li className="text-muted-foreground text-[10px]" data-map-held-more>
+          {moreSaid(held.more)}
+        </li>
+      ) : null}
+    </ul>
+  )
+}
+
+/** The CI and review words: shown where the chips have room, folded under 14rem; the icon and the chip's label stay. */
+const ROOMY = 'hidden @[14rem]:inline'
+
+function HeldChip({ row }: { row: TrackerRow }) {
+  const standing = standingOf(row)
+  const said = heldSaid(row)
+  const Pipe = row.kind === 'change' && row.pipeline ? PIPELINE_ICON[row.pipeline] : null
+  const Seen = row.kind === 'change' && row.review && row.state === 'open' ? REVIEW_ICON[row.review] : null
+  return (
+    <Badge variant={standing === 'open' ? 'secondary' : 'outline'} className="h-4 max-w-full gap-1 px-1 py-0 text-[10px] font-normal" title={said} aria-label={said} data-map-held-item={numberOf(row)} data-standing={standing}>
+      <span className="font-medium tabular-nums">{numberOf(row)}</span>
+      <span className={standing === 'open' ? undefined : 'text-muted-foreground'}>{STANDING_SAID[standing]}</span>
+      {Pipe && row.pipeline ? (
+        <span className="inline-flex items-center gap-0.5" data-pipeline={row.pipeline}>
+          <Pipe aria-hidden className={`size-3 shrink-0 ${row.pipeline === 'running' ? 'motion-safe:animate-spin' : ''}`} />
+          <span className={ROOMY}>{PIPELINE_SAID[row.pipeline]}</span>
+        </span>
+      ) : null}
+      {Seen && row.review ? (
+        <span className="inline-flex items-center gap-0.5" data-review={row.review}>
+          <Seen aria-hidden className="size-3 shrink-0" />
+          <span className={ROOMY}>{REVIEW_SAID[row.review]}</span>
+        </span>
+      ) : null}
+    </Badge>
+  )
+}
 
 export function useActs(): MapActs {
   const acts = useContext(Acts)
@@ -107,12 +199,13 @@ export function NodeButtons({ node }: { node: MapNode }) {
 }
 
 /**
- * A node's menu: its actions, going into it, and linking it to a sibling — the keyboard's and a single pointer's way
- * to make the links the canvas makes by dragging (WCAG 2.2, 2.5.7 Dragging Movements).
+ * A node's menu: its actions, going into it, linking it to a sibling, and moving it to another section — the
+ * keyboard's and a single pointer's way to do what the canvas does by dragging (WCAG 2.2, 2.5.7 Dragging Movements).
  */
 export function NodeMenuItems({ node, siblings }: { node: MapNode; siblings: readonly MapNode[] }) {
   const acts = useActs()
   const others = siblings.filter((one) => one.key !== node.key)
+  const places = placeChoices(node, acts.sections)
   return (
     <>
       <DropdownMenuLabel className="max-w-64 truncate">{node.name}</DropdownMenuLabel>
@@ -149,6 +242,16 @@ export function NodeMenuItems({ node, siblings }: { node: MapNode; siblings: rea
               ))}
             </DropdownMenuSubContent>
           </DropdownMenuSub>
+        </>
+      ) : null}
+      {places.length ? (
+        <>
+          <DropdownMenuSeparator />
+          {places.map((place) => (
+            <DropdownMenuItem key={place.section ?? ''} data-map-place={place.section ?? ''} onSelect={() => acts.section(sectionCall.place(node, place.section))}>
+              {place.said}
+            </DropdownMenuItem>
+          ))}
         </>
       ) : null}
     </>

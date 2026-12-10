@@ -2,15 +2,16 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { createRef } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-import type { ServicesCallResult, SpacesLinkResult } from 'kehikot-module-protocol'
+import type { ServicesCallResult, SpacesLinkResult, SpacesSectionsResult } from 'kehikot-module-protocol'
 import { HostRefused } from 'kehikot-module-protocol/client'
 
 import { Screen } from '../src/app.tsx'
 import { headerItems, placePressed, type Place } from '../src/header.ts'
 import { mapOf, type LinkCall, type MapRead } from '../src/map.ts'
+import type { SectionCall } from '../src/sections.ts'
 import type { Spaces } from '../src/wire/spaces.ts'
 import type { Host } from '../src/wire/use-kehikot.ts'
-import { LINKS, STATES, STEPS, TREE, TREE_KEHIKOT, catalog } from './fixture.ts'
+import { HELD, LINKS, STATES, STEPS, TREE, TREE_KEHIKOT, TREE_SECTIONED, catalog } from './fixture.ts'
 
 afterEach(cleanup)
 
@@ -25,6 +26,7 @@ function host(over: Partial<Host> = {}): Host {
     space: null,
     spacesStamp: '',
     agent: null,
+    trackerAt: null,
     ...over,
   }
 }
@@ -35,19 +37,28 @@ interface Calls {
   opened: string[][]
   started: string[][]
   stopped: string[][]
+  held: string[][][]
+  sections: SectionCall[]
 }
 
 const ASKED: ServicesCallResult = { outcome: 'asked', why: '', answer: null }
 
-function fake(reply: SpacesLinkResult = { outcome: 'changed', why: '', key: null }, call: ServicesCallResult = ASKED, read: () => MapRead = () => mapOf(TREE, LINKS, STATES)): Spaces & { calls: Calls } {
-  const calls: Calls = { reads: [], links: [], opened: [], started: [], stopped: [] }
+function fake(
+  reply: SpacesLinkResult = { outcome: 'changed', why: '', key: null },
+  call: ServicesCallResult = ASKED,
+  read: () => MapRead = () => mapOf(TREE, LINKS, STATES),
+  sectioned: SpacesSectionsResult = { outcome: 'changed', why: '', section: null, sections: [] },
+): Spaces & { calls: Calls } {
+  const calls: Calls = { reads: [], links: [], opened: [], started: [], stopped: [], held: [], sections: [] }
   return {
     calls,
     read: (space) => (calls.reads.push([...space]), Promise.resolve(read())),
     link: (one) => (calls.links.push(one), Promise.resolve(reply)),
+    sections: (one) => (calls.sections.push(one), Promise.resolve(sectioned)),
     open: (path) => (calls.opened.push([...path]), Promise.resolve(null)),
     start: (node) => (calls.started.push([...node.path]), Promise.resolve(call)),
     stop: (node) => (calls.stopped.push([...node.path]), Promise.resolve(call)),
+    held: (paths) => (calls.held.push(paths.map((path) => [...path])), Promise.resolve(new Map(HELD))),
   }
 }
 
@@ -264,6 +275,182 @@ describe('the ordered list view', () => {
     expect(within(node('ship')).getByRole('button', { name: /Ship waits for Build/ }).textContent).toContain('Ship needs the build')
     /* The legend still says what the words on a line mean. */
     expect(document.querySelector('[data-map-legend]')).not.toBeNull()
+  })
+})
+
+/** Root in sections (2.158.0): Design in none, Build in Make, Ship in Release, Later empty. */
+const sectioned = () => mapOf(TREE_SECTIONED, LINKS, STATES)
+const column = (key: string) => document.querySelector(`[data-map-canvas] [data-map-column="${key}"], [data-map-sections] [data-map-column="${key}"]`) as HTMLElement
+
+describe('sections are columns', () => {
+  test('one column per section, headed by its name, the sub-spaces in none first; every line still drawn', async () => {
+    render(<Screen host={host()} spaces={fake(undefined, undefined, sectioned)} />)
+    await waitFor(() => column('section:later'))
+    expect(keys('[data-map-canvas] [data-map-column]', 'data-map-column')).toEqual(['none', 'section:make', 'section:release', 'section:later'])
+    expect([...document.querySelectorAll('[data-map-canvas] [data-map-column-name]')].map((one) => one.textContent)).toEqual(['Not in a section', 'Make', 'Release', 'Later'])
+    await waitFor(() => expect(document.querySelectorAll('path[data-map-line]')).toHaveLength(3))
+    /* An empty section's hint is a node of its own, so a fit takes in every column; only the empty one has it. */
+    expect(keys('[data-map-canvas] [data-map-column-hint]', 'data-map-column-hint')).toEqual(['section:later'])
+    expect(document.querySelector('[data-map-column-hint="section:later"]')!.textContent).toContain('Drag a sub-space here')
+    /* With columns, the toolbar adds none: each column's menu does. */
+    expect(document.querySelector('[data-map-add-section]')).toBeNull()
+  })
+
+  test('a sub-space’s menu moves it to another section: the same call as a drag', async () => {
+    const spaces = fake(undefined, undefined, sectioned)
+    render(<Screen host={host()} spaces={spaces} />)
+    await waitFor(() => node('ship'))
+    enter(document.querySelector('[data-map-open-menu="ship"]')!)
+    await waitFor(() => document.querySelector('[data-map-place="make"]'))
+    expect([...document.querySelectorAll('[data-map-place]')].map((one) => one.textContent)).toEqual(['Move to Make', 'Move to Later', 'Take out of its section'])
+    fireEvent.click(document.querySelector('[data-map-place="make"]')!)
+    await waitFor(() => expect(spaces.calls.sections).toEqual([{ act: 'place', space: [], child: 'ship', section: 'make' }]))
+    /* Changed: the Map reads again. */
+    await waitFor(() => expect(spaces.calls.reads.length).toBe(2))
+  })
+
+  test('a column’s menu moves it, adds one after it and removes it', async () => {
+    const spaces = fake(undefined, undefined, sectioned)
+    render(<Screen host={host()} spaces={spaces} />)
+    await waitFor(() => column('section:release'))
+    const menu = () => document.querySelector('[data-map-column-items="section:release"]')
+    const act = (which: string) => document.querySelector(`[data-map-column-items="section:release"] [data-map-section-act="${which}"]`)!
+    enter(document.querySelector('[data-map-column-menu="section:release"]')!)
+    await waitFor(() => menu())
+    expect([...menu()!.querySelectorAll('[data-map-section-act]')].map((one) => one.getAttribute('data-map-section-act'))).toEqual(['rename', 'left', 'right', 'add', 'remove'])
+    fireEvent.click(act('left'))
+    await waitFor(() => expect(spaces.calls.sections).toHaveLength(1))
+    await waitFor(() => gone('[data-map-column-items="section:release"]'))
+    enter(document.querySelector('[data-map-column-menu="section:release"]')!)
+    await waitFor(() => expect(act('remove')).not.toBeNull())
+    fireEvent.click(act('remove'))
+    await waitFor(() =>
+      expect(spaces.calls.sections).toEqual([
+        { act: 'move', space: [], section: 'release', after: null },
+        { act: 'remove', space: [], section: 'release' },
+      ]),
+    )
+  })
+
+  test('a header is renamed in place: a double click, the name, Enter; Escape leaves it; an empty name says why', async () => {
+    const spaces = fake(undefined, undefined, sectioned)
+    render(<Screen host={host()} spaces={spaces} />)
+    await waitFor(() => column('section:make'))
+    fireEvent.doubleClick(within(column('section:make')).getByText('Make'))
+    const input = await waitFor(() => within(column('section:make')).getByRole('textbox', { name: 'Rename Make' }))
+    fireEvent.change(input, { target: { value: '  ' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => within(column('section:make')).getByRole('alert'))
+    expect(within(column('section:make')).getByRole('alert').textContent).toBe('A section needs a name.')
+    fireEvent.change(input, { target: { value: 'Build it' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(spaces.calls.sections).toEqual([{ act: 'rename', space: [], section: 'make', name: 'Build it' }]))
+    fireEvent.doubleClick(within(column('section:make')).getByText('Make'))
+    fireEvent.keyDown(await waitFor(() => within(column('section:make')).getByRole('textbox')), { key: 'Escape' })
+    await waitFor(() => gone('[data-map-section-input]'))
+    expect(spaces.calls.sections).toHaveLength(1)
+  })
+
+  test('a space with no sections adds its first from the toolbar', async () => {
+    const spaces = fake()
+    render(<Screen host={host()} spaces={spaces} />)
+    await waitFor(() => node('design'))
+    fireEvent.click(document.querySelector('[data-map-add-section]')!)
+    const input = await waitFor(() => screen.getByRole('textbox', { name: 'The new section’s name' }))
+    fireEvent.change(input, { target: { value: 'Make' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(spaces.calls.sections).toEqual([{ act: 'add', space: [], name: 'Make' }]))
+  })
+
+  test('the host’s refusal is said, in its words', async () => {
+    const spaces = fake(undefined, undefined, sectioned, { outcome: 'declined', why: 'There is no section gone in Root.', section: null, sections: [] })
+    render(<Screen host={host()} spaces={spaces} />)
+    await waitFor(() => node('ship'))
+    enter(document.querySelector('[data-map-open-menu="ship"]')!)
+    await waitFor(() => document.querySelector('[data-map-place="make"]'))
+    fireEvent.click(document.querySelector('[data-map-place="make"]')!)
+    await waitFor(() => expect(said()?.textContent).toBe('Not changed. There is no section gone in Root.'))
+  })
+
+  test('where the columns would be cut off, the Map shows the list grouped by section, and says so to the header; a picked view stays', async () => {
+    const was = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+    let width = 380
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => width })
+    try {
+      const told: string[] = []
+      render(<Screen host={host()} spaces={fake(undefined, undefined, sectioned)} onView={(view) => told.push(view)} />)
+      await waitFor(() => expect(document.querySelector('[data-map-sections] [data-map-column="section:later"]')).not.toBeNull())
+      expect(document.querySelector('[data-map-canvas]')).toBeNull()
+      expect(told.at(-1)).toBe('list')
+      cleanup()
+      /* Picked: the canvas, cut or not, is the person's to pan. */
+      render(<Screen host={host()} spaces={fake(undefined, undefined, sectioned)} view="canvas" />)
+      await waitFor(() => column('section:later'))
+      expect(document.querySelector('[data-map-canvas]')).not.toBeNull()
+      cleanup()
+      /* Wide enough for every column at a readable zoom: the canvas. */
+      width = 1100
+      render(<Screen host={host()} spaces={fake(undefined, undefined, sectioned)} />)
+      await waitFor(() => column('section:later'))
+      expect(document.querySelector('[data-map-canvas]')).not.toBeNull()
+      cleanup()
+      /* A space with no sections is never switched: one flow, at any width. */
+      width = 200
+      render(<Screen host={host()} spaces={fake()} />)
+      await waitFor(() => node('design'))
+      expect(document.querySelector('[data-map-canvas]')).not.toBeNull()
+    } finally {
+      if (was) Object.defineProperty(HTMLElement.prototype, 'clientWidth', was)
+      else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth
+    }
+  })
+
+  test('the list groups by section, with the same headers and menus', async () => {
+    render(<Screen host={host()} spaces={fake(undefined, undefined, sectioned)} view="list" />)
+    await waitFor(() => column('section:make'))
+    expect(keys('[data-map-sections] > [data-map-column]', 'data-map-column')).toEqual(['none', 'section:make', 'section:release', 'section:later'])
+    expect([...column('section:make').querySelector('[data-map-list]')!.querySelectorAll('[data-map-node]')].map((one) => one.getAttribute('data-map-node'))).toEqual(['build'])
+    expect(column('section:later').textContent).toContain('No sub-spaces yet')
+    expect(within(column('section:release')).getByRole('button', { name: 'What you can do with Release' })).toBeDefined()
+  })
+})
+
+describe('what each node holds of the trackers', () => {
+  test('each node shown is asked for with its space; its chips say number, state, CI and review in words, the most pressing first', async () => {
+    const spaces = fake()
+    render(<Screen host={host()} spaces={spaces} />)
+    await waitFor(() => expect(document.querySelector('[data-map-held="build"]')).not.toBeNull())
+    expect(spaces.calls.held.at(-1)).toEqual([['design'], ['build'], ['ship']])
+    const build = within(node('build')).getByRole('list', { name: 'What Build holds' })
+    const chips = [...build.querySelectorAll('[data-map-held-item]')]
+    expect(chips.map((chip) => chip.getAttribute('aria-label'))).toEqual(['Pull request #41, open, CI failed, changes requested: API: first endpoints', 'Issue #12, open: Build the API'])
+    expect(chips[0]!.textContent).toContain('CI failed')
+    expect(chips[0]!.textContent).toContain('changes requested')
+    expect(build.querySelector('[data-map-held-more]')?.textContent).toBe('+1 more')
+    expect(within(node('ship')).getByLabelText('Merge request !56, draft, CI running: Release script')).toBeDefined()
+  })
+
+  test('the list view draws the same chips', async () => {
+    render(<Screen host={host()} spaces={fake()} view="list" />)
+    await waitFor(() => expect(document.querySelector('[data-map-held="ship"]')).not.toBeNull())
+    expect(document.querySelector('[data-map-held="design"] [data-map-held-item="#3"]')?.getAttribute('data-standing')).toBe('closed')
+  })
+
+  test('asked again when the host’s tracker reading moves, and not otherwise', async () => {
+    const spaces = fake()
+    const { rerender } = render(<Screen host={host({ trackerAt: 'a' })} spaces={spaces} />)
+    await waitFor(() => expect(spaces.calls.held.length).toBe(1))
+    rerender(<Screen host={host({ trackerAt: 'a', project: 'Thesis' })} spaces={spaces} />)
+    rerender(<Screen host={host({ trackerAt: 'b' })} spaces={spaces} />)
+    await waitFor(() => expect(spaces.calls.held.length).toBe(2))
+  })
+
+  test('a node whose space holds nothing, or whose read failed, draws no chips; the Map still draws', async () => {
+    const spaces = { ...fake(), held: () => Promise.reject(new Error('the host refused')) }
+    render(<Screen host={host()} spaces={spaces} />)
+    await waitFor(() => node('build'))
+    expect(document.querySelector('[data-map-held]')).toBeNull()
+    expect(document.querySelector('[data-map-said]')).toBeNull()
   })
 })
 

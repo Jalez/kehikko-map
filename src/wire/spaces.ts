@@ -4,13 +4,18 @@ import {
   serviceCalled,
   spacesLinkResult,
   spacesLinksResult,
+  spacesSectionsResult,
   spacesStatesResult,
   spacesTreeResult,
+  trackerReadingResult,
   type ServicesCallResult,
   type SpacesLinkResult,
+  type SpacesSectionsResult,
+  type TrackerRow,
 } from 'kehikot-module-protocol'
 
-import { gotoParams, mapOf, startBody, stopBody, type LinkCall, type MapNode, type MapRead } from '@/map'
+import { gotoParams, mapOf, nodeKey, startBody, stopBody, type LinkCall, type MapNode, type MapRead } from '@/map'
+import type { SectionCall } from '@/sections'
 
 import type { Host } from './use-kehikot'
 
@@ -29,12 +34,20 @@ export interface Spaces {
    */
   read(space: readonly string[], stamp: string): Promise<MapRead>
   link(call: LinkCall): Promise<SpacesLinkResult>
+  /** One edit of a space's sections, or of which section a sub-space is in (`spaces.sections`, 2.158.0): the person's press. */
+  sections(call: SectionCall): Promise<SpacesSectionsResult>
   /** Go to a space on the canvas: null when moved, else the sentence why not. */
   open(path: readonly string[]): Promise<string | null>
   /** Start agent work in a space: Kehikot asks the person which agent, and whether, in its own dialog. */
   start(node: Pick<MapNode, 'name' | 'path'>): Promise<ServicesCallResult>
   /** Stop the latest work this module started in a space. */
   stop(node: Pick<MapNode, 'path'>): Promise<ServicesCallResult>
+  /**
+   * What each space holds of the trackers, at any depth below it, by node key: the host's shared reading
+   * (`tracker.get` with `space`, 2.137.0), answered at once from what it last read. A space whose read fails is left
+   * out: the node draws without it, and the Map is never an error for it.
+   */
+  held(paths: readonly (readonly string[])[]): Promise<Map<string, TrackerRow[]>>
 }
 
 export function spacesOf(request: Host['request']): Spaces {
@@ -54,6 +67,9 @@ export function spacesOf(request: Host['request']): Spaces {
     async link(call) {
       return spacesLinkResult.parse(await request('spaces.link', { ...call }))
     },
+    async sections(call) {
+      return spacesSectionsResult.parse(await request('spaces.sections', { ...call }))
+    },
     async open(path) {
       const params = gotoParams(path)
       if (!params) return 'Root is the project itself, with no one space to go to.'
@@ -65,6 +81,19 @@ export function spacesOf(request: Host['request']): Spaces {
     },
     async stop(node) {
       return serviceCalled(AGENT_TASKS, 'stop', await request('services.call', { service: AGENT_TASKS, op: 'stop', body: stopBody(node) }))
+    },
+    async held(paths) {
+      const read = await Promise.all(
+        paths.map(async (path) => {
+          try {
+            const reading = trackerReadingResult.safeParse(await request('tracker.get', { space: [...path] }))
+            return reading.success ? ([nodeKey(path), reading.data.rows] as const) : null
+          } catch {
+            return null
+          }
+        }),
+      )
+      return new Map(read.filter((one) => one !== null))
     },
   }
 }

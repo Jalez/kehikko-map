@@ -5,6 +5,7 @@ import {
   eachSpace,
   hostTooOld,
   mapSpaces,
+  sectionOf,
   skillCommand,
   type ContextAgent,
   type ParentMark,
@@ -15,6 +16,7 @@ import {
   type SpaceLinkBy,
   type SpaceChain,
   type SpaceLinkKind,
+  type SpaceSection,
   type SpaceState,
   type SpaceStateRow,
   type SpacesLinksResult,
@@ -64,6 +66,10 @@ export interface MapNode {
   /** The person finished it (or a space it is under). */
   finished: boolean
   children: MapNode[]
+  /** The sections it groups its children in, in order (protocol 2.158.0); [] when none. */
+  sections: SpaceSection[]
+  /** The section of its parent it is in, or null for none (`sectionOf`: a section its parent no longer has is none). */
+  section: string | null
 }
 
 /** One edge, keyed by its ends' node keys. `key` is the host's (`linkKey`, or the plan edge's own). */
@@ -90,6 +96,8 @@ export interface MapRead {
   root: ParentMark | null
   /** The root space's own kehikko, as each node says its own. */
   rootKehikko: SpaceKehikko | null
+  /** The sections Root groups the top-level spaces in, as each node says its own. */
+  rootSections: SpaceSection[]
   /** Why the links file does not read, or null. */
   off: string | null
 }
@@ -125,16 +133,24 @@ export function mapOf(
       parent: row.parent,
       finished: row.finished || under(key),
       children,
+      sections: node.sections ?? [],
+      section: node.section ?? null,
     }
   })
+  const rootSections = tree.root?.sections ?? []
   return {
-    nodes,
+    nodes: inSections(nodes, rootSections),
     edges: links.edges.map(edgeOf),
     root: states.root.parent,
     rootKehikko: tree.root?.kehikko ?? null,
+    rootSections,
     off: links.off,
   }
 }
+
+/** Each child's section as its parent has it (`sectionOf`), at every depth: one naming a section its parent lacks is in none. */
+const inSections = (nodes: MapNode[], sections: readonly SpaceSection[]): MapNode[] =>
+  nodes.map((node) => ({ ...node, section: sectionOf(node, sections), children: inSections(node.children, node.sections) }))
 
 const edgeOf = (edge: SpaceEdge): MapEdge => ({
   key: edge.key,
@@ -181,6 +197,8 @@ export interface Flow {
   /** Its children the person finished: folded under one "Finished" line. */
   finished: MapNode[]
   edges: FlowEdge[]
+  /** The sections the space shown groups its children in (Root's own at Root): the Map's columns. */
+  sections: SpaceSection[]
 }
 
 /** The "after" edges of a Map: its blocks lines (the links and the plans' order), as `chainOf` takes them. */
@@ -210,7 +228,7 @@ function childOf(children: readonly MapNode[], key: string): MapNode | null {
  * the nearest one where its ends' ancestors are siblings. A path that is no longer there stops at its deepest space
  * that is. Pure.
  */
-export function flowOf(map: Pick<MapRead, 'nodes' | 'edges'>, at: readonly string[]): Flow {
+export function flowOf(map: Pick<MapRead, 'nodes' | 'edges'> & Partial<Pick<MapRead, 'rootSections'>>, at: readonly string[]): Flow {
   const crumbs: Flow['crumbs'] = [{ path: [], name: ROOT_NAME }]
   let level: readonly MapNode[] = map.nodes
   let here: MapNode | null = null
@@ -247,6 +265,7 @@ export function flowOf(map: Pick<MapRead, 'nodes' | 'edges'>, at: readonly strin
     nodes: level.filter((one) => !one.finished),
     finished: level.filter((one) => one.finished),
     edges: [...lines, ...carried.values()],
+    sections: here ? here.sections : (map.rootSections ?? []),
   }
 }
 
