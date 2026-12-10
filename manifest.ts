@@ -61,9 +61,10 @@ export const DECLARED: Manifest = manifestSchema.parse({
     protocol: `>=${PROTOCOL} <${PROTOCOL + 1}`,
     /*
      * Only what is called:
-     * - spaces:read — `spaces.tree`, `spaces.links`, `spaces.states`, from the page and from the MCP door.
+     * - spaces:read — `spaces.tree`, `spaces.links`, `spaces.states`, from the page and from the MCP door; and
+     *   `spaces.runs` (2.161.0), from the page: the runs at work and waiting, marked on the nodes.
      * - spaces:links — `spaces.link` (the person's press in the page; an agent's from the door, with its place
-     *   token).
+     *   token); and `spaces.unqueue` (2.161.0): a node's Cancel, only ever on the person's press in the page.
      * - view:navigate — `view.goto` with a space: a card's Open, on the person's press.
      * - services:call — `services.call` → `agent.tasks.start` / `agent.tasks.stop` in a space: a card's Start and
      *   Stop, on the person's press; Kehikot's own dialog asks them which agent, and whether, every time.

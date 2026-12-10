@@ -1,6 +1,6 @@
 {
   "name": "kehikko-map",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "private": true,
   "type": "module",
   "description": "Map, a Kehikot module: the sub-spaces of the space you are in, as a flow, read and edited through the host.",
@@ -28,7 +28,7 @@
     "@xyflow/react": "13.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "kehikot-module-protocol": "git+https://github.com/Jalez/kehikko-protocol.git#v2.159.0",
+    "kehikot-module-protocol": "git+https://github.com/Jalez/kehikko-protocol.git#v2.161.0",
     "lucide-react": "^1.33.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",

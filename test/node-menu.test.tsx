@@ -71,12 +71,14 @@ describe('the node menu, against the stand-in host', () => {
     const groups = [...document.querySelectorAll('[data-map-node-menu="ship"] [data-map-tile-group]')]
     expect(groups.map((one) => one.querySelector('h3')!.textContent)).toEqual(['Run', 'Space', 'Links'])
     expect(groups.map((one) => [...one.querySelectorAll('[data-map-tile]')].map((tile) => tile.textContent))).toEqual([
-      ['Open', 'Start', 'Stop', 'Go in'],
+      ['Open', 'Start', 'Stop', 'Cancel', 'Go in'],
       ['Summary', 'Section'],
       ['Waits for', 'Shares', 'Links'],
     ])
     const off = [...document.querySelectorAll('[data-map-node-menu="ship"] [data-map-tile][aria-disabled="true"]')].map((one) => one.getAttribute('data-map-tile'))
-    expect(off).toEqual(['start', 'stop', 'into'])
+    /* Nothing of Ship waits in a queue (the stand-in answers no `spaces.runs`): Cancel is dimmed, saying so. */
+    expect(off).toEqual(['start', 'stop', 'cancel', 'into'])
+    expect(tile('ship', 'cancel').getAttribute('aria-label')).toBe('Cancel. Cancel a start waiting to work in Ship. Nothing waits to start in Ship.')
     /* Ship may start on Build’s unmerged branch, so the Map holds nothing against it; the host says why it is blocked. */
     expect(tile('ship', 'start').getAttribute('aria-label')).toBe('Start. Start agent work in Ship. Waits for Build.')
     /* The reason is the tooltip too, on keyboard focus; a press on it does nothing. */
@@ -270,7 +272,7 @@ describe('the node menu’s rules', () => {
   const flow = flowOf(read, [])
   const names = new Map(eachNode(read.nodes).map((one) => [one.key, one.name]))
   const byKey = (key: string) => flow.nodes.find((one) => one.key === key) as MapNode
-  const of = (over: Partial<MenuOf> = {}): MenuOf => ({ started: false, waiting: [], siblings: flow.nodes, sections: flow.sections, edges: flow.edges, ...over })
+  const of = (over: Partial<MenuOf> = {}): MenuOf => ({ started: false, waiting: [], siblings: flow.nodes, sections: flow.sections, edges: flow.edges, queued: [], ...over })
 
   test('why each tile is off', () => {
     const off = (node: MapNode, over: Partial<MenuOf> = {}) => Object.fromEntries(menuOf(node, of(over)).flatMap((group) => group.tiles.map((one) => [one.id, one.off])))

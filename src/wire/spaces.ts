@@ -5,14 +5,18 @@ import {
   spacesDescribeResult,
   spacesLinkResult,
   spacesLinksResult,
+  spacesRunsResult,
   spacesSectionsResult,
   spacesStatesResult,
   spacesTreeResult,
+  spacesUnqueueResult,
   trackerReadingResult,
   type ServicesCallResult,
   type SpacesDescribeResult,
   type SpacesLinkResult,
+  type SpacesRunsResult,
   type SpacesSectionsResult,
+  type SpacesUnqueueResult,
   type TrackerRow,
 } from 'kehikot-module-protocol'
 
@@ -52,6 +56,13 @@ export interface Spaces {
    * out: the node draws without it, and the Map is never an error for it.
    */
   held(paths: readonly (readonly string[])[]): Promise<Map<string, TrackerRow[]>>
+  /**
+   * The runs of the whole project, at work and waiting, and the limits (`spaces.runs`, 2.161.0): read once per news of
+   * the spaces, never on a timer. Null from a host without it, or when its answer does not read: then nothing is marked.
+   */
+  runs(): Promise<SpacesRunsResult | null>
+  /** Cancel one waiting start (`spaces.unqueue`, 2.161.0): only ever the person's press in this page. */
+  unqueue(id: string): Promise<SpacesUnqueueResult>
 }
 
 export function spacesOf(request: Host['request']): Spaces {
@@ -109,6 +120,17 @@ export function spacesOf(request: Host['request']): Spaces {
         }),
       )
       return new Map(read.filter((one) => one !== null))
+    },
+    async runs() {
+      try {
+        const read = spacesRunsResult.safeParse(await request('spaces.runs', {}))
+        return read.success ? read.data : null
+      } catch {
+        return null
+      }
+    },
+    async unqueue(id) {
+      return spacesUnqueueResult.parse(await request('spaces.unqueue', { id }))
     },
   }
 }

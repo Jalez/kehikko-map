@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { createRef } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-import type { ServicesCallResult, SpacesLinkResult, SpacesSectionsResult } from 'kehikot-module-protocol'
+import type { ServicesCallResult, SpacesLinkResult, SpacesRunsResult, SpacesSectionsResult, SpacesUnqueueResult } from 'kehikot-module-protocol'
 import { HostRefused } from 'kehikot-module-protocol/client'
 
 import { Screen, pathOf, upKey } from '../src/app.tsx'
@@ -45,6 +45,8 @@ interface Calls {
   held: string[][][]
   sections: SectionCall[]
   described: [string, string][]
+  runs: number
+  unqueued: string[]
 }
 
 const ASKED: ServicesCallResult = { outcome: 'asked', why: '', answer: null }
@@ -54,8 +56,10 @@ function fake(
   call: ServicesCallResult = ASKED,
   read: () => MapRead = () => mapOf(TREE, LINKS, STATES),
   sectioned: SpacesSectionsResult = { outcome: 'changed', why: '', section: null, sections: [] },
+  runs: () => SpacesRunsResult | null = () => null,
+  unqueued: SpacesUnqueueResult = { outcome: 'changed', why: '' },
 ): Spaces & { calls: Calls } {
-  const calls: Calls = { reads: [], links: [], opened: [], started: [], stopped: [], held: [], sections: [], described: [] }
+  const calls: Calls = { reads: [], links: [], opened: [], started: [], stopped: [], held: [], sections: [], described: [], runs: 0, unqueued: [] }
   return {
     calls,
     read: (space) => (calls.reads.push([...space]), Promise.resolve(read())),
@@ -66,6 +70,8 @@ function fake(
     start: (node) => (calls.started.push([...node.path]), Promise.resolve(call)),
     stop: (node) => (calls.stopped.push([...node.path]), Promise.resolve(call)),
     held: (paths) => (calls.held.push(paths.map((path) => [...path])), Promise.resolve(new Map(HELD))),
+    runs: () => ((calls.runs += 1), Promise.resolve(runs())),
+    unqueue: (id) => (calls.unqueued.push(id), Promise.resolve(unqueued)),
   }
 }
 
@@ -1286,5 +1292,127 @@ describe('no blank Map, and the rest', () => {
     render(<Screen host={host()} spaces={fake()} />)
     expect(screen.queryByRole('button', { name: /View/ })).toBeNull()
     await act(async () => {})
+  })
+})
+
+describe('runs at work and waiting, marked on the Map (spaces.runs, 2.161.0)', () => {
+  const BY = { module: null, session: null, space: null, name: '' }
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  /* Build's conversation works; a start of Ship waits 2nd in Root's queue, for room. */
+  const RUNS = (): SpacesRunsResult => ({
+    runs: [{ id: 'r1', space: ['build'], title: 'Build the API', module: 'kehikot.claude', session: '4f2a91c0d3e5', since: ago(12), by: BY }],
+    waiting: [{ id: 'w1', space: ['ship'], title: 'Ship the beta', queue: [], place: 2, since: ago(3), waits: { limit: 'at-work', count: 3, of: 3 }, by: BY }],
+    limits: { atWork: 3, startsAnHour: 10, depth: 3, queued: 2 },
+  })
+  const ran = (unqueued?: SpacesUnqueueResult, read: () => MapRead = () => mapOf(TREE, LINKS, STATES)) => fake(undefined, undefined, read, undefined, RUNS, unqueued)
+  const step = () => document.querySelector('[data-map-canvas]')?.getAttribute('data-map-step')
+  const WORKING = 'Working: “Build the API” in Claude, session 4f2a91c0, for 12 min'
+  const QUEUED = 'Queued 2nd in Root’s queue: “Ship the beta”, waits for room: 3 of 3 runs at work'
+
+  test('full and compact: which conversation works is in the name’s tooltip; “Queued · 2nd” is on the node, its title and why in its tooltip', async () => {
+    for (const [width, height, at] of [
+      [1200, 800, 'full'],
+      [300, 500, 'compact'],
+    ] as const) {
+      await sized(width, height, async () => {
+        render(<Screen host={host()} spaces={ran()} />)
+        await found('[data-map-queued="ship"]')
+        expect(step()).toBe(at)
+        const name = node('build').querySelector('[data-map-open-menu]') as HTMLElement
+        expect(name.getAttribute('aria-label')).toContain(WORKING)
+        act(() => name.focus())
+        await waitFor(() => expect(document.querySelector('[data-map-node-tip="build"]')?.textContent).toBe(`Build: The API and its pages, ready to ship. ${WORKING}`))
+        /* No mark of its own for a run at work: its moving border says it already. */
+        expect(node('build').querySelector('[data-map-queued]')).toBeNull()
+        const mark = node('ship').querySelector('[data-map-queued="ship"]') as HTMLElement
+        expect(mark.textContent).toBe('Queued · 2nd')
+        expect(mark.getAttribute('aria-label')).toBe(`Queued · 2nd. ${QUEUED}`)
+        act(() => mark.focus())
+        await waitFor(() => expect(document.querySelector('[data-map-queued-tip="ship"]')?.textContent).toBe(QUEUED))
+        expect(node('ship').querySelector('[data-map-open-menu]')!.getAttribute('aria-label')).toContain(QUEUED)
+      })
+      cleanup()
+    }
+  })
+
+  test('minimal: an hourglass beside the icon, and the tooltip says what waits and what works', async () => {
+    await sized(240, 240, async () => {
+      render(<Screen host={host()} spaces={ran()} />)
+      await found('[data-map-queued-mark="ship"]')
+      expect(step()).toBe('minimal')
+      expect(document.querySelector('[data-map-queued]')).toBeNull()
+      expect(node('build').querySelector('[data-map-queued-mark]')).toBeNull()
+      act(() => (node('ship').querySelector('[data-map-open-menu]') as HTMLElement).focus())
+      await waitFor(() => expect(document.querySelector('[data-map-node-tip="ship"]')?.textContent).toContain(QUEUED))
+      expect(node('build').querySelector('[data-map-open-menu]')!.getAttribute('aria-label')).toContain(WORKING)
+    })
+  })
+
+  test('Cancel in the node menu sends spaces.unqueue on the press, and the runs are read again', async () => {
+    await sized(1200, 800, async () => {
+      const spaces = ran()
+      render(<Screen host={host()} spaces={spaces} />)
+      await found('[data-map-queued="ship"]')
+      expect(spaces.calls.runs).toBe(1)
+      enter(node('ship').querySelector('[data-map-open-menu]')!)
+      const cancel = await found('[data-map-node-menu="ship"] [data-map-tile="cancel"]')
+      expect(cancel.getAttribute('aria-disabled')).toBeNull()
+      expect(cancel.getAttribute('aria-label')).toBe('Cancel. Cancel “Ship the beta”, 2nd in line to start in Ship')
+      fireEvent.click(cancel)
+      await waitFor(() => expect(spaces.calls.unqueued).toEqual(['w1']))
+      await waitFor(() => expect(spaces.calls.runs).toBe(2))
+      /* Nothing of Build waits: its Cancel is dimmed and sends nothing. */
+      await waitFor(() => gone('[data-map-node-menu]'))
+      enter(node('build').querySelector('[data-map-open-menu]')!)
+      fireEvent.click(await found('[data-map-node-menu="build"] [data-map-tile="cancel"]'))
+      expect(spaces.calls.unqueued).toEqual(['w1'])
+    })
+  })
+
+  test('a Cancel the host declines says why, and reads nothing again', async () => {
+    await sized(1200, 800, async () => {
+      const spaces = ran({ outcome: 'declined', why: 'Only the person may cancel a start.' })
+      render(<Screen host={host()} spaces={spaces} />)
+      await found('[data-map-queued="ship"]')
+      enter(node('ship').querySelector('[data-map-open-menu]')!)
+      fireEvent.click(await found('[data-map-node-menu="ship"] [data-map-tile="cancel"]'))
+      await waitFor(() => expect(said()?.textContent).toContain('Only the person may cancel a start.'))
+      expect(spaces.calls.runs).toBe(1)
+    })
+  })
+
+  test('read only on the host’s news of the spaces: not again on going into a space', async () => {
+    await sized(1200, 800, async () => {
+      const spaces = ran()
+      const view = render(<Screen host={host({ spacesStamp: 's1' })} spaces={spaces} />)
+      await found('[data-map-queued="ship"]')
+      expect(spaces.calls.runs).toBe(1)
+      fireEvent.click(node('build').querySelector('[data-map-open-menu]')!, { detail: 2 })
+      await waitFor(() => node('build/api'))
+      expect(spaces.calls.runs).toBe(1)
+      view.rerender(<Screen host={host({ spacesStamp: 's2' })} spaces={spaces} />)
+      await waitFor(() => expect(spaces.calls.runs).toBe(2))
+    })
+  })
+
+  test('each section counts what runs and waits in it; a section with neither says nothing', async () => {
+    await sized(1200, 800, async () => {
+      render(<Screen host={host()} spaces={ran(undefined, () => mapOf(TREE_SECTIONED, LINKS, STATES))} />)
+      await found('[data-map-section-runs]')
+      expect(keys('[data-map-section-runs]', 'data-map-section-runs')).toEqual(['1 running', '1 waiting'])
+      expect(document.querySelector('[data-map-column-head="section:make"] [data-map-section-runs]')!.getAttribute('aria-label')).toBe('1 running')
+      expect(document.querySelector('[data-map-column-head="section:release"] [data-map-section-runs]')!.getAttribute('aria-label')).toBe('1 waiting')
+    })
+  })
+
+  test('a host without spaces.runs marks nothing, and the Map is drawn as before', async () => {
+    await sized(1200, 800, async () => {
+      const spaces = fake()
+      render(<Screen host={host()} spaces={spaces} />)
+      await waitFor(() => node('ship'))
+      await waitFor(() => expect(spaces.calls.runs).toBe(1))
+      expect(document.querySelector('[data-map-queued], [data-map-queued-mark], [data-map-section-runs]')).toBeNull()
+      expect(node('build').querySelector('[data-map-open-menu]')!.getAttribute('aria-label')).not.toContain('Working:')
+    })
   })
 })

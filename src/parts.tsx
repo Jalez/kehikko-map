@@ -17,6 +17,7 @@ import {
   GitPullRequest,
   GitPullRequestClosed,
   GitPullRequestDraft,
+  Hourglass,
   LayoutGrid,
   LoaderCircle,
   Lock,
@@ -29,8 +30,9 @@ import {
 } from 'lucide-react'
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
 
-import type { SpaceSection, SpaceState, TrackerRow } from 'kehikot-module-protocol'
+import type { SpaceSection, SpaceState, SpaceWaiting, TrackerRow } from 'kehikot-module-protocol'
 
+import { queuedMark, waitingSaid, type NodeRuns } from '@/runs'
 import type { SectionCall } from '@/sections'
 import { countSaid, heldOf, heldSaid, moreSaid, numberOf, restSaid, standingOf, type Pipeline, type Review } from '@/held'
 
@@ -91,6 +93,10 @@ export interface MapActs {
   edges: readonly FlowEdge[]
   /** One `spaces.describe` call: the person's new summary of a space. */
   describe(node: MapNode, summary: string): void
+  /** Each space's own runs, at work and waiting, by node key (`spaces.runs`, `runsByKey`); empty until read, and from an older host. */
+  runs: ReadonlyMap<string, NodeRuns>
+  /** One `spaces.unqueue` call: the person's cancel of a start waiting to work in a space. */
+  unqueue(node: MapNode, wait: SpaceWaiting): void
 }
 
 export const Acts = createContext<MapActs | null>(null)
@@ -232,6 +238,32 @@ export function StateIcon({ node, waiting }: { node: MapNode; waiting: readonly 
   const shown: SpaceState = node.state !== 'working' && badgeOf(node, waiting).label === 'Blocked' ? 'blocked' : node.state
   const Icon = ICONS[shown]
   return <Icon aria-hidden className="text-muted-foreground size-3 shrink-0" data-map-state-icon={shown} />
+}
+
+/**
+ * "Queued · 2nd" on a space whose start waits (`queuedMark`, 2.161.0): an outlined badge with an hourglass, never a
+ * colour alone; its tooltip says each waiting start's title, its place in whose queue, and why it waits (`waitingSaid`).
+ * Focusable, so the keyboard reaches what it says. Nothing where nothing waits. Cancel is in the node's menu.
+ */
+export function QueuedMark({ node }: { node: MapNode }) {
+  const acts = useActs()
+  const runs = acts.runs.get(node.key)
+  const mark = queuedMark(runs)
+  if (!mark || !runs) return null
+  const said = runs.waiting.map((wait) => waitingSaid(wait, acts.names)).join('. ')
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Badge variant="outline" tabIndex={0} aria-label={`${mark}. ${said}`} className="text-muted-foreground focus-visible:ring-ring max-w-full min-w-0 shrink text-[length:inherit] outline-none focus-visible:ring-2" data-map-queued={node.key}>
+          <Hourglass aria-hidden />
+          <span className="truncate">{mark}</span>
+        </Badge>
+      </TooltipTrigger>
+      <TooltipContent className={TIP} collisionPadding={TIP_EDGE} data-map-queued-tip={node.key}>
+        {said}
+      </TooltipContent>
+    </Tooltip>
+  )
 }
 
 /** Whether the person asked for less motion: then nothing moves (a working border stands still, a cleared line has no stream). */
