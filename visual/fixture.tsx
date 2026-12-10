@@ -10,7 +10,7 @@ import type { View } from '../src/header.ts'
 import { mapOf, type MapRead } from '../src/map.ts'
 import type { Spaces } from '../src/wire/spaces.ts'
 import type { Host } from '../src/wire/use-kehikot.ts'
-import { HELD, LINKS, STATES, TREE, catalog, trackerRow } from '../test/fixture.ts'
+import { HELD, LINKS, STATES, TREE, TREE_SECTIONED, catalog, trackerRow } from '../test/fixture.ts'
 
 /*
  * The page `shoot.mjs` photographs: the Map's own `Screen`, as wide as the window (which is how a container holds
@@ -24,6 +24,8 @@ import { HELD, LINKS, STATES, TREE, catalog, trackerRow } from '../test/fixture.
  *   ?case=running    Build not started; the shot presses Start, and the work it started runs: Stop.
  *   ?case=blocked    inside Build: API needs you, UI waits for API.
  *   ?case=error      the Map read once, then Kehikot was too busy to answer; and a Start nothing could do.
+ *   ?case=sections   Root in sections (2.157.0): Design in none, Build in Make, Ship in Release, Later empty — one
+ *                    column each. `section-menu` is the same Map, for the shot that opens Make's menu.
  *   ?view=list       the ordered list view instead of the canvas.
  *   ?theme=dark      the `dark` class on <html>, set before the first draw, as `useHost` sets it from the host.
  *   ?agent=1         the host named the kehikko's agent and its spelling (`context.agent`).
@@ -48,6 +50,7 @@ const withBuild = (state: 'idle' | 'working'): MapRead =>
   mapOf(TREE, LINKS, { ...STATES, states: STATES.states.map((row) => (row.space.join('/') === 'build' ? { ...row, state, why: state === 'working' ? 'A conversation is working.' : '' } : row)) })
 
 const CATALOG = ['branched', 'agent-menu', 'connect'].includes(which)
+const SECTIONS = ['sections', 'section-menu'].includes(which)
 
 /**
  * What each space holds of the trackers: the tests' (`HELD`: Build's failing pull request with changes asked, Ship's
@@ -73,8 +76,9 @@ function Fixture() {
       read: () =>
         busy
           ? Promise.reject(new HostRefused({ reason: 'silent', error: 'The host was asked spaces.tree and had not answered 12 seconds later.' }))
-          : Promise.resolve(which === 'unlinked' ? unlinkedMap() : CATALOG ? catalog('Needs the tool list') : withBuild(build)),
+          : Promise.resolve(which === 'unlinked' ? unlinkedMap() : CATALOG ? catalog('Needs the tool list') : SECTIONS ? mapOf(TREE_SECTIONED, LINKS, STATES) : withBuild(build)),
       link: () => Promise.resolve({ outcome: 'unchanged', why: '', key: null }),
+      sections: () => Promise.resolve({ outcome: 'unchanged', why: '', section: null, sections: [] }),
       open: () => Promise.resolve(null),
       start: () => {
         if (which === 'error') return Promise.resolve({ outcome: 'unavailable', why: 'Nothing on this computer that is in use provides that.', answer: null })

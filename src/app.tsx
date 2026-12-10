@@ -33,6 +33,7 @@ import {
   type MapRead,
 } from '@/map'
 import { Acts, type MapActs } from '@/parts'
+import type { SectionCall } from '@/sections'
 import { spacesOf, type Spaces } from '@/wire/spaces'
 import { useKehikot, type Host } from '@/wire/use-kehikot'
 
@@ -244,6 +245,15 @@ function SpacesMap({
       setNote({ text: failureSaid('change the link', error), alert: true })
     }
   }
+  const editSections = async (call: SectionCall) => {
+    try {
+      const done = await spaces.sections(call)
+      setNote(done.outcome === 'declined' ? { text: declinedSaid(done.why), alert: true } : null)
+      if (done.outcome === 'changed') void load()
+    } catch (error) {
+      setNote({ text: failureSaid('change the sections', error), alert: true })
+    }
+  }
   const openHere = async () => {
     try {
       const why = await spaces.open(flow.at)
@@ -281,18 +291,21 @@ function SpacesMap({
     return () => { acts.current = null }
   })
   /* What a press on a node or a line does: the handlers as of this draw, read when pressed, so the canvas's nodes and lines are not drawn again for a new handler. */
-  const handlers = useRef({ onAction, go, edit })
-  handlers.current = { onAction, go, edit }
+  const handlers = useRef({ onAction, go, edit, editSections })
+  handlers.current = { onAction, go, edit, editSections }
   const mapActs = useMemo<MapActs>(
     () => ({
       action: (node, action) => void handlers.current.onAction(node, action),
       into: (node) => handlers.current.go(node.path),
       link: (call) => void handlers.current.edit(call),
+      section: (call) => void handlers.current.editSections(call),
       started: (node) => started.has(node.key),
       names,
       held,
+      at: flow.at,
+      sections: flow.sections,
     }),
-    [names, started, held],
+    [names, started, held, flow],
   )
   const empty = flow.nodes.length === 0 && flow.finished.length === 0
   /* A note said of a node is gone once that node's state moves on (the work it asked for began, or ended). */

@@ -164,3 +164,88 @@ export function layoutOf(nodes: readonly { key: string }[], lines: readonly Line
   const size = graph.graph()
   return { direction, nodes: placed, lines: laid, width: size.width ?? 0, height: size.height ?? 0 }
 }
+
+/* ------------------------------------------------------------------------ *
+ * A space's Map in columns, one per section (protocol 2.157.0)
+ * ------------------------------------------------------------------------ */
+
+/**
+ * The room a column's header takes above its nodes, and the gap between two columns: wide enough for a line's label
+ * between them, which is where a line from one column to another carries it.
+ */
+export const COLUMN = { head: 40, gap: LABEL_MAX + 32, min: NODE.width + 16 } as const
+
+/** One column laid out: where it starts across, how wide it is, by its key. */
+export interface ColumnAt {
+  key: string
+  x: number
+  width: number
+}
+
+/**
+ * The layout of one space's Map in columns, left to right in the order given. Each column is laid out on its own
+ * (`layoutOf`, top down: a waits-for line between two of its nodes ranks them), under a header's room. A line between
+ * two columns leaves its node on the side facing the other column and carries its label in the gap next to the
+ * column it leaves, at that node's height; labels in one gap are pushed down so none lies on another.
+ */
+export function columnsLayoutOf(columns: readonly { key: string; nodes: readonly { key: string }[] }[], lines: readonly LineIn[]): Layout & { columns: ColumnAt[] } {
+  const nodes = new Map<string, Point>()
+  const laid = new Map<string, { path: string; label: Point; points: Point[] }>()
+  const columnOf = new Map<string, number>()
+  const at: ColumnAt[] = []
+  let x = 0
+  /* At least a node's room under the headers: where an empty column says it can take one. */
+  let height = COLUMN.head + NODE.height + 16
+  columns.forEach((column, index) => {
+    /* An empty section is a column still, its header's width: something to drop a sub-space into. */
+    const one = column.nodes.length ? layoutOf(column.nodes, lines, 'TB') : { nodes: new Map<string, Point>(), lines: new Map<string, { label: Point; points: Point[] }>(), width: 0, height: 0 }
+    const width = Math.max(one.width, COLUMN.min)
+    const shift = { x: x + (width - one.width) / 2, y: COLUMN.head }
+    for (const [key, point] of one.nodes) {
+      nodes.set(key, { x: round(point.x + shift.x), y: round(point.y + shift.y) })
+      columnOf.set(key, index)
+    }
+    for (const [key, line] of one.lines) {
+      const points = line.points.map((p) => ({ x: p.x + shift.x, y: p.y + shift.y }))
+      laid.set(key, { path: smoothPath(points), label: { x: line.label.x + shift.x, y: line.label.y + shift.y }, points })
+    }
+    at.push({ key: column.key, x, width })
+    height = Math.max(height, one.height + COLUMN.head)
+    x += width + COLUMN.gap
+  })
+  /* Lines between columns, gap by gap: each label at its node's height, then pushed below the one above it. */
+  const gaps = new Map<number, { line: LineIn; start: Point; end: Point; y: number }[]>()
+  for (const line of lines) {
+    const [from, to] = [columnOf.get(line.from), columnOf.get(line.to)]
+    if (from === undefined || to === undefined || from === to) continue
+    const right = to > from
+    const [a, b] = [nodes.get(line.from)!, nodes.get(line.to)!]
+    const start = { x: a.x + (right ? NODE.width : 0), y: a.y + NODE.height / 2 }
+    const end = { x: b.x + (right ? 0 : NODE.width), y: b.y + NODE.height / 2 }
+    const gap = right ? from : from - 1
+    gaps.set(gap, [...(gaps.get(gap) ?? []), { line, start, end, y: start.y }])
+  }
+  for (const [gap, said] of gaps) {
+    const middle = at[gap]!.x + at[gap]!.width + COLUMN.gap / 2
+    let floor = -Infinity
+    for (const one of said.sort((p, q) => p.y - q.y || p.line.key.localeCompare(q.line.key))) {
+      const top = Math.max(one.y - one.line.label.height / 2, floor)
+      const label = { x: middle, y: top + one.line.label.height / 2 }
+      floor = top + one.line.label.height + STACK
+      const points = [one.start, label, one.end]
+      laid.set(one.line.key, { path: smoothPath(points), label, points })
+      height = Math.max(height, floor)
+    }
+  }
+  return { direction: 'TB', nodes, lines: laid, width: Math.max(0, x - COLUMN.gap), height, columns: at }
+}
+
+/** The column a point across the canvas is in: the one it is over, or the nearest when it is in a gap. */
+export function columnAt(columns: readonly ColumnAt[], x: number): string | null {
+  let best: { key: string; far: number } | null = null
+  for (const column of columns) {
+    const far = x < column.x ? column.x - x : x > column.x + column.width ? x - column.x - column.width : 0
+    if (!best || far < best.far) best = { key: column.key, far }
+  }
+  return best?.key ?? null
+}

@@ -18,8 +18,9 @@ import {
 } from 'lucide-react'
 import { createContext, useContext, useMemo } from 'react'
 
-import type { SpaceState, TrackerRow } from 'kehikot-module-protocol'
+import type { SpaceSection, SpaceState, TrackerRow } from 'kehikot-module-protocol'
 
+import { placeChoices, sectionCall, type SectionCall } from '@/sections'
 import { PIPELINE_SAID, REVIEW_SAID, STANDING_SAID, heldOf, heldSaid, moreSaid, numberOf, standingOf, type Pipeline, type Review } from '@/held'
 
 import { Badge, Button } from 'kehikot-module-protocol/client/ui'
@@ -73,6 +74,11 @@ export interface MapActs {
   names: ReadonlyMap<string, string>
   /** What each node's space holds of the trackers, by node key (`Spaces.held`); empty until read, and where a read failed. */
   held: ReadonlyMap<string, readonly TrackerRow[]>
+  /** One `spaces.sections` call: the person's edit of the sections of the space shown, or of which one a sub-space is in. */
+  section(call: SectionCall): void
+  /** The space shown, by path ([] is Root), and its sections in order: the Map's columns. */
+  at: readonly string[]
+  sections: readonly SpaceSection[]
 }
 
 export const Acts = createContext<MapActs | null>(null)
@@ -193,12 +199,13 @@ export function NodeButtons({ node }: { node: MapNode }) {
 }
 
 /**
- * A node's menu: its actions, going into it, and linking it to a sibling — the keyboard's and a single pointer's way
- * to make the links the canvas makes by dragging (WCAG 2.2, 2.5.7 Dragging Movements).
+ * A node's menu: its actions, going into it, linking it to a sibling, and moving it to another section — the
+ * keyboard's and a single pointer's way to do what the canvas does by dragging (WCAG 2.2, 2.5.7 Dragging Movements).
  */
 export function NodeMenuItems({ node, siblings }: { node: MapNode; siblings: readonly MapNode[] }) {
   const acts = useActs()
   const others = siblings.filter((one) => one.key !== node.key)
+  const places = placeChoices(node, acts.sections)
   return (
     <>
       <DropdownMenuLabel className="max-w-64 truncate">{node.name}</DropdownMenuLabel>
@@ -235,6 +242,16 @@ export function NodeMenuItems({ node, siblings }: { node: MapNode; siblings: rea
               ))}
             </DropdownMenuSubContent>
           </DropdownMenuSub>
+        </>
+      ) : null}
+      {places.length ? (
+        <>
+          <DropdownMenuSeparator />
+          {places.map((place) => (
+            <DropdownMenuItem key={place.section ?? ''} data-map-place={place.section ?? ''} onSelect={() => acts.section(sectionCall.place(node, place.section))}>
+              {place.said}
+            </DropdownMenuItem>
+          ))}
         </>
       ) : null}
     </>
