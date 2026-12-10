@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { edgeSaid, flowOrder, neighboursOf, nodeSaid, nodeTone, subStatesSaid, waitingFor, type FlowEdge, type MapNode } from '@/map'
-import { EdgeMenuItems, EdgeTagWords, HeldChips, NodeButtons, NodeMenuItems, StateBadge, stillMotion, toneClass, useActs } from '@/parts'
+import { NodeMenuContent } from '@/node-menu'
+import { EdgeMenuItems, EdgeTagWords, HeldChips, NodeButtons, StateBadge, stillMotion, toneClass, useActs } from '@/parts'
 import { AddSection, SectionHead } from '@/section-head'
 import { columnSaid, columnsOf } from '@/sections'
 
@@ -76,9 +77,7 @@ function ListItem({ node, nodes, edges, siblings }: { node: MapNode; nodes: read
             <StateBadge node={node} waiting={waiting} />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" data-map-node-menu={node.key}>
-          <NodeMenuItems node={node} siblings={siblings} waiting={waiting} />
-        </DropdownMenuContent>
+        <NodeMenuContent node={node} siblings={siblings} waiting={waiting} onClose={() => setOpen(false)} />
       </DropdownMenu>
       {lines.length ? (
         <ul className="flex min-w-0 flex-col items-start gap-0.5" aria-label={`Links of ${node.name}`}>

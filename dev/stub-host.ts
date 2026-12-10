@@ -108,6 +108,13 @@ const page = `<!doctype html>
       touched();
       return { outcome: 'changed', why: '', key: key };
     }
+    if (method === 'spaces.describe') {
+      var words = String(params.summary || '').split(/\\s+/).filter(Boolean);
+      if (!words.length || words.length > 10) return { outcome: 'declined', why: 'A space’s summary is what the space provides, in at most 10 words.', summary: null };
+      (function find(nodes, path) { var n = nodes.find(function (one) { return one.id === path[0]; }); if (n && path.length > 1) find(n.children, path.slice(1)); else if (n) n.summary = words.join(' '); })(tree, params.space);
+      touched();
+      return { outcome: 'changed', why: '', summary: words.join(' ') };
+    }
     if (method === 'spaces.parent') { marks[params.space.join('/')] = params.runs ? 'on' : 'off'; touched(); return { outcome: 'changed', why: '', mark: params.runs ? 'on' : 'off' }; }
     if (method === 'view.goto') { space = params.space; drawParts(); tell(); return { outcome: 'moved', epic: params.epic, why: '' }; }
     return undefined;

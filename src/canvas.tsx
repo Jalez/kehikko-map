@@ -22,7 +22,8 @@ import { Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { COLUMNS, LEGIBLE_ZOOM, SIZE, TEXT, columnAt, type Direction, type Fit, type Point, type Step } from '@/layout'
 import { connectChoices, edgeFlow, edgeMark, edgeTold, nodeSaid, nodeTone, subStatesSaid, waitingFor, type EdgeFlow, type FlowEdge, type MapNode } from '@/map'
-import { EdgeMenuItems, HeldChips, HeldCount, MARK_ICON, NodeButtons, NodeMenuItems, StateBadge, StateIcon, TIP, TIP_EDGE, stillMotion, toneClass, useActs } from '@/parts'
+import { NodeMenuContent } from '@/node-menu'
+import { EdgeMenuItems, HeldChips, HeldCount, MARK_ICON, NodeButtons, StateBadge, StateIcon, TIP, TIP_EDGE, stillMotion, toneClass, useActs } from '@/parts'
 import { AddSection, SectionHead } from '@/section-head'
 import { sectionCall, type Column } from '@/sections'
 
@@ -366,9 +367,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
             {tipSaid}
           </TooltipContent>
         </Tooltip>
-        <DropdownMenuContent align="start" data-map-node-menu={node.key}>
-          <NodeMenuItems node={node} siblings={siblings} waiting={waiting} />
-        </DropdownMenuContent>
+        <NodeMenuContent node={node} siblings={siblings} waiting={waiting} onClose={() => setOpen(false)} />
       </DropdownMenu>
       {step === 'full' && under ? (
         <p className="text-muted-foreground truncate leading-tight" title={`Sub-spaces: ${under}`} data-map-under={node.key}>
