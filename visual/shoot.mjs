@@ -57,22 +57,26 @@ const THEMES = ['light', 'dark']
 const CASES = [
   { name: 'fit', query: 'case=linked', wait: '[data-map-canvas] [data-map-node], [data-map-button]', sizes: FITS },
   { name: 'fit-long', query: 'case=long', wait: '[data-map-canvas] [data-map-node], [data-map-button]', sizes: FITS.slice(0, 4) },
-  { name: 'fit-sections', query: 'case=sections', wait: '[data-map-canvas] [data-map-node], [data-map-button]', sizes: FITS.slice(0, 4) },
+  { name: 'fit-sections', query: 'case=sections', wait: '[data-map-canvas] [data-map-node], [data-map-button]', sizes: [...FITS.slice(0, 4), [380, 640], [280, 640]] },
+  /* Ten unlinked sub-spaces, as the person met them: a grid of named nodes filling the module; the button only when tiny. */
+  { name: 'fit-ten', query: 'case=ten', wait: '[data-map-canvas] [data-map-node], [data-map-button]', sizes: [[1200, 800], [600, 400], [380, 640], [280, 640], [280, 400], [120, 120]] },
   { name: 'legend', query: 'case=linked', press: '[data-map-legend-toggle]', wait: '[data-map-legend-panel]', lines: 3, sizes: [[600, 400], SIZES[0]] },
   { name: 'fit-button', query: 'case=linked', focus: '[data-map-button]', wait: '[data-slot="tooltip-content"]', sizes: [[80, 80]] },
   /* Gone into Build: the up button and the path, top left; at the minimal step the button alone, its tooltip saying the path. */
   { name: 'drilled', query: 'case=linked', into: '[data-map-open-menu="build"]', wait: '[data-map-back-bar] [data-map-up]', sizes: [[1200, 800], [380, 640]] },
-  { name: 'drilled-narrow', query: 'case=linked', into: '[data-map-open-menu="build"]', focus: '[data-map-up]', wait: '[data-map-up-tip]', sizes: [[120, 120]] },
+  { name: 'drilled-narrow', query: 'case=linked', into: '[data-map-open-menu="build"]', focus: '[data-map-up]', wait: '[data-map-up-tip]', sizes: [[240, 240]] },
   { name: 'linked', query: 'case=linked', wait: '[data-map-mid]', lines: 3 },
-  { name: 'branched', query: 'case=branched', wait: '[data-map-mid]', lines: 3 },
+  /* The catalog's branch is two named tiles across: at 200 px wide it is the one button (fit-button shows that). */
+  { name: 'branched', query: 'case=branched', wait: '[data-map-mid]', lines: 3, sizes: SIZES.slice(0, 2) },
   { name: 'line-tip', query: 'case=linked', focus: '[data-map-edge]', wait: '[data-map-edge-tip]', lines: 3 },
-  { name: 'agent-menu', query: 'case=agent-menu', press: '[data-map-mark="agent"]', wait: '[data-map-edge-menu]', lines: 3 },
+  { name: 'agent-menu', query: 'case=agent-menu', press: '[data-map-mark="agent"]', wait: '[data-map-edge-menu]', lines: 3, sizes: SIZES.slice(0, 2) },
   {
     name: 'connect',
     query: 'case=connect',
     drag: ['[data-map-node="catalog/skills"] .react-flow__handle.source', '[data-map-node="catalog/migration"] .react-flow__handle.target'],
     wait: '[data-map-connect]',
     lines: 3,
+    sizes: SIZES.slice(0, 2),
   },
   { name: 'running', query: 'case=running', press: '[data-map-node="build"] [data-map-action="start"]', wait: '[data-map-node="build"] [data-map-action="stop"]', lines: 3 },
   { name: 'blocked', query: 'case=blocked', wait: '[data-map-node="build/ui"][data-map-tone="blocked"]', lines: 1 },
@@ -184,7 +188,9 @@ try {
           const said = []
           for (const node of canvas.querySelectorAll('[data-map-node]')) {
             const key = node.getAttribute('data-map-node')
-            const name = node.querySelector('[data-map-name], [data-map-initial]')
+            const name = node.querySelector('[data-map-name]')
+            /* Every node, at every step, shows its name: never an initial alone (0.1.10 drew ten letters). */
+            if (!name || name.textContent.trim().length < 2) said.push(`${key}: no name on the node`)
             if (name && px(name) < floor[0] - 0.01) said.push(`${key}: its name ${px(name).toFixed(1)}px on screen`)
             for (const words of node.querySelectorAll('[data-map-summary], [data-map-under], [data-map-held-item], [data-state-badge]')) {
               if (px(words) < floor[1] - 0.01) said.push(`${key}: small words ${px(words).toFixed(1)}px on screen`)
