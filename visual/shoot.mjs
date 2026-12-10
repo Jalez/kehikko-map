@@ -71,7 +71,7 @@ const CASES = [
     lines: 3,
   },
   { name: 'running', query: 'case=running', press: '[data-map-node="build"] [data-map-action="start"]', wait: '[data-map-node="build"] [data-map-action="stop"]', lines: 3 },
-  { name: 'blocked', query: 'case=blocked', wait: '[data-map-node="build/ui"] [data-state-badge="blocked"]', lines: 1 },
+  { name: 'blocked', query: 'case=blocked', wait: '[data-map-node="build/ui"][data-map-tone="blocked"]', lines: 1 },
   { name: 'list', query: 'case=linked&view=list', wait: '[data-map-list]' },
   /* Where full columns do not fit, they squeeze with their nodes: never a cut column, never the list unasked. */
   { name: 'sections-narrow', query: 'case=sections', wait: '[data-map-canvas] [data-map-column="section:later"], [data-map-button]' },
