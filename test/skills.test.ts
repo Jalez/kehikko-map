@@ -4,7 +4,8 @@ import { startingSkills } from 'kehikot-module-protocol'
 
 import { MANIFEST } from '../doors.ts'
 import { OFFERED, fill, serveFrom, skillAt, skillDeclarations, skillTemplate, skillText } from '../skills.ts'
-import { HOST_ROADMAP_SKILL, PAGE_SKILLS } from '../skills-offered.ts'
+import { HOST_ROADMAP_SKILL } from '../skills-offered.ts'
+import { nextStepSaid } from '../src/map.ts'
 
 describe('the skills', () => {
   test('each is a person-only skill whose text names this module\'s real origin', () => {
@@ -46,9 +47,9 @@ describe('the skills', () => {
     })
   }
 
-  test('the blank is filled by the host’s kehikko-spaces skill: the page lists it, the Map neither declares nor serves it', () => {
+  test('the blank is filled by the host’s kehikko-spaces skill: the page names it, the Map neither declares nor serves it', () => {
     /* The Map is only a view of the flow: ordering sub-spaces is Kehikot's own skill, which works without the Map. */
-    expect(startingSkills(PAGE_SKILLS).map((one) => one.name)).toEqual([HOST_ROADMAP_SKILL])
+    expect(nextStepSaid('Developing', null, true)).toContain(`/${HOST_ROADMAP_SKILL} (or $${HOST_ROADMAP_SKILL})`)
     expect(HOST_ROADMAP_SKILL).toBe('kehikko-spaces')
     expect(startingSkills(MANIFEST)).toEqual([])
     expect(skillDeclarations().map((one) => one.name)).not.toContain(HOST_ROADMAP_SKILL)

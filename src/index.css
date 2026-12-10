@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* React Flow's structural stylesheet only (not its look): the canvas is drawn with this theme's tokens (below). */
+@import '@xyflow/react/dist/base.css';
 /* The protocol's shadcn components (`client/ui`: the get-started panel) are drawn with this stylesheet's Tailwind and theme. */
 @source "../node_modules/kehikot-module-protocol/dist/client";
 
@@ -99,6 +101,20 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+}
+
+/* React Flow's own variables, set to the theme's tokens: the canvas has no colour of its own, light or dark. */
+.react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: var(--muted-foreground);
+  --xy-connectionline-stroke: var(--foreground);
+  --xy-connectionline-stroke-width: 1.5;
+  --xy-handle-background-color: var(--muted-foreground);
+  --xy-attribution-background-color: var(--background);
+}
+
+.react-flow__attribution a {
+  color: var(--muted-foreground);
 }
 
 @layer base {

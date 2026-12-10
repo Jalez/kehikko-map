@@ -22,6 +22,8 @@ export interface Host extends Pick<ProtocolHost, 'where' | 'project' | 'projectP
    * words of the get-started panel only. Null when the host does not say: both spellings are shown.
    */
   agent: ContextAgent | null
+  /** When the host's shared tracker reading last moved (`context.tracker.at`): what each node holds is asked again then. */
+  trackerAt: string | null
 }
 
 export function useKehikot(events: HostEvents = {}): Host {
@@ -34,9 +36,10 @@ export function useKehikot(events: HostEvents = {}): Host {
   const agentName = said?.name ?? null
   const agentPrefix = said?.skillPrefix
   const agent = useMemo<ContextAgent | null>(() => (agentName ? { name: agentName, ...(agentPrefix ? { skillPrefix: agentPrefix } : {}) } : null), [agentName, agentPrefix])
+  const trackerAt = host.context?.tracker?.at ?? null
   const { where, project, projectPath, theme, header, request } = host
   return useMemo(
-    () => ({ where, project, projectPath, theme, header, request, space, spacesStamp, agent }),
-    [where, project, projectPath, theme, header, request, space, spacesStamp, agent],
+    () => ({ where, project, projectPath, theme, header, request, space, spacesStamp, agent, trackerAt }),
+    [where, project, projectPath, theme, header, request, space, spacesStamp, agent, trackerAt],
   )
 }

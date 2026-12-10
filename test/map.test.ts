@@ -1,40 +1,45 @@
 import { describe, expect, test } from 'bun:test'
 
 import {
+  TAG_SAID,
+  actSaid,
   actionsOf,
   actsOn,
   addCall,
   badgeOf,
   callSaid,
   childrenSaid,
+  connectChoices,
   declinedSaid,
+  drawnEdges,
+  edgeAbout,
+  edgeTold,
   edgeSaid,
-  editorCall,
+  edgeTags,
   eachNode,
   failureSaid,
   flowOf,
   flowOrder,
   gotoParams,
   kehikkoSaid,
+  legendOf,
   linkCall,
-  linkNote,
   mapOf,
+  neighboursOf,
+  nextStepSaid,
   nodeSaid,
   offSaid,
   primaryLoud,
   readFailSaid,
-  roadmapOf,
   startBody,
   stopBody,
   subSpacesSaid,
   subStatesSaid,
-  activityOf,
-  toReview,
   unlinked,
 } from '../src/map.ts'
 import { SERVICE_CALL_SAYS, type SpacesTreeResult } from 'kehikot-module-protocol'
 import { HostRefused } from 'kehikot-module-protocol/client'
-import { LINKS, STATES, STEPS, TREE, TREE_KEHIKOT } from './fixture.ts'
+import { LINKS, STATES, STEPS, TREE, TREE_KEHIKOT, catalog } from './fixture.ts'
 
 const map = mapOf(TREE, LINKS, STATES)
 const names = new Map(eachNode(map.nodes).map((node) => [node.key, node.name]))
@@ -87,37 +92,32 @@ describe('the Map of a space is its direct children as a flow', () => {
   })
 })
 
-describe('the sub-spaces are a numbered path: the order IS the "waits for" links', () => {
-  test('each step is numbered by what it waits for; shares move nothing', () => {
-    const flow = flowOf(map, [])
-    const { steps, loose } = roadmapOf(flow.nodes, flow.edges)
-    expect(steps.map((one) => `${one.number} ${one.node.name}`)).toEqual(['1 Design', '2 Build', '3 Ship'])
-    expect(loose).toEqual([])
-    /* Each waits for the one just above it: the arrow says so, and no card adds an "After" line. */
-    expect(steps.map((one) => one.followsAbove)).toEqual([false, true, true])
-    /* The shares line carried up from inside is said on both cards it joins. */
-    expect(steps[0]!.shares.map((one) => one.name)).toEqual(['Build'])
-    expect(steps[1]!.shares.map((one) => one.name)).toEqual(['Design'])
+describe('every line between two shown sub-spaces is drawn (#10)', () => {
+  test('the catalog: three blocks links made with edit_space, with a branch, are three lines', () => {
+    const read = catalog()
+    const flow = flowOf(read, ['catalog'])
+    const lines = drawnEdges(flow.nodes, flow.edges)
+    expect(lines.map((one) => `${one.from}>${one.to}`).sort()).toEqual(['catalog/catalog>catalog/skills', 'catalog/catalog>catalog/tools', 'catalog/tools>catalog/migration'])
+    /* Who waits for whom, by name, on each line: never "blocks · agent". */
+    const named = new Map(eachNode(read.nodes).map((node) => [node.key, node.name]))
+    expect(lines.map((one) => edgeSaid(one, named)).sort()).toEqual(['Migration waits for Tools', 'Skills waits for Catalog', 'Tools waits for Catalog'])
+    expect(lines.every((one) => edgeTags(one).includes('agent'))).toBe(true)
   })
 
-  test('a step that waits for more than the one above says what it comes after; one no link orders is loose', () => {
-    const tree = ['a', 'b', 'c', 'd'].map((id) => ({ id, name: id.toUpperCase(), children: [] }))
-    const link = (from: string, to: string) => ({ key: `${from}>${to}`, from: [from], to: [to], kind: 'blocks' as const, source: 'link' as const, at: null, by: null, session: null, why: null, stacked: false, plan: null })
-    const read = mapOf({ tree, finished: [] }, { edges: [link('a', 'c'), link('b', 'c')], off: null }, { states: [], root: { parent: null } })
-    const flow = flowOf(read, [])
-    const { steps, loose } = roadmapOf(flow.nodes, flow.edges)
-    expect(steps.map((one) => `${one.number} ${one.node.id}`)).toEqual(['1 a', '1 b', '2 c'])
-    expect(steps[2]!.followsAbove).toBe(false)
-    expect(steps[2]!.after.map((one) => one.id)).toEqual(['a', 'b'])
-    expect(loose.map((one) => one.id)).toEqual(['d'])
-  })
-
-  test('a done step hidden by the Show switch is still what the next one waits for', () => {
+  test('a done sub-space hidden by the Show switch takes only its own lines with it', () => {
     const flow = flowOf(map, [])
     const shown = flow.nodes.filter((one) => one.state !== 'done')
-    const { steps } = roadmapOf(shown, flow.edges, flow.nodes)
-    expect(steps.map((one) => one.node.name)).toEqual(['Build', 'Ship'])
-    expect(steps[0]!.after.map((one) => one.name)).toEqual(['Design'])
+    expect(drawnEdges(shown, flow.edges).map((one) => `${one.from}>${one.to}`)).toEqual(['build>ship'])
+    expect(drawnEdges(flow.nodes, flow.edges)).toHaveLength(flow.edges.length)
+  })
+
+  test('what one sub-space waits for and shares work with, as the list view says it', () => {
+    const flow = flowOf(map, [])
+    const build = flow.nodes.find((one) => one.key === 'build')!
+    const { after, shares, lines } = neighboursOf(build, flow.nodes, flow.edges)
+    expect(after.map((one) => one.name)).toEqual(['Design'])
+    expect(shares.map((one) => one.name)).toEqual(['Design'])
+    expect(lines).toHaveLength(2)
   })
 
   test('a loop, which the host refuses, cannot run away', () => {
@@ -135,13 +135,13 @@ describe('the sub-spaces are a numbered path: the order IS the "waits for" links
     for (const { column } of flowOrder(loop.nodes, loop.edges)) expect(column).toBeLessThan(2)
   })
 
-  test('the path is the children in flow order, whatever order the tree has them in', () => {
+  test('the list and the tab order are the children in flow order, whatever order the tree has them in', () => {
     const flow = flowOf(map, [])
     expect(flowOrder([...flow.nodes].reverse(), flow.edges).map((one) => `${one.node.key}:${one.column}`)).toEqual(['design:0', 'build:1', 'ship:2'])
   })
 })
 
-describe('a card in words: a labelled badge, never an icon alone', () => {
+describe('a node in words: a labelled badge, never an icon alone', () => {
   test('each state is a word; a blocked space names what it waits for', () => {
     const named = (state: Parameters<typeof badgeOf>[0]['state']) => badgeOf({ state, why: '' }).label
     expect(['you', 'working', 'ready', 'idle', 'done'].map((one) => named(one as never))).toEqual(['Needs you', 'Working', 'Ready to start', 'Not started', 'Done'])
@@ -159,15 +159,6 @@ describe('a card in words: a labelled badge, never an icon alone', () => {
     expect(subStatesSaid(map.nodes[0]!)).toBe('all done')
     expect(subStatesSaid(build)).toBe('1 needs you · 1 waiting · 0 of 2 done')
     expect(subStatesSaid(map.nodes[2]!)).toBeNull()
-  })
-
-  test('a card says what is going on only when something is; a blocked one only when its badge cannot', () => {
-    expect(activityOf({ state: 'working', why: 'A conversation here is at work.' })).toBe('A conversation here is at work.')
-    expect(activityOf({ state: 'you', why: 'A conversation here waits for you.' })).toBe('A conversation here waits for you.')
-    expect(activityOf({ state: 'blocked', why: 'It waits for Design.' }, [{ name: 'Design', state: 'working' }])).toBeNull()
-    expect(activityOf({ state: 'blocked', why: 'It waits for a review.' })).toBe('It waits for a review.')
-    for (const state of ['idle', 'ready', 'done'] as const) expect(activityOf({ state, why: 'Nobody is on it, and it waits for nothing.' })).toBeNull()
-    expect(activityOf({ state: 'working', why: '' })).toBeNull()
   })
 
   test('the buttons: Start where nobody is on it; Stop only for work Map started; Open everywhere', () => {
@@ -193,21 +184,40 @@ describe('a card in words: a labelled badge, never an icon alone', () => {
   })
 })
 
-describe('a link in words: only where it matters', () => {
-  test('a line says who waits for whom; a short note only for an agent’s, a stacked, a carried or a plan’s', () => {
+describe('a line in words: who waits for whom, why, and a word for what else it is', () => {
+  test('the label names both spaces; the menu adds the why, whose it is and where it is changed', () => {
     const [mine, agents] = flowOf(map, []).edges
     expect(edgeSaid(mine!, names)).toBe('Build waits for Design')
-    expect(linkNote(mine!, names)).toBeNull()
-    expect(linkNote(agents!, names)).toBe('Added by Claude: “Ship needs the build” Can start before Build is merged.')
+    expect(edgeTags(mine!)).toEqual([])
+    expect(edgeAbout(mine!, names)).toEqual([])
+    expect(edgeSaid(agents!, names)).toBe('Ship waits for Build')
+    expect(edgeTags(agents!)).toEqual(['agent', 'early'])
+    expect(edgeAbout(agents!, names)).toEqual(['Why: Ship needs the build.', 'Added by Claude, not kept yet.', 'Ship may start on Build’s unmerged branch.'])
     const carried = flowOf(map, []).edges.find((one) => one.carried)!
-    expect(linkNote(carried, names)).toBe('Set between spaces inside these two. Change it there.')
-    expect(edgeSaid(carried, names)).toBe('Build shares with Design')
-    expect(toReview(flowOf(map, []).edges)).toBe(1)
+    expect(edgeSaid(carried, names)).toBe('Build and Design share work')
+    expect(edgeTags(carried)).toEqual(['inside'])
+    expect(edgeAbout(carried, names)).toEqual(['Set between spaces inside these two: Copy and UI share work. Change it there.'])
+    /* Said whole for a screen reader and the tooltip: sentences, each ended once. */
+    expect(edgeTold(mine!, names)).toBe('Build waits for Design.')
+    expect(edgeTold(agents!, names)).toBe('Ship waits for Build. Why: Ship needs the build. Added by Claude, not kept yet. Ship may start on Build’s unmerged branch.')
+  })
+
+  test('the legend explains only what is drawn, in a fixed order', () => {
+    expect(legendOf(flowOf(map, []).edges)).toEqual(['blocks', 'shares', 'inside', 'agent', 'early'])
+    expect(legendOf(flowOf(map, ['build']).edges)).toEqual(['blocks'])
+    expect(legendOf([])).toEqual([])
+    for (const tag of ['agent', 'inside', 'plan', 'early'] as const) expect(TAG_SAID[tag].word).toBe(tag)
   })
 
   test('no developer words reach the person', () => {
-    const said = flowOf(map, []).edges.map((one) => `${edgeSaid(one, names)} ${linkNote(one, names) ?? ''}`).join(' ')
-    for (const word of ['carried from below', 'Stacked', 'yours', 'an agent’s', 'unmerged branch', 'rebased']) expect(said).not.toContain(word)
+    const said = flowOf(map, []).edges.flatMap((one) => [edgeSaid(one, names), ...edgeAbout(one, names), ...actsOn(one).map((act) => actSaid(act, one, names))]).join(' ')
+    for (const word of ['carried from below', 'Stacked', 'stack', 'blocks', 'yours', 'rebased', 'edit_space']) expect(said).not.toContain(word)
+  })
+
+  test('the next step where nothing is drawn yet names the host’s skill in the agent’s own spelling', () => {
+    expect(nextStepSaid('Developing', null, true)).toBe('Developing has no sub-spaces yet. Ask an agent to plan them with /kehikko-spaces (or $kehikko-spaces).')
+    expect(nextStepSaid('Developing', { name: 'Codex', skillPrefix: '$' }, true)).toBe('Developing has no sub-spaces yet. Ask Codex to plan them with $kehikko-spaces.')
+    expect(nextStepSaid('Developing', { name: 'Claude', skillPrefix: '/' }, false)).toBe('No links yet. Drag from one space to another to link them, or ask Claude to order them with /kehikko-spaces.')
   })
 })
 
@@ -258,11 +268,19 @@ describe('the person’s edits are spaces.link calls', () => {
     expect(addCall(design!, design!, 'blocks')).toBeNull()
   })
 
-  test('the editor’s “Ship waits for Build” runs from Build to Ship; “shares with” from the first to the second', () => {
-    const [design, build, ship] = map.nodes
-    expect(editorCall(ship!, 'blocks', build!)).toEqual({ act: 'add', from: ['build'], to: ['ship'], kind: 'blocks' })
-    expect(editorCall(ship!, 'shares', design!)).toEqual({ act: 'add', from: ['ship'], to: ['design'], kind: 'shares' })
-    expect(editorCall(ship!, 'blocks', ship!)).toBeNull()
+  test('drawing from Build to Ship offers “Ship waits for Build” (from Build to Ship) or “Build and Ship share work”', () => {
+    const [, build, ship] = map.nodes
+    expect(connectChoices(build!, ship!)).toEqual([
+      { kind: 'blocks', said: 'Ship waits for Build', call: { act: 'add', from: ['build'], to: ['ship'], kind: 'blocks' } },
+      { kind: 'shares', said: 'Build and Ship share work', call: { act: 'add', from: ['build'], to: ['ship'], kind: 'shares' } },
+    ])
+    expect(connectChoices(ship!, ship!)).toBeNull()
+  })
+
+  test('each act on a line is said in plain words about its two spaces', () => {
+    const [, agents] = flowOf(map, []).edges
+    expect(actsOn(agents!).map((act) => actSaid(act, agents!, names))).toEqual(['Make Ship wait until Build is merged', 'Keep this link', 'Take it back'])
+    expect(actSaid('stack', agents!, names)).toBe('Let Ship start on Build’s unmerged branch')
   })
 
   test('opening a space goes to it with its epic; Root is no one space', () => {
@@ -342,9 +360,7 @@ describe('the chain of a space (protocol 2.145.0 chainOf), the same at Root and 
       const read = chained(at)
       const flow = flowOf(read, at)
       expect(flowOrder(flow.nodes, flow.edges).map((one) => `${one.node.id}:${one.column}`)).toEqual(['a:0', 'c:0', 'b:1', 'd:0'])
-      const { steps, loose } = roadmapOf(flow.nodes, flow.edges)
-      expect(steps.map((one) => `${one.number} ${one.node.id}`)).toEqual(['1 a', '1 c', '2 b'])
-      expect(loose.map((one) => one.id)).toEqual(['d'])
+      expect(drawnEdges(flow.nodes, flow.edges).map((one) => `${one.from.split('/').at(-1)}>${one.to.split('/').at(-1)}`)).toEqual(['a>b', 'c>b'])
       expect(unlinked(flow)).toBe(false)
     })
   }

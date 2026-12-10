@@ -52,8 +52,11 @@ export const DECLARED: Manifest = manifestSchema.parse({
   extensions: { emits: [], consumes: [] },
   /* A space's sub-spaces are spaces, not parts to narrow: the Map shows the space the canvas stands in, whole. */
   partless: 'The Map shows every sub-space of the space you stand in, as a flow; picking parts does not narrow it.',
-  /* content: it re-reads when the host says the spaces changed (`CONTENT_SPACES`). */
-  reacts: ['content'],
+  /*
+   * content: it re-reads when the host says the spaces changed (`CONTENT_SPACES`). tracker: it re-asks `tracker.get`
+   * for the issues and changes each node holds when the host's reading moves (`context.tracker.at`).
+   */
+  reacts: ['content', 'tracker'],
   declares: {
     protocol: `>=${PROTOCOL} <${PROTOCOL + 1}`,
     /*
@@ -64,8 +67,12 @@ export const DECLARED: Manifest = manifestSchema.parse({
      * - view:navigate — `view.goto` with a space: a card's Open, on the person's press.
      * - services:call — `services.call` → `agent.tasks.start` / `agent.tasks.stop` in a space: a card's Start and
      *   Stop, on the person's press; Kehikot's own dialog asks them which agent, and whether, every time.
+     * - trackers:read — `tracker.get` with a node's `space`: the issues and changes it holds, their state, CI and
+     *   review, drawn on the node.
+     * - parts:set — `spaces.sections` (2.158.0): the person's edit of a space's sections, the Map's columns, and
+     *   dragging a sub-space into one. Sections have no owner; the host keeps them with the tree.
      */
-    uses: ['spaces:read', 'spaces:links', 'view:navigate', 'services:call'],
+    uses: ['spaces:read', 'spaces:links', 'view:navigate', 'services:call', 'trackers:read', 'parts:set'],
     /* Framed on its real origin, so its page and scripts are same-origin and need no permissive CORS header. */
     storage: true,
     prompt: false,

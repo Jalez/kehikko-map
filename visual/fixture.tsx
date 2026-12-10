@@ -6,27 +6,37 @@ import { HostRefused } from 'kehikot-module-protocol/client'
 import '../src/index.css'
 
 import { Screen } from '../src/app.tsx'
+import type { View } from '../src/header.ts'
 import { mapOf, type MapRead } from '../src/map.ts'
 import type { Spaces } from '../src/wire/spaces.ts'
 import type { Host } from '../src/wire/use-kehikot.ts'
-import { LINKS, STATES, TREE } from '../test/fixture.ts'
+import { HELD, LINKS, STATES, TREE, TREE_SECTIONED, catalog, trackerRow } from '../test/fixture.ts'
 
 /*
  * The page `shoot.mjs` photographs: the Map's own `Screen`, as wide as the window (which is how a container holds
  * it), drawn from a made-up host and a fake `Spaces` — no Kehikot, no network. Query:
- *   ?case=linked    the test fixture's roadmap at Root: Design → Build → Ship, done, working, waiting.
- *   ?case=unlinked  eight sub-spaces, none in order: the get-started panel above the cards.
- *   ?case=running   Build not started; the shot presses Start, and the work it started runs: Stop.
- *   ?case=blocked   inside Build: API needs you, UI waits for API.
- *   ?case=editor    the linked roadmap with "Edit links" open (the shot presses it).
- *   ?case=error     the Map read once, then Kehikot was too busy to answer; and a Start nothing could do.
- *   ?theme=dark     the `dark` class on <html>, set before the first draw, as `useHost` sets it from the host.
- *   ?agent=1        the host named the kehikko's agent and its spelling (`context.agent`).
+ *   ?case=linked     the test fixture at Root: Design → Build → Ship, done, working, waiting; an agent's line, one set inside.
+ *   ?case=branched   #10's catalog: Catalog → Tools → Migration and Catalog → Skills, each with its why; Catalog working,
+ *                    the rest waiting. `agent-menu` and `connect` are the same Map, for the shots that open a line's menu
+ *                    and draw a link.
+ *   ?case=unlinked   eight sub-spaces, none linked: the one line on how to link them, above the nodes.
+ *   ?case=empty      a space with no sub-spaces: one line and the next step, nothing else.
+ *   ?case=running    Build not started; the shot presses Start, and the work it started runs: Stop.
+ *   ?case=blocked    inside Build: API needs you, UI waits for API.
+ *   ?case=error      the Map read once, then Kehikot was too busy to answer; and a Start nothing could do.
+ *   ?case=sections   Root in sections (2.158.0): Design in none, Build in Make, Ship in Release, Later empty — one
+ *                    column each where they fit, the list grouped by section where they do not. `section-menu` is the
+ *                    same Map, for the shot that opens Make's menu.
+ *   ?view=list       the ordered list view, as the person picks it; `?view=canvas` the canvas. Neither: the Map picks.
+ *   ?theme=dark      the `dark` class on <html>, set before the first draw, as `useHost` sets it from the host.
+ *   ?agent=1         the host named the kehikko's agent and its spelling (`context.agent`).
+ * Every case's spaces hold issues and changes (`ALL_HELD`), drawn on their nodes.
  */
 
 const params = new URLSearchParams(location.search)
 const dark = params.get('theme') === 'dark'
 const which = params.get('case') ?? 'linked'
+const view: View | null = params.get('view') === 'list' ? 'list' : params.get('view') === 'canvas' ? 'canvas' : null
 document.documentElement.classList.toggle('dark', dark)
 document.documentElement.classList.toggle('light', !dark)
 
@@ -36,9 +46,23 @@ function unlinkedMap(): MapRead {
   return mapOf({ tree, finished: [] }, { edges: [], off: null }, { states, root: { parent: null } })
 }
 
-/** The fixture's roadmap with Build in the state given. */
+/** The fixture's map with Build in the state given. */
 const withBuild = (state: 'idle' | 'working'): MapRead =>
   mapOf(TREE, LINKS, { ...STATES, states: STATES.states.map((row) => (row.space.join('/') === 'build' ? { ...row, state, why: state === 'working' ? 'A conversation is working.' : '' } : row)) })
+
+const CATALOG = ['branched', 'agent-menu', 'connect'].includes(which)
+const SECTIONS = ['sections', 'section-menu'].includes(which)
+
+/**
+ * What each space holds of the trackers: the tests' (`HELD`: Build's failing pull request with changes asked, Ship's
+ * draft merge request with CI running, Design's closed issue), and in the catalog a merged pull request and a passing
+ * one waiting for review.
+ */
+const ALL_HELD = new Map([
+  ...HELD,
+  ['catalog/catalog', [trackerRow({ number: 120, kind: 'change', state: 'merged', pipeline: 'success', review: 'approved', title: 'The tool list' })]],
+  ['catalog/tools', [trackerRow({ number: 131, kind: 'change', pipeline: 'success', review: 'required', title: 'Tools read the list' }), trackerRow({ number: 118, title: 'Tools' })]],
+])
 
 function Fixture() {
   const [stamp, setStamp] = useState('s0')
@@ -53,8 +77,9 @@ function Fixture() {
       read: () =>
         busy
           ? Promise.reject(new HostRefused({ reason: 'silent', error: 'The host was asked spaces.tree and had not answered 12 seconds later.' }))
-          : Promise.resolve(which === 'unlinked' ? unlinkedMap() : withBuild(build)),
+          : Promise.resolve(which === 'unlinked' ? unlinkedMap() : CATALOG ? catalog('Needs the tool list') : SECTIONS ? mapOf(TREE_SECTIONED, LINKS, STATES) : withBuild(build)),
       link: () => Promise.resolve({ outcome: 'unchanged', why: '', key: null }),
+      sections: () => Promise.resolve({ outcome: 'unchanged', why: '', section: null, sections: [] }),
       open: () => Promise.resolve(null),
       start: () => {
         if (which === 'error') return Promise.resolve({ outcome: 'unavailable', why: 'Nothing on this computer that is in use provides that.', answer: null })
@@ -63,6 +88,7 @@ function Fixture() {
         return Promise.resolve({ outcome: 'asked', why: '', answer: null })
       },
       stop: () => Promise.resolve({ outcome: 'asked', why: '', answer: null }),
+      held: (paths) => Promise.resolve(new Map(paths.map((path) => [path.join('/'), ALL_HELD.get(path.join('/')) ?? []]))),
     }),
     [build, busy],
   )
@@ -73,11 +99,12 @@ function Fixture() {
     theme: dark ? 'dark' : 'light',
     header: () => {},
     request: () => Promise.reject(new Error('no host in the fixture')),
-    space: which === 'blocked' ? ['build'] : null,
+    space: which === 'blocked' ? ['build'] : CATALOG ? ['catalog'] : which === 'empty' ? ['ship'] : null,
     spacesStamp: stamp,
     agent: params.get('agent') === '1' ? { name: 'Claude', skillPrefix: '/' } : null,
+    trackerAt: 't0',
   }
-  return <Screen host={host} spaces={spaces} />
+  return <Screen host={host} spaces={spaces} view={view} />
 }
 
 createRoot(document.getElementById('root')!).render(<Fixture />)

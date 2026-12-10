@@ -5,6 +5,9 @@ import {
   eachSpace,
   hostTooOld,
   mapSpaces,
+  sectionOf,
+  skillCommand,
+  type ContextAgent,
   type ParentMark,
   type ServicesCallResult,
   type SpaceEdge,
@@ -13,6 +16,7 @@ import {
   type SpaceLinkBy,
   type SpaceChain,
   type SpaceLinkKind,
+  type SpaceSection,
   type SpaceState,
   type SpaceStateRow,
   type SpacesLinksResult,
@@ -20,13 +24,17 @@ import {
   type SpacesTreeResult,
 } from 'kehikot-module-protocol'
 
+import { HOST_ROADMAP_SKILL } from '../skills-offered.ts'
+
 /**
  * The Map, as rules: what the three reads of the spaces' map (`spaces.tree`, `spaces.links`, `spaces.states`,
  * protocol 2.132.0; each space's kehikko, 2.134.0) come to as one tree of nodes
  * and a list of edges (`mapOf`, walking the tree with the protocol's `mapSpaces`/`eachSpace`); the Map of one space (`flowOf`: its
- * direct children and the lines between them, the same at every depth, Root included); those children as a numbered
- * path in the order of its chain (`roadmapOf`, from the protocol's `chainOf`, 2.145.0); what each card says and offers
- * (`badgeOf`, `actionsOf`); and every word the page says, errors included (`failureSaid`). Pure: no `window`,
+ * direct children and the lines between them, the same at every depth, Root included); those children in the order
+ * of its chain (`flowOrder`, from the protocol's `chainOf`, 2.145.0); what each node says and offers (`badgeOf`,
+ * `actionsOf`); what each line says and offers (`edgeSaid`, `edgeTags`, `edgeAbout`, `actsOn`, `actSaid`) and the
+ * links drawing one makes (`connectChoices`); and every word the page says, errors included (`failureSaid`). Where
+ * the nodes stand is `layout.ts`. Pure: no `window`,
  * no `node:fs`, so the page and the MCP door read the same rules and every rule is a line in a test.
  */
 
@@ -58,6 +66,10 @@ export interface MapNode {
   /** The person finished it (or a space it is under). */
   finished: boolean
   children: MapNode[]
+  /** The sections it groups its children in, in order (protocol 2.158.0); [] when none. */
+  sections: SpaceSection[]
+  /** The section of its parent it is in, or null for none (`sectionOf`: a section its parent no longer has is none). */
+  section: string | null
 }
 
 /** One edge, keyed by its ends' node keys. `key` is the host's (`linkKey`, or the plan edge's own). */
@@ -84,6 +96,8 @@ export interface MapRead {
   root: ParentMark | null
   /** The root space's own kehikko, as each node says its own. */
   rootKehikko: SpaceKehikko | null
+  /** The sections Root groups the top-level spaces in, as each node says its own. */
+  rootSections: SpaceSection[]
   /** Why the links file does not read, or null. */
   off: string | null
 }
@@ -119,16 +133,24 @@ export function mapOf(
       parent: row.parent,
       finished: row.finished || under(key),
       children,
+      sections: node.sections ?? [],
+      section: node.section ?? null,
     }
   })
+  const rootSections = tree.root?.sections ?? []
   return {
-    nodes,
+    nodes: inSections(nodes, rootSections),
     edges: links.edges.map(edgeOf),
     root: states.root.parent,
     rootKehikko: tree.root?.kehikko ?? null,
+    rootSections,
     off: links.off,
   }
 }
+
+/** Each child's section as its parent has it (`sectionOf`), at every depth: one naming a section its parent lacks is in none. */
+const inSections = (nodes: MapNode[], sections: readonly SpaceSection[]): MapNode[] =>
+  nodes.map((node) => ({ ...node, section: sectionOf(node, sections), children: inSections(node.children, node.sections) }))
 
 const edgeOf = (edge: SpaceEdge): MapEdge => ({
   key: edge.key,
@@ -175,6 +197,8 @@ export interface Flow {
   /** Its children the person finished: folded under one "Finished" line. */
   finished: MapNode[]
   edges: FlowEdge[]
+  /** The sections the space shown groups its children in (Root's own at Root): the Map's columns. */
+  sections: SpaceSection[]
 }
 
 /** The "after" edges of a Map: its blocks lines (the links and the plans' order), as `chainOf` takes them. */
@@ -204,7 +228,7 @@ function childOf(children: readonly MapNode[], key: string): MapNode | null {
  * the nearest one where its ends' ancestors are siblings. A path that is no longer there stops at its deepest space
  * that is. Pure.
  */
-export function flowOf(map: Pick<MapRead, 'nodes' | 'edges'>, at: readonly string[]): Flow {
+export function flowOf(map: Pick<MapRead, 'nodes' | 'edges'> & Partial<Pick<MapRead, 'rootSections'>>, at: readonly string[]): Flow {
   const crumbs: Flow['crumbs'] = [{ path: [], name: ROOT_NAME }]
   let level: readonly MapNode[] = map.nodes
   let here: MapNode | null = null
@@ -241,17 +265,18 @@ export function flowOf(map: Pick<MapRead, 'nodes' | 'edges'>, at: readonly strin
     nodes: level.filter((one) => !one.finished),
     finished: level.filter((one) => one.finished),
     edges: [...lines, ...carried.values()],
+    sections: here ? here.sections : (map.rootSections ?? []),
   }
 }
 
 /* ------------------------------------------------------------------------ *
- * One space's sub-spaces as a path: the order IS the "waits for" links
+ * One space's sub-spaces in the order of their chain
  * ------------------------------------------------------------------------ */
 
 /**
  * Each child's column in its chain (`chainHere`): one more than the last sibling it comes directly after; 0 for one
  * that comes after none. Shares move nothing. A loop, which the host refuses, is cut where `chainOf` cuts it. By node
- * key. A child's number on the path is its column plus one, so two that may run side by side share a number.
+ * key. Two that may run side by side share a column.
  */
 function chainColumns(children: readonly MapNode[], chain: SpaceChain): Map<string, number> {
   const columns = new Map<string, number>()
@@ -263,46 +288,35 @@ function chainColumns(children: readonly MapNode[], chain: SpaceChain): Map<stri
   return columns
 }
 
-/** The children in their chain's order (`chainHere`), each with its column. */
+/**
+ * The children in their chain's order (`chainHere`), each with its column: the order the list view reads them in and
+ * the canvas tabs through them. The same rule at every depth, Root included.
+ */
 export function flowOrder(children: readonly MapNode[], edges: readonly FlowEdge[]): { node: MapNode; column: number }[] {
   const chain = chainHere(children, edges)
   const columns = chainColumns(children, chain)
   return chain.order.map((ids) => children.find((one) => one.id === ids[0])!).map((node) => ({ node, column: columns.get(node.key) ?? 0 }))
 }
 
-/** One sub-space in its place on the path. */
-export interface PathStep {
-  node: MapNode
-  /** Its number on the path: 1 for one that waits for nothing here, one more than the last it waits for otherwise. */
-  number: number
-  /** The sub-spaces here it waits for: every blocks line into it (a link, one from inside, a plan's order). */
-  after: MapNode[]
-  /** It waits for exactly the step listed just above it: the arrow between them says so, and the card says nothing more. */
-  followsAbove: boolean
-  /** The sub-spaces here it shares with: said on the card in a short line. */
-  shares: MapNode[]
+/**
+ * The lines of a Map that are drawn: every one whose two ends are both shown (the Show switch hides done ones). A
+ * line is never dropped for any other reason (#10: two of three were hidden under their own labels).
+ */
+export function drawnEdges(nodes: readonly Pick<MapNode, 'key'>[], edges: readonly FlowEdge[]): FlowEdge[] {
+  const shown = new Set(nodes.map((node) => node.key))
+  return edges.filter((edge) => shown.has(edge.from) && shown.has(edge.to))
 }
 
-/**
- * A space's sub-spaces as a roadmap: `steps`, those with at least one "waits for" line, in the order of the chain
- * (`flowOrder`) — the path IS those lines, so there is no separate list of "X waits for Y" — and `loose`, the ones no
- * line orders yet, in the tree's order. `nodes` are the ones shown; `all` every sub-space here (a done one hidden by
- * the Show switch is still what another waits for). The same rule at every depth, Root included. Pure.
- */
-export function roadmapOf(nodes: readonly MapNode[], edges: readonly FlowEdge[], all: readonly MapNode[] = nodes): { steps: PathStep[]; loose: MapNode[] } {
-  const byKey = new Map(all.map((node) => [node.key, node]))
-  const blocks = edges.filter((edge) => edge.kind === 'blocks')
-  const ordered = (node: MapNode) => blocks.some((edge) => edge.from === node.key || edge.to === node.key)
+/** What one sub-space waits for and shares work with, among the shown ones: what the list view says in words, as the canvas draws it. */
+export function neighboursOf(node: Pick<MapNode, 'key'>, nodes: readonly MapNode[], edges: readonly FlowEdge[]): { after: MapNode[]; shares: MapNode[]; lines: FlowEdge[] } {
+  const byKey = new Map(nodes.map((one) => [one.key, one]))
   const ends = (keys: string[]) => [...new Set(keys)].map((key) => byKey.get(key)).filter((one): one is MapNode => one !== undefined)
-  const steps: PathStep[] = []
-  for (const { node, column } of flowOrder(nodes, edges)) {
-    if (!ordered(node)) continue
-    const after = ends(blocks.filter((edge) => edge.to === node.key).map((edge) => edge.from))
-    const above = steps.at(-1)?.node
-    const shares = ends(edges.filter((edge) => edge.kind === 'shares' && (edge.from === node.key || edge.to === node.key)).map((edge) => (edge.from === node.key ? edge.to : edge.from)))
-    steps.push({ node, number: column + 1, after, followsAbove: above !== undefined && after.length === 1 && after[0]!.key === above.key, shares })
+  const lines = edges.filter((edge) => edge.to === node.key || (edge.kind === 'shares' && edge.from === node.key))
+  return {
+    after: ends(lines.filter((edge) => edge.kind === 'blocks').map((edge) => edge.from)),
+    shares: ends(lines.filter((edge) => edge.kind === 'shares').map((edge) => (edge.from === node.key ? edge.to : edge.from))),
+    lines,
   }
-  return { steps, loose: nodes.filter((node) => !ordered(node)) }
 }
 
 /* ------------------------------------------------------------------------ *
@@ -438,62 +452,91 @@ export function nodeSaid(node: MapNode, after: readonly Pick<MapNode, 'name' | '
 }
 
 /**
- * The line under a card's name, or null when nothing is going on there: a conversation waits for the person or is at
- * work. A blocked space's badge already names what it waits for; only when it cannot ("Blocked") is the host's why
- * said. An idle, ready or done space says nothing: that is the normal state, and its badge names it. Pure.
- */
-export function activityOf(node: Pick<MapNode, 'state' | 'why'>, after: readonly Pick<MapNode, 'name' | 'state'>[] = []): string | null {
-  if (!node.why) return null
-  if (node.state === 'you' || node.state === 'working') return node.why
-  return node.state === 'blocked' && badgeOf(node, after).label === 'Blocked' ? node.why : null
-}
-
-/**
  * Whether a space's sub-spaces have no links at all between them: no blocks, no shares, nothing carried from below,
- * no plan's order. Then the page offers the host's skill that orders them (`GetStarted`), and holds back the legend until
- * there is a line for it to explain. Fewer than two sub-spaces have nothing to link.
+ * no plan's order. Then the Map says how to link them (`nextStepSaid`). Fewer than two sub-spaces have nothing to link.
  */
 export const unlinked = (flow: Pick<Flow, 'nodes' | 'edges'>): boolean => flow.nodes.length > 1 && flow.edges.length === 0
 
-/**
- * The one short line the link editor says under a link, only where there is something to say: an agent added it (and
- * why), it may start before the merge, it was made between spaces inside these two, or a plan orders it. Null for the
- * person's own plain link.
- */
-export function linkNote(edge: FlowEdge, names: ReadonlyMap<string, string>): string | null {
-  if (edge.carried) return 'Set between spaces inside these two. Change it there.'
-  if (edge.source === 'plan') return `Set by ${edge.plan ?? 'a plan'}. Change it there.`
-  const notes = [
-    edge.by ? `Added by ${edge.by.name}${edge.why ? `: “${edge.why}”` : '.'}` : '',
-    edge.kind === 'blocks' && edge.stacked ? `Can start before ${names.get(edge.from) ?? edge.from} is merged.` : '',
-  ].filter(Boolean)
-  return notes.length ? notes.join(' ') : null
-}
-
-/** What an edge says in words: who waits for whom, or who shares with whom. */
+/** What an edge says in words: who waits for whom, or which two share work. The label on the line and its menu's first line. */
 export function edgeSaid(edge: Pick<MapEdge, 'from' | 'to' | 'kind'>, names: ReadonlyMap<string, string>): string {
   const from = names.get(edge.from) ?? edge.from
   const to = names.get(edge.to) ?? edge.to
-  return edge.kind === 'blocks' ? `${to} waits for ${from}` : `${from} shares with ${to}`
+  return edge.kind === 'blocks' ? `${to} waits for ${from}` : `${from} and ${to} share work`
 }
 
-/** How many links an agent added that the person has not kept or taken back: said on the editor's button. */
-export const toReview = (edges: readonly FlowEdge[]): number => edges.filter((edge) => !edge.carried && edge.source === 'link' && edge.by).length
+/**
+ * The words on a line besides its sentence, each one a word on the label (never a colour alone): an agent's link not
+ * kept yet, one set between spaces inside these two, one a plan's order sets, and a blocks link whose waiting space may
+ * start on the unmerged branch of the one it waits for.
+ */
+export type EdgeTag = 'agent' | 'inside' | 'plan' | 'early'
 
-/** The one sentence above the host's skill (`PAGE_SKILLS`) when none of the sub-spaces is in order yet (`unlinked`). */
-export const GET_STARTED_LEDE = 'These sub-spaces have no order yet. An agent can put them in order, one after another to done, for you.'
-
-/** The same, for a space with no sub-spaces: no blank Map. */
-export const EMPTY_LEDE = (name: string): string => `${name} has no sub-spaces yet. An agent can plan them for you, as a roadmap to done.`
-
-/** The two kinds of link, one short line each: said only in the link editor. */
-export const LINK_MEANS: Record<SpaceLinkKind, string> = {
-  blocks: 'Waits for: a step starts once the one it waits for is done.',
-  shares: 'Shares with: the two see each other’s work; neither waits.',
+export function edgeTags(edge: FlowEdge): EdgeTag[] {
+  const tags: EdgeTag[] = []
+  if (edge.carried) tags.push('inside')
+  else if (edge.source === 'plan') tags.push('plan')
+  else if (edge.by) tags.push('agent')
+  if (edge.kind === 'blocks' && edge.stacked) tags.push('early')
+  return tags
 }
 
-/** The heading over the sub-spaces no link orders yet, when some others are in order. */
-export const LOOSE_SAID = 'Not in the order yet'
+/** Each tag's word on the label, and what it means: the legend's line and the label's tooltip. */
+export const TAG_SAID: Record<EdgeTag, { word: string; means: string }> = {
+  agent: { word: 'agent', means: 'An agent’s link, not kept yet' },
+  inside: { word: 'inside', means: 'Set between spaces inside these two' },
+  plan: { word: 'plan', means: 'Set by a plan’s order' },
+  early: { word: 'early', means: 'May start on the unmerged branch of the one it waits for' },
+}
+
+/**
+ * Everything a line's menu and tooltip say of it, one line each, after its sentence (`edgeSaid`): its why when it has
+ * one, then whose it is and where it is changed. Nothing for the person's own plain link.
+ */
+export function edgeAbout(edge: FlowEdge, names: ReadonlyMap<string, string>): string[] {
+  if (edge.carried) return [`Set between spaces inside these two: ${edge.carried.map((one) => edgeSaid(one, names)).join('; ')}. Change it there.`]
+  if (edge.source === 'plan') return [`Set by ${edge.plan ?? 'a plan'}. Change it there.`]
+  return [
+    edge.why ? `Why: ${sentence(edge.why)}` : '',
+    edge.by ? `Added by ${edge.by.name}, not kept yet.` : '',
+    edge.kind === 'blocks' && edge.stacked ? `${names.get(edge.to) ?? edge.to} may start on ${names.get(edge.from) ?? edge.from}’s unmerged branch.` : '',
+  ].filter(Boolean)
+}
+
+/**
+ * A line said whole, for its label's accessible name and its tooltip: its sentence, then `edgeAbout`. Each tag drawn
+ * on it is one of those lines in a word, so the tags add nothing here.
+ */
+export function edgeTold(edge: FlowEdge, names: ReadonlyMap<string, string>): string {
+  return [`${edgeSaid(edge, names)}.`, ...edgeAbout(edge, names)].join(' ')
+}
+
+/** The lines and tags drawn on a Map, for its legend: only what is there to explain, in a fixed order. */
+export type LegendEntry = SpaceLinkKind | EdgeTag
+
+export function legendOf(edges: readonly FlowEdge[]): LegendEntry[] {
+  const seen = new Set<LegendEntry>()
+  for (const edge of edges) {
+    seen.add(edge.kind)
+    for (const tag of edgeTags(edge)) seen.add(tag)
+  }
+  return (['blocks', 'shares', 'inside', 'agent', 'plan', 'early'] as const).filter((one) => seen.has(one))
+}
+
+/** What each kind of line looks like and means, in the legend: the drawing is a sample beside these words. */
+export const KIND_SAID: Record<SpaceLinkKind, string> = { blocks: 'waits for', shares: 'shares work' }
+
+/**
+ * The one line the Map says where there is nothing to draw yet (no blank Map): the space has no sub-spaces, or none is
+ * linked; and the next step in words, with the command that runs the host's own skill in the agent here (both
+ * spellings when the host does not say which agent it is). `drag` adds that the person can link them by hand.
+ */
+export function nextStepSaid(name: string, agent: ContextAgent | null, empty: boolean): string {
+  const command = agent?.skillPrefix ? skillCommand(HOST_ROADMAP_SKILL, agent) : `/${HOST_ROADMAP_SKILL} (or $${HOST_ROADMAP_SKILL})`
+  const who = agent?.name ?? 'an agent'
+  return empty
+    ? `${name} has no sub-spaces yet. Ask ${who} to plan them with ${command}.`
+    : `No links yet. Drag from one space to another to link them, or ask ${who} to order them with ${command}.`
+}
 
 /* ------------------------------------------------------------------------ *
  * The person's edits, as calls
@@ -518,14 +561,41 @@ export function actsOn(edge: FlowEdge): SpaceLinkAct[] {
   return acts
 }
 
-/** What each act's button says. */
-export const ACT_LABEL: Record<SpaceLinkAct, string> = {
-  add: 'Add',
-  remove: 'Remove',
-  'take-back': 'Take back',
-  keep: 'Keep',
-  stack: 'Start before merge',
-  unstack: 'Wait for merge',
+/**
+ * What each act says in a line's menu, in plain words about the two spaces: "Let Tools start on Catalog’s unmerged
+ * branch" rather than "stack".
+ */
+export function actSaid(act: SpaceLinkAct, edge: Pick<MapEdge, 'from' | 'to'>, names: ReadonlyMap<string, string>): string {
+  const from = names.get(edge.from) ?? edge.from
+  const to = names.get(edge.to) ?? edge.to
+  switch (act) {
+    case 'keep':
+      return 'Keep this link'
+    case 'take-back':
+      return 'Take it back'
+    case 'remove':
+      return 'Remove this link'
+    case 'stack':
+      return `Let ${to} start on ${from}’s unmerged branch`
+    case 'unstack':
+      return `Make ${to} wait until ${from} is merged`
+    default:
+      return 'Add this link'
+  }
+}
+
+/**
+ * The two links the person may make by drawing from one sub-space to another, as the popover offers them: the one
+ * drawn to waits for the one drawn from, or the two share work. Null when it is no link (one space twice).
+ */
+export function connectChoices(from: MapNode, to: MapNode): { kind: SpaceLinkKind; said: string; call: LinkCall }[] | null {
+  const blocks = addCall(from, to, 'blocks')
+  const shares = addCall(from, to, 'shares')
+  if (!blocks || !shares) return null
+  return [
+    { kind: 'blocks', said: `${to.name} waits for ${from.name}`, call: blocks },
+    { kind: 'shares', said: `${from.name} and ${to.name} share work`, call: shares },
+  ]
 }
 
 /** One act on one line, as the `spaces.link` call the page makes. */
@@ -537,14 +607,6 @@ export function linkCall(edge: Pick<MapEdge, 'fromPath' | 'toPath' | 'kind'>, ac
 export function addCall(from: MapNode, to: MapNode, kind: SpaceLinkKind, stacked = false): LinkCall | null {
   if (from.key === to.key) return null
   return { act: 'add', from: [...from.path], to: [...to.path], kind, ...(kind === 'blocks' && stacked ? { stacked: true } : {}) }
-}
-
-/**
- * The person's "X waits for Y" or "X shares with Y" from the editor, as the `spaces.link` call: a blocks link runs
- * from the one waited for to the one that waits. Null when it is no link (one step twice).
- */
-export function editorCall(step: MapNode, kind: SpaceLinkKind, other: MapNode): LinkCall | null {
-  return kind === 'blocks' ? addCall(other, step, 'blocks') : addCall(step, other, 'shares')
 }
 
 /** Opening a space on the canvas: `view.goto` with the space and its epic (its first id). */

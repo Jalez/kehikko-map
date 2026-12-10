@@ -23,7 +23,7 @@ import { OFFERED } from './skills-offered.ts'
  * when they chose that in Settings). This module installs nothing itself.
  *
  * Which skills is `OFFERED` in `skills-offered.ts`. None fills the Map's blank: what the page offers there is the
- * host's own `kehikko-spaces` skill (`PAGE_SKILLS`), which the Map does not serve.
+ * host's own `kehikko-spaces` skill (`HOST_ROADMAP_SKILL`), which the Map does not serve.
  */
 
 export { OFFERED }

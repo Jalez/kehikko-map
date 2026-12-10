@@ -1,75 +1,62 @@
-import { Activity, ArrowDown, Check, ChevronDown, ChevronRight, Circle, CircleHelp, Clock, Play, type LucideIcon } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 
-import type { HeaderItem, PressValue, SpaceLinkAct, SpaceLinkKind, SpaceState } from 'kehikot-module-protocol'
+import type { HeaderItem, PressValue, SpaceState, TrackerRow } from 'kehikot-module-protocol'
 import { Cover, coverFor, useServerStanding } from 'kehikot-module-protocol/client/react'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger, GetStarted } from 'kehikot-module-protocol/client/ui'
+import { Button } from 'kehikot-module-protocol/client/ui'
 
+import { FlowCanvas, dashOf } from '@/canvas'
 import { HeaderMenus } from '@/components/header-menus'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { headerItems, placePressed, pressed, type Place, type Showing } from '@/header'
+import { headerItems, placePressed, pressed, type Place, type Showing, type View } from '@/header'
+import { columnsFit, directionFor, type Direction } from '@/layout'
+import { ListView } from '@/list-view'
 import {
-  ACT_LABEL,
-  ACTION_LABEL,
-  EMPTY_LEDE,
-  GET_STARTED_LEDE,
-  LINK_MEANS,
-  LOOSE_SAID,
+  KIND_SAID,
   ROOT_NAME,
-  actionSaid,
-  actionsOf,
-  actsOn,
-  activityOf,
-  badgeOf,
+  TAG_SAID,
   callSaid,
   declinedSaid,
+  drawnEdges,
   eachNode,
-  edgeSaid,
-  editorCall,
   failureSaid,
   flowOf,
-  readFailSaid,
-  linkCall,
-  linkNote,
+  legendOf,
+  nextStepSaid,
   nodeKey,
-  nodeSaid,
   offSaid,
-  primaryLoud,
-  roadmapOf,
-  subSpacesSaid,
-  subStatesSaid,
-  toReview,
+  readFailSaid,
   unlinked,
-  type BadgeTone,
   type CardAction,
-  type FlowEdge,
+  type LegendEntry,
   type LinkCall,
   type MapNode,
   type MapRead,
-  type PathStep,
 } from '@/map'
+import { Acts, type MapActs } from '@/parts'
+import { columnsOf, type SectionCall } from '@/sections'
 import { spacesOf, type Spaces } from '@/wire/spaces'
-import { PAGE_SKILLS } from '../skills-offered.ts'
 import { useKehikot, type Host } from '@/wire/use-kehikot'
 
 type Press = { item: string; value?: PressValue }
 
 /** What the page does for the two place items of its header (`placePressed`): set by the Map shown, called by a press. */
-type Acts = { up(depth: number): void; open(): void }
+type PlaceActs = { up(depth: number): void; open(): void }
 
 /**
- * The page. It owns every bit of its state: the view the header switch is on, the space whose Map is shown, and the
- * Map as last read. The host draws the header from what is declared here, and is told the whole list again whenever
- * it changes. Everything about the spaces is the host's, read and edited through `spaces.*` (`wire/spaces.ts`).
+ * The page. It owns every bit of its state: the view and filter the header switches are on, the space whose Map is
+ * shown, and the Map as last read. The host draws the header from what is declared here, and is told the whole list
+ * again whenever it changes. Everything about the spaces is the host's, read and edited through `spaces.*`
+ * (`wire/spaces.ts`).
  */
 export function App() {
   const [showing, setShowing] = useState<Showing>('all')
-  /* One handler for a press from the host's menus and from this page's own copy of them. A sentence is "not taken, and why". */
+  /* The view the person picked, or null: the Map picks (the list when a space's columns do not fit); `drawn` is the one shown. */
+  const [view, setView] = useState<View | null>(null)
+  const [drawn, setDrawn] = useState<View>('canvas')
   /* The spaces above the Map's, only while it shows one the canvas is not in; the Map reports it, a press acts on it. */
   const [place, setPlace] = useState<Place>(null)
-  const acts = useRef<Acts | null>(null)
+  const acts = useRef<PlaceActs | null>(null)
+  /* One handler for a press from the host's menus and from this page's own copy of them. A sentence is "not taken, and why". */
   const press = useCallback(
     ({ item, value }: Press) => {
       if (item === 'up' || item === 'open') {
@@ -79,17 +66,18 @@ export function App() {
         else acts.current?.up(asked.up)
         return
       }
-      const view = pressed(item, value)
-      if (view !== 'all' && view !== 'not-done') return view
-      setShowing(view)
+      const asked = pressed(item, value)
+      if (typeof asked === 'string') return asked
+      if ('show' in asked) setShowing(asked.show)
+      else setView(asked.view)
     },
     [place],
   )
   const host = useKehikot({ onPress: press })
-  const items = useMemo(() => headerItems(showing, place), [showing, place])
+  const items = useMemo(() => headerItems(showing, place, drawn), [showing, place, drawn])
   const { header } = host
   useEffect(() => header(items), [header, items])
-  return <Screen host={host} items={items} showing={showing} onPress={press} onPlace={setPlace} acts={acts} />
+  return <Screen host={host} items={items} showing={showing} view={view} onView={setDrawn} onPress={press} onPlace={setPlace} acts={acts} />
 }
 
 /** Everything drawn, from a plain `Host`, so a test draws it with a made-up context and a fake `Spaces`. */
@@ -98,6 +86,8 @@ export function Screen({
   spaces,
   items = headerItems('all'),
   showing = 'all',
+  view = null,
+  onView,
   onPress = () => {},
   onPlace,
   acts,
@@ -106,17 +96,27 @@ export function Screen({
   spaces?: Spaces
   items?: HeaderItem[]
   showing?: Showing
+  /** The view the person picked; null lets the Map pick: the list where a space's columns would not fit, else the canvas. */
+  view?: View | null
+  /** Told the view shown whenever it changes, for the header's switch to say it. */
+  onView?: (view: View) => void
   onPress?: (press: Press) => void
   /** Told the spaces above the Map's whenever it shows a space the canvas is not in (null when it does not). */
   onPlace?: (place: Place) => void
   /** Where the Map puts what the header's place items do. */
-  acts?: MutableRefObject<Acts | null>
+  acts?: MutableRefObject<PlaceActs | null>
 }) {
   const server = useServerStanding()
   const [again, setAgain] = useState(0)
   const cover = coverFor({ ...host, server }, { project: true })
   const { request } = host
   const asks = useMemo(() => spaces ?? spacesOf(request), [spaces, request])
+  /* Columns too wide for the container at a readable zoom (the Map says so): the list, grouped by section, unless the person picked. */
+  const [narrow, setNarrow] = useState(false)
+  const shown: View = view ?? (narrow ? 'list' : 'canvas')
+  useEffect(() => {
+    onView?.(shown)
+  }, [onView, shown])
 
   return (
     <div className="flex h-screen min-w-0 flex-col text-sm">
@@ -130,36 +130,41 @@ export function Screen({
         {cover ? (
           <Cover state={cover} name="Map" onRetry={() => setAgain((n) => n + 1)} />
         ) : (
-          <SpacesMap key={`${host.projectPath}:${again}`} host={host} spaces={asks} showing={showing} onPlace={onPlace} acts={acts} />
+          <SpacesMap key={`${host.projectPath}:${again}`} host={host} spaces={asks} showing={showing} view={shown} onNarrow={setNarrow} onPlace={onPlace} acts={acts} />
         )}
       </main>
     </div>
   )
 }
 
-/** One line under a card or the editor: what came of a press. `state`: the card's state when it was said; a new state takes it away. */
-type Note = { text: string; alert: boolean; state?: SpaceState }
+/** The one line under the bar: what came of a press. `key` and `state`: the node it was said of, and its state then; a new state takes it away. */
+type Note = { text: string; alert: boolean; key?: string; state?: SpaceState }
 
 /**
- * The Map of one space: its direct sub-spaces as a numbered path, first to last, each card with its status in words
- * and its buttons (Start, Stop, Open, and its sub-spaces). It follows the space the canvas stands in; going into a
- * card is the person's own press and moves only the Map, never the canvas. It reads when the host says the spaces
- * changed (`CONTENT_SPACES`), one read at a time: news while a read is out asks for one more read after it, never a
- * pile of them. It never scrolls or moves focus on its own: only after a press that took away the button pressed does
- * focus go to the Map itself.
+ * The Map of one space: its direct sub-spaces as a flow canvas (`FlowCanvas`) or an ordered list (`ListView`), each
+ * with its status in words and its buttons, and every line between them. It follows the space the canvas stands in;
+ * going into a node is the person's own press and moves only the Map, never the canvas. It reads when the host says
+ * the spaces changed (`CONTENT_SPACES`), one read at a time: news while a read is out asks for one more read after
+ * it, never a pile of them. It never scrolls or moves focus on its own: only after going into a node, whose button is
+ * gone, does focus go to the Map itself.
  */
 function SpacesMap({
   host,
   spaces,
   showing,
+  view,
+  onNarrow,
   onPlace,
   acts,
 }: {
   host: Host
   spaces: Spaces
   showing: Showing
+  view: View
+  /** Told whether the space shown has columns that do not fit its width at a readable zoom (`columnsFit`). */
+  onNarrow?: (narrow: boolean) => void
   onPlace?: ((place: Place) => void) | undefined
-  acts?: MutableRefObject<Acts | null> | undefined
+  acts?: MutableRefObject<PlaceActs | null> | undefined
 }) {
   const followed = host.space ? nodeKey(host.space) : ''
   const [at, setAt] = useState<string[]>(() => host.space ?? [])
@@ -167,8 +172,7 @@ function SpacesMap({
   useEffect(() => setAt(followed ? followed.split('/') : []), [followed])
   const [map, setMap] = useState<MapRead | null>(null)
   const [readFail, setReadFail] = useState('')
-  const [said, setSaid] = useState('')
-  const [notes, setNotes] = useState<ReadonlyMap<string, Note>>(new Map())
+  const [note, setNote] = useState<Note | null>(null)
   const [started, setStarted] = useState<ReadonlySet<string>>(new Set())
   const [finishedOpen, setFinishedOpen] = useState(false)
   const region = useRef<HTMLElement | null>(null)
@@ -207,61 +211,112 @@ function SpacesMap({
 
   const flow = useMemo(() => flowOf(map ?? { nodes: [], edges: [] }, at), [map, at])
   const names = useMemo(() => new Map(eachNode(map?.nodes ?? []).map((node) => [node.key, node.name])), [map])
-  const shown = showing === 'not-done' ? flow.nodes.filter((node) => node.state !== 'done') : flow.nodes
-  const roadmap = useMemo(() => roadmapOf(shown, flow.edges, flow.nodes), [shown, flow])
+  const shown = useMemo(() => (showing === 'not-done' ? flow.nodes.filter((node) => node.state !== 'done') : flow.nodes), [showing, flow])
+  const lines = useMemo(() => drawnEdges(shown, flow.edges), [shown, flow])
+
+  /*
+   * The Map's width, measured as it changes (0 before it is laid out, which decides nothing), and whether this space's
+   * columns fit it at a zoom where a node can be read. When they do not, the page shows the list unless the person picked.
+   */
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const at = region.current
+    if (!at) return
+    setWidth(at.clientWidth)
+    if (typeof ResizeObserver !== 'function') return
+    const watch = new ResizeObserver(() => setWidth(at.clientWidth))
+    watch.observe(at)
+    return () => watch.disconnect()
+  }, [])
+  const narrow = useMemo(() => {
+    const columns = columnsOf(shown, flow.sections)
+    /* A line's label adds height between ranks, never width: its size is left out. */
+    const ranked = lines.map((line) => ({ key: line.key, from: line.from, to: line.to, kind: line.kind, label: { width: 0, height: 0 } }))
+    return width > 0 && columns !== null && !columnsFit(columns, ranked, width)
+  }, [shown, lines, flow.sections, width])
+  useEffect(() => {
+    onNarrow?.(narrow)
+  }, [onNarrow, narrow])
+
+  /*
+   * What each node shown holds of the trackers: asked for the nodes shown, again when the host's reading moves
+   * (`trackerAt`), never on a timer. An answer for nodes no longer shown is dropped.
+   */
+  const [held, setHeld] = useState<ReadonlyMap<string, readonly TrackerRow[]>>(NONE_HELD)
+  const shownKeys = shown.map((node) => node.key).join('\n')
+  useEffect(() => {
+    if (!shownKeys) return setHeld(NONE_HELD)
+    let live = true
+    spaces
+      .held(shownKeys.split('\n').map((key) => key.split('/')))
+      .then((read) => live && setHeld(read))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [spaces, shownKeys, host.trackerAt])
   const hereName = flow.here?.name ?? ROOT_NAME
-  /* The host's bar already says where the canvas is. Only a Map gone INTO a card shows a space the bar does not. */
+  /* The host's bar already says where the canvas is. Only a Map gone INTO a node shows a space the bar does not. */
   const drilled = map !== null && flow.at.join('/') !== followed
   const above = drilled ? flow.crumbs.slice(0, -1) : []
   const aboveKey = above.map((crumb) => crumb.name).join('\u0000')
 
-  const note = (key: string, said: Note | null) =>
-    setNotes((was) => {
-      const next = new Map(was)
-      if (said) next.set(key, said)
-      else next.delete(key)
-      return next
-    })
+  /* Left to right in a wide container, top down in a narrow one: chosen once for each space shown, never again on a resize, so the view does not move under the person. */
+  const box = useRef<HTMLDivElement | null>(null)
+  const [direction, setDirection] = useState<{ at: string; is: Direction }>({ at: '', is: 'TB' })
+  useLayoutEffect(() => {
+    if (direction.at !== flow.at.join('/') && box.current) setDirection({ at: flow.at.join('/'), is: directionFor(box.current.clientWidth) })
+  })
+
   const go = (path: readonly string[]) => {
     setAt([...path])
     setFinishedOpen(false)
-    setSaid('')
-    /* The button pressed is gone from the new Map: focus goes to the Map, never left on nothing. No scroll. */
+    setNote(null)
+    /* The node pressed is gone from the new Map: focus goes to the Map, never left on nothing. No scroll. */
     queueMicrotask(() => region.current?.focus({ preventScroll: true }))
   }
   const edit = async (call: LinkCall) => {
     try {
       const done = await spaces.link(call)
-      setSaid(done.outcome === 'declined' ? declinedSaid(done.why) : '')
+      setNote(done.outcome === 'declined' ? { text: declinedSaid(done.why), alert: true } : null)
       if (done.outcome === 'changed') void load()
     } catch (error) {
-      setSaid(failureSaid('change the link', error))
+      setNote({ text: failureSaid('change the link', error), alert: true })
+    }
+  }
+  const editSections = async (call: SectionCall) => {
+    try {
+      const done = await spaces.sections(call)
+      setNote(done.outcome === 'declined' ? { text: declinedSaid(done.why), alert: true } : null)
+      if (done.outcome === 'changed') void load()
+    } catch (error) {
+      setNote({ text: failureSaid('change the sections', error), alert: true })
     }
   }
   const openHere = async () => {
     try {
       const why = await spaces.open(flow.at)
-      setSaid(why ? `Could not open ${hereName}. ${why}` : '')
+      setNote(why ? { text: `Could not open ${hereName}. ${why}`, alert: true } : null)
     } catch (error) {
-      setSaid(failureSaid(`open ${hereName}`, error))
+      setNote({ text: failureSaid(`open ${hereName}`, error), alert: true })
     }
   }
-  /** A card's button: go there, or ask Kehikot to start or stop agent work there (its dialog asks the person). */
+  /** A node's button: go there, or ask Kehikot to start or stop agent work there (its dialog asks the person). */
   const onAction = async (node: MapNode, action: CardAction) => {
-    note(node.key, null)
+    setNote(null)
     const doing = action === 'start' ? `start work in ${node.name}` : action === 'stop' ? `stop the work in ${node.name}` : `open ${node.name}`
     try {
       if (action === 'open') {
         const why = await spaces.open(node.path)
-        if (why) note(node.key, { text: `Could not open ${node.name}. ${why}`, alert: true })
+        if (why) setNote({ text: `Could not open ${node.name}. ${why}`, alert: true, key: node.key })
         return
       }
       const result = action === 'start' ? await spaces.start(node) : await spaces.stop(node)
       if (action === 'start' && (result.outcome === 'asked' || result.outcome === 'answered')) setStarted((was) => new Set(was).add(node.key))
       const words = callSaid(action, result)
-      if (words) note(node.key, { ...words, state: node.state })
+      if (words) setNote({ ...words, key: node.key, state: node.state })
     } catch (error) {
-      note(node.key, { text: failureSaid(doing, error), alert: true, state: node.state })
+      setNote({ text: failureSaid(doing, error), alert: true, key: node.key, state: node.state })
     }
   }
   /* Tell the header, and give it what its place items do. A name has no NUL, so the key says when the list changes. */
@@ -274,26 +329,30 @@ function SpacesMap({
     acts.current = { up: (depth) => { const crumb = flow.crumbs[depth]; if (crumb) go(crumb.path) }, open: () => void openHere() }
     return () => { acts.current = null }
   })
-  const card = (node: MapNode, step?: PathStep) => {
-    const kept = notes.get(node.key)
-    return (
-      <Card
-        key={node.key}
-        node={node}
-        step={step}
-        actions={actionsOf(node.state, started.has(node.key))}
-        note={kept && (kept.state === undefined || kept.state === node.state) ? kept : null}
-        onAction={(action) => void onAction(node, action)}
-        onInto={() => go(node.path)}
-      />
-    )
-  }
-  /* No sub-space here is in order yet: the page offers the host's skill that orders them. */
-  const noLinks = unlinked(flow)
+  /* What a press on a node or a line does: the handlers as of this draw, read when pressed, so the canvas's nodes and lines are not drawn again for a new handler. */
+  const handlers = useRef({ onAction, go, edit, editSections })
+  handlers.current = { onAction, go, edit, editSections }
+  const mapActs = useMemo<MapActs>(
+    () => ({
+      action: (node, action) => void handlers.current.onAction(node, action),
+      into: (node) => handlers.current.go(node.path),
+      link: (call) => void handlers.current.edit(call),
+      section: (call) => void handlers.current.editSections(call),
+      started: (node) => started.has(node.key),
+      names,
+      held,
+      at: flow.at,
+      sections: flow.sections,
+    }),
+    [names, started, held, flow],
+  )
   const empty = flow.nodes.length === 0 && flow.finished.length === 0
+  /* A note said of a node is gone once that node's state moves on (the work it asked for began, or ended). */
+  const noteNode = note?.key ? flow.nodes.find((one) => one.key === note.key) : undefined
+  const said = note && (note.state === undefined || noteNode === undefined || noteNode.state === note.state) ? note : null
 
   return (
-    <section ref={region} tabIndex={-1} aria-label={`The Map of ${hereName}`} data-map-at={flow.at.join('/')} className="flex min-w-0 flex-col gap-2 outline-none">
+    <section ref={region} tabIndex={-1} aria-label={`The Map of ${hereName}`} data-map-at={flow.at.join('/')} className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 outline-none">
       {drilled ? (
         <h2 className="min-w-0 break-words text-sm font-medium" data-map-title>
           {hereName}
@@ -311,63 +370,84 @@ function SpacesMap({
             Reading the spaces…
           </p>
         )
+      ) : empty ? (
+        <p className="text-muted-foreground text-xs" data-map-next-step="empty">
+          {nextStepSaid(flow.at.length ? hereName : 'This project', host.agent, true)}
+        </p>
       ) : (
-        <>
+        <Acts.Provider value={mapActs}>
           {map.off ? (
             <p role="alert" className="text-destructive text-xs" data-map-links-off>
               {offSaid(map.off)}
             </p>
           ) : null}
           {said ? (
-            <p role="alert" className="text-destructive text-xs" data-map-said>
-              {said}
+            <p role={said.alert ? 'alert' : 'status'} className={`text-xs ${said.alert ? 'text-destructive' : 'text-muted-foreground'}`} data-map-said={said.key ?? ''}>
+              {said.text}
             </p>
           ) : null}
-          {empty || noLinks ? (
-            <div data-map-get-started>
-              <GetStarted manifest={PAGE_SKILLS} agent={host.agent}>
-                {empty ? EMPTY_LEDE(flow.at.length ? hereName : 'This project') : GET_STARTED_LEDE}
-              </GetStarted>
-            </div>
+          {unlinked(flow) ? (
+            <p className="text-muted-foreground text-xs" data-map-next-step="unlinked">
+              {nextStepSaid(hereName, host.agent, false)}
+            </p>
           ) : null}
           {flow.nodes.length && !shown.length ? (
             <p className="text-muted-foreground text-xs" data-map-empty>
               Every sub-space here is done.
             </p>
+          ) : shown.length ? (
+            view === 'list' ? (
+              <ListView nodes={shown} edges={lines} />
+            ) : (
+              <div ref={box} className="bg-background relative min-h-64 flex-1 rounded-md border" data-map-box>
+                {direction.at === flow.at.join('/') ? <FlowCanvas key={direction.at} nodes={shown} edges={lines} direction={direction.is} theme={host.theme === 'dark' ? 'dark' : 'light'} /> : null}
+              </div>
+            )
           ) : null}
-          {roadmap.steps.length ? (
-            <ol className="flex flex-col" aria-label="The order, first to last" data-map-path>
-              {roadmap.steps.map((step, index) => (
-                <li key={step.node.key} className="flex flex-col" data-map-step={step.number}>
-                  {index > 0 ? <Joint follows={step.followsAbove} /> : null}
-                  {card(step.node, step)}
-                </li>
-              ))}
-            </ol>
-          ) : null}
-          {roadmap.loose.length ? (
-            <div className="flex flex-col gap-1.5" data-map-loose>
-              {roadmap.steps.length ? <h3 className="text-muted-foreground text-xs font-medium">{LOOSE_SAID}</h3> : null}
-              <ul className="flex flex-col gap-1.5" aria-label={roadmap.steps.length ? LOOSE_SAID : 'Sub-spaces'}>
-                {roadmap.loose.map((node) => (
-                  <li key={node.key}>{card(node)}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {flow.nodes.length > 1 ? <LinkEditor nodes={flow.nodes} edges={flow.edges} names={names} onEdit={(call) => void edit(call)} /> : null}
+          {lines.length ? <Legend entries={legendOf(lines)} /> : null}
           <FinishedLine nodes={flow.finished} open={finishedOpen} onOpen={setFinishedOpen} />
-        </>
+        </Acts.Provider>
       )}
     </section>
   )
 }
+
+const NONE_HELD: ReadonlyMap<string, readonly TrackerRow[]> = new Map()
 
 /** Whether news came while a read was out: read once more. A function, so the loop sees what the news set. */
 const askedAgain = (reading: { current: string }): boolean => reading.current === 'again'
 
 /** How long a read may take, in ms, before the Map says it is updating. */
 const UPDATING_AFTER_MS = 1500
+
+/**
+ * What the lines on this Map look like and mean: only the kinds and words drawn, one short line each, under the
+ * canvas. A drawn sample beside the words; the words alone carry the meaning.
+ */
+function Legend({ entries }: { entries: readonly LegendEntry[] }) {
+  return (
+    <ul className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" aria-label="What the lines mean" data-map-legend>
+      {entries.map((entry) => (
+        <li key={entry} className="flex items-center gap-1" data-map-legend-entry={entry}>
+          {entry === 'blocks' || entry === 'shares' ? (
+            <>
+              <svg aria-hidden width="22" height="8" viewBox="0 0 22 8" className="shrink-0">
+                <line x1="1" y1="4" x2={entry === 'blocks' ? 16 : 21} y2="4" strokeWidth="1.5" strokeDasharray={dashOf({ kind: entry })} className={entry === 'blocks' ? 'stroke-foreground/70' : 'stroke-muted-foreground'} />
+                {entry === 'blocks' ? <path d="M15 0.5L21 4L15 7.5z" className="fill-foreground" /> : null}
+              </svg>
+              {KIND_SAID[entry]}
+            </>
+          ) : (
+            <>
+              <span className="rounded border px-1 text-[10px] leading-4">{TAG_SAID[entry].word}</span>
+              {TAG_SAID[entry].means.toLowerCase()}
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 /**
  * A read that failed: the one line, and the button that reads again. `quiet` when the Map read before is still shown
@@ -381,250 +461,6 @@ function Failure({ text, quiet, onRetry }: { text: string; quiet: boolean; onRet
         Retry
       </Button>
     </div>
-  )
-}
-
-/** Between two steps: an arrow where the lower waits for the one above it, a gap where it does not. Drawn, not said: the list's order and the card say it. */
-function Joint({ follows }: { follows: boolean }) {
-  return (
-    <span aria-hidden className="text-muted-foreground flex h-5 items-center pl-2.5" data-map-joint={follows ? 'follows' : 'gap'}>
-      {follows ? <ArrowDown className="size-3.5" /> : null}
-    </span>
-  )
-}
-
-/** The icon beside each state's word: decoration only, the word carries the meaning. */
-const ICONS: Record<SpaceState, LucideIcon> = { you: CircleHelp, working: Activity, blocked: Clock, ready: Play, idle: Circle, done: Check }
-
-const BADGE_VARIANT: Record<BadgeTone, 'default' | 'secondary' | 'outline'> = { strong: 'default', calm: 'secondary', quiet: 'outline' }
-
-/** A card's status as a labelled badge: the word always, the icon beside it, the host's why in the tooltip. Never colour alone. */
-function StateBadge({ node, after }: { node: MapNode; after: readonly MapNode[] }) {
-  const badge = badgeOf(node, after)
-  const Icon = ICONS[node.state]
-  return (
-    <Badge variant={BADGE_VARIANT[badge.tone]} title={badge.title} data-state-badge={node.state} className={`max-w-full shrink ${badge.tone === 'quiet' && node.state !== 'blocked' ? 'text-muted-foreground' : ''}`}>
-      <Icon aria-hidden />
-      <span className="truncate">{badge.label}</span>
-    </Badge>
-  )
-}
-
-/** Names, as a short list: "Design", "Design and API", "Design, API and UI". */
-const namesSaid = (nodes: readonly MapNode[]): string => {
-  const all = nodes.map((one) => one.name)
-  return all.length < 2 ? (all[0] ?? '') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`
-}
-
-/**
- * One sub-space: its number on the path, its name and status; what is going on there, only when something is; what
- * it waits for when that is not simply the step above, and what it shares with; then its buttons — Start, Stop or
- * Open, and the one that goes into its own sub-spaces — and what came of the last press.
- */
-function Card({
-  node,
-  step,
-  actions,
-  note,
-  onAction,
-  onInto,
-}: {
-  node: MapNode
-  step?: PathStep | undefined
-  actions: CardAction[]
-  note: Note | null
-  onAction(action: CardAction): void
-  onInto(): void
-}) {
-  const after = step?.after ?? []
-  const activity = activityOf(node, after)
-  const under = subStatesSaid(node)
-  return (
-    <div aria-label={`${step ? `Step ${step.number}, ` : ''}${nodeSaid(node, after)}`} role="group" className="bg-background flex min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5" data-map-node={node.key}>
-      {/* The name takes its own width, so a badge that does not fit beside it goes to the next line rather than over it. */}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="flex min-w-0 grow basis-auto items-center gap-1.5">
-          {step ? (
-            <span aria-hidden className="text-muted-foreground flex size-5 shrink-0 items-center justify-center rounded-full border text-[10px] tabular-nums" data-map-number>
-              {step.number}
-            </span>
-          ) : null}
-          <span className="min-w-0 break-words text-xs font-medium" data-map-name>
-            {node.name}
-          </span>
-        </span>
-        <StateBadge node={node} after={after} />
-      </div>
-      {activity ? (
-        <p className="text-muted-foreground line-clamp-2 text-[11px] leading-snug" data-map-activity={node.key}>
-          {activity}
-        </p>
-      ) : null}
-      {step && !step.followsAbove && step.after.length ? (
-        <p className="text-muted-foreground text-[11px] leading-snug" data-map-after={node.key}>
-          After {namesSaid(step.after)}
-        </p>
-      ) : null}
-      {step?.shares.length ? (
-        <p className="text-muted-foreground text-[11px] leading-snug" data-map-shares={node.key}>
-          Shares with {namesSaid(step.shares)}
-        </p>
-      ) : null}
-      {under ? (
-        <p className="text-muted-foreground text-[11px] leading-snug" data-map-under={node.key}>
-          Sub-spaces: {under}
-        </p>
-      ) : null}
-      <div className="flex min-w-0 flex-wrap items-center gap-1">
-        {actions.map((action, index) => (
-          <Button
-            key={action}
-            size="sm"
-            variant={index === 0 && primaryLoud(node.state) ? 'default' : 'outline'}
-            className="h-7 px-2 text-xs"
-            aria-label={actionSaid(action, node.name)}
-            title={actionSaid(action, node.name)}
-            data-map-action={action}
-            onClick={() => onAction(action)}
-          >
-            {ACTION_LABEL[action]}
-          </Button>
-        ))}
-        {node.children.length ? (
-          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" aria-label={`${subSpacesSaid(node)} of ${node.name}: show them here`} data-map-into={node.key} onClick={onInto}>
-            {subSpacesSaid(node)}
-            <ChevronRight aria-hidden className="size-3" />
-          </Button>
-        ) : null}
-      </div>
-      {note ? (
-        <p role={note.alert ? 'alert' : 'status'} className={`text-[11px] leading-snug ${note.alert ? 'text-destructive' : 'text-muted-foreground'}`} data-map-note={node.key}>
-          {note.text}
-        </p>
-      ) : null}
-    </div>
-  )
-}
-
-/**
- * Editing the links, folded until pressed: what "waits for" and "shares with" mean, one line each; every link of this
- * Map in words with what the person can do to it — remove their own, keep or take back an agent's, let a step start
- * before the merge or wait for it — and a short line only where there is something to say (`linkNote`); and adding a
- * link with three pickers. The button says how many links an agent added for the person to keep or take back.
- */
-function LinkEditor({ nodes, edges, names, onEdit }: { nodes: readonly MapNode[]; edges: readonly FlowEdge[]; names: ReadonlyMap<string, string>; onEdit(call: LinkCall): void }) {
-  const [open, setOpen] = useState(false)
-  const review = toReview(edges)
-  return (
-    <Collapsible open={open} onOpenChange={setOpen} className="flex min-w-0 flex-col gap-1.5" data-map-editor>
-      <CollapsibleTrigger asChild>
-        <Button variant="outline" size="sm" className="h-7 w-fit max-w-full px-2 text-xs">
-          {open ? <ChevronDown aria-hidden className="size-3" /> : <ChevronRight aria-hidden className="size-3" />}
-          <span className="truncate">{review ? `Edit links · ${review} to review` : 'Edit links'}</span>
-        </Button>
-      </CollapsibleTrigger>
-      <CollapsibleContent className="flex min-w-0 flex-col gap-1.5" data-map-editor-body>
-        <ul className="text-muted-foreground flex flex-col gap-0.5 text-[11px] leading-snug" data-map-means>
-          <li>{LINK_MEANS.blocks}</li>
-          <li>{LINK_MEANS.shares}</li>
-        </ul>
-        {edges.length ? (
-          <ul aria-label="Links" className="flex flex-col gap-2.5" data-map-edges>
-            {edges.map((edge) => (
-              <LinkRow key={edge.key} edge={edge} names={names} onAct={(act) => onEdit(linkCall(edge, act))} />
-            ))}
-          </ul>
-        ) : (
-          <p className="text-muted-foreground text-xs">No links yet.</p>
-        )}
-        <AddLink nodes={nodes} onAdd={onEdit} />
-      </CollapsibleContent>
-    </Collapsible>
-  )
-}
-
-function LinkRow({ edge, names, onAct }: { edge: FlowEdge; names: ReadonlyMap<string, string>; onAct(act: SpaceLinkAct): void }) {
-  const words = edgeSaid(edge, names)
-  const note = linkNote(edge, names)
-  return (
-    <li className="flex min-w-0 flex-col gap-0.5 text-xs" data-map-edge={edge.key} data-map-edge-kind={edge.kind}>
-      <span className="min-w-0 break-words">{words}</span>
-      {note ? <span className="text-muted-foreground min-w-0 break-words text-[11px]">{note}</span> : null}
-      {actsOn(edge).length ? (
-        <span className="flex flex-wrap gap-1">
-          {actsOn(edge).map((act) => (
-            <Button key={act} variant="outline" size="sm" className="h-6 px-1.5 text-[11px]" data-map-act={act} aria-label={`${ACT_LABEL[act]}: ${words}`} onClick={() => onAct(act)}>
-              {ACT_LABEL[act]}
-            </Button>
-          ))}
-        </span>
-      ) : null}
-    </li>
-  )
-}
-
-/** The words of the kind picker: how "X … Y" reads. */
-const KIND_SAID: Record<SpaceLinkKind, string> = { blocks: 'waits for', shares: 'shares with' }
-
-/** A new link: "[step] waits for / shares with [other step]", and the person's press. */
-function AddLink({ nodes, onAdd }: { nodes: readonly MapNode[]; onAdd(call: LinkCall): void }) {
-  const [step, setStep] = useState(nodes[1]!.key)
-  const [other, setOther] = useState(nodes[0]!.key)
-  const [kind, setKind] = useState<SpaceLinkKind>('blocks')
-  const a = nodes.find((one) => one.key === step) ?? nodes[1]!
-  const b = nodes.find((one) => one.key === other) ?? nodes[0]!
-  const call = editorCall(a, kind, b)
-  const trigger = 'h-7 min-w-0 max-w-full px-2 text-xs'
-  return (
-    <form
-      className="flex min-w-0 flex-wrap items-center gap-1 text-xs"
-      aria-label="Add a link"
-      data-map-add
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (call) onAdd(call)
-      }}
-    >
-      <Select value={a.key} onValueChange={setStep}>
-        <SelectTrigger size="sm" aria-label="Step" className={trigger} data-map-pick="step">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {nodes.map((node) => (
-            <SelectItem key={node.key} value={node.key}>
-              {node.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Select value={kind} onValueChange={(value) => setKind(value as SpaceLinkKind)}>
-        <SelectTrigger size="sm" aria-label="Link" className={trigger} data-map-pick="kind">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {(['blocks', 'shares'] as const).map((one) => (
-            <SelectItem key={one} value={one}>
-              {KIND_SAID[one]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Select value={b.key} onValueChange={setOther}>
-        <SelectTrigger size="sm" aria-label="Other step" className={trigger} data-map-pick="other">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {nodes.map((node) => (
-            <SelectItem key={node.key} value={node.key}>
-              {node.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Button type="submit" variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={!call}>
-        {ACT_LABEL.add}
-      </Button>
-    </form>
   )
 }
 
