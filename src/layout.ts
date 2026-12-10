@@ -314,7 +314,7 @@ export function fitOf(
     return ways.map((way) => ({ ...layoutOf(nodes, lines, way, step), columns: [] }))
   }
   if (whole.width <= 0 || whole.height <= 0) {
-    const layout = laidAt('full')[0]!
+    const layout = columns ? columnsLayoutOf(columns, lines, 'full') : { ...layoutOf(nodes, lines, 'LR', 'full'), columns: [] }
     return { step: 'full', layout, viewport: { x: FIT_ROOM / 2, y: top + FIT_ROOM / 2, zoom: 1 } }
   }
   if (area.height <= 0) return null

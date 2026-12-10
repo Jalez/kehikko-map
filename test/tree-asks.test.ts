@@ -78,7 +78,8 @@ describe('spaces.tree is asked once, and again only on the host’s news of the 
   })
 
   test('30 news while the host is slow, and 6 moves in and out: one tree ask out at a time, none for a move', async () => {
-    const { asked, out, request } = counting(20)
+    /* Slow enough that news keeps coming while a read is out on a slow CI machine too, where a draw takes longer. */
+    const { asked, out, request } = counting(60)
     const { rerender } = render(createElement(Screen, { host: host(request) }))
     await waitFor(() => expect(document.querySelector('[data-map-node="design"]')).not.toBeNull())
     for (let n = 1; n <= 30; n += 1) {
