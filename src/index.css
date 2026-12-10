@@ -29,6 +29,9 @@
   --accent-foreground: oklch(0.2 0 0);
   --destructive: oklch(0.58 0.2 27);
   --destructive-foreground: oklch(0.99 0 0);
+  /* Ready and cleared (green), and at work (blue): a node's border and a line's state. At least 3:1 on the background (WCAG 1.4.11). */
+  --success: oklch(0.55 0.14 150);
+  --info: oklch(0.55 0.17 255);
   --border: oklch(0.9 0 0);
   --input: oklch(0.87 0 0);
   --ring: oklch(0.65 0 0);
@@ -51,6 +54,8 @@
     --accent: oklch(0.26 0 0);
     --accent-foreground: oklch(0.92 0 0);
     --destructive: oklch(0.66 0.16 27);
+    --success: oklch(0.7 0.15 150);
+    --info: oklch(0.68 0.14 255);
     --border: oklch(0.26 0 0);
     --input: oklch(0.28 0 0);
     --ring: oklch(0.5 0 0);
@@ -73,6 +78,8 @@
   --accent: oklch(0.26 0 0);
   --accent-foreground: oklch(0.92 0 0);
   --destructive: oklch(0.66 0.16 27);
+  --success: oklch(0.7 0.15 150);
+  --info: oklch(0.68 0.14 255);
   --border: oklch(0.26 0 0);
   --input: oklch(0.28 0 0);
   --ring: oklch(0.5 0 0);
@@ -98,6 +105,8 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-info: var(--info);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -115,6 +124,65 @@
 
 .react-flow__attribution a {
   color: var(--muted-foreground);
+}
+
+/*
+ * Motion that says work goes on, never drawn for reduced motion: the page does not put the class on then
+ * (`stillMotion` in src/parts.tsx), and the media query below stops it should the preference change while open.
+ *
+ * `map-sweep`: a bright arc running round a working node's border (a conic gradient, masked to the border).
+ * `map-stream`: a dash running along a cleared line, from the space waited for to the one waiting (as React Flow's
+ * animated edges do, by stroke-dashoffset), drawn over the solid line.
+ */
+@property --map-sweep {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.map-sweep {
+  position: relative;
+}
+
+.map-sweep::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  padding: 2px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: conic-gradient(from var(--map-sweep), transparent 0 65%, var(--info) 90%, transparent 100%);
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  animation: map-sweep 2.4s linear infinite;
+}
+
+@keyframes map-sweep {
+  to {
+    --map-sweep: 360deg;
+  }
+}
+
+.map-stream {
+  fill: none;
+  stroke-dasharray: 4 16;
+  animation: map-stream 1.2s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes map-stream {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-sweep::before,
+  .map-stream {
+    display: none;
+    animation: none;
+  }
 }
 
 @layer base {

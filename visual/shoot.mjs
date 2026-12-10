@@ -1,8 +1,9 @@
 // Photographs the Map fixture (visual/fixture.tsx, built into visual/out/) at the widths a container is drawn at,
-// 380, 280 and 200 px, light and dark: the flow canvas at Root and with a branch, an agent's line with its menu open,
-// the menu a drawn link opens, a running sub-space, a blocked one, the list view, an unlinked space, an empty one, and
-// an error state (`CASES`). Writes PNGs to visual/shots/ and fails when a page is wider than its window, the page
-// threw, or a line on the canvas is missing or hidden under its own label (Jalez/kehikko-map#10).
+// 380, 280 and 200 px, light and dark: the flow canvas at Root and with a branch, a line's tooltip on keyboard focus,
+// an agent's line with its menu open, the menu a drawn link opens, a running sub-space, a blocked one, the list view,
+// an unlinked space, an empty one, and an error state (`CASES`). Writes PNGs to visual/shots/ and fails when a page is
+// wider than its window, the page threw, a line on the canvas is missing, or a line's mark lies on a node or on
+// another mark.
 //
 //   node visual/shoot.mjs        (after `bunx vite build --config visual/vite.config.ts`; see .github/workflows/visual.yml)
 //
@@ -36,14 +37,15 @@ const WIDTHS = [380, 280, 200]
 const WIDE = 1100
 const THEMES = ['light', 'dark']
 /*
- * `press`: what the shot presses first (a selector), as the person would; `drag`: from one selector to another with
- * the mouse, as the person draws a link; then it waits for `wait`. `lines`: how many lines the canvas must draw.
- * `widths`: the widths it is taken at, when not `WIDTHS`.
+ * `press`: what the shot presses first (a selector), as the person would; `focus`: what it moves keyboard focus to;
+ * `drag`: from one selector to another with the mouse, as the person draws a link; then it waits for `wait`.
+ * `lines`: how many lines the canvas must draw. `widths`: the widths it is taken at, when not `WIDTHS`.
  */
 const CASES = [
-  { name: 'linked', query: 'case=linked', wait: '[data-map-label]', lines: 3 },
-  { name: 'branched', query: 'case=branched', wait: '[data-map-label]', lines: 3 },
-  { name: 'agent-menu', query: 'case=agent-menu', press: '[data-map-edge]', wait: '[data-map-edge-menu]', lines: 3 },
+  { name: 'linked', query: 'case=linked', wait: '[data-map-mid]', lines: 3 },
+  { name: 'branched', query: 'case=branched', wait: '[data-map-mid]', lines: 3 },
+  { name: 'line-tip', query: 'case=linked', focus: '[data-map-edge]', wait: '[data-map-edge-tip]', lines: 3 },
+  { name: 'agent-menu', query: 'case=agent-menu', press: '[data-map-mark="agent"]', wait: '[data-map-edge-menu]', lines: 3 },
   {
     name: 'connect',
     query: 'case=connect',
@@ -63,33 +65,29 @@ const CASES = [
   { name: 'error', query: 'case=error', press: '[data-map-node="build"] [data-map-action="start"]', wait: '[data-map-read-failed]' },
 ]
 
-/** Every line the canvas should draw is there, and none is hidden under its own label: its path reaches past the label. */
+/**
+ * Every line the canvas should draw is there with its path, no words on it at rest, and no mark at a line's middle
+ * (an icon in a small round button) lies on a node or on another mark.
+ */
 async function linesSeen(page) {
   return page.evaluate(() => {
     const wrong = []
-    const labels = [...document.querySelectorAll('[data-map-label]')]
-    for (const label of labels) {
-      const key = label.getAttribute('data-map-label')
-      const path = document.querySelector(`path[data-map-line="${CSS.escape(key)}"]`)
-      if (!path) {
-        wrong.push(`${key}: no line`)
-        continue
-      }
-      const a = path.getBoundingClientRect()
-      const b = label.getBoundingClientRect()
-      const covered = a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom
-      if (covered) wrong.push(`${key}: the line is hidden under its label`)
+    const mids = [...document.querySelectorAll('[data-map-mid]')]
+    for (const mid of mids) {
+      const key = mid.getAttribute('data-map-mid')
+      if (!document.querySelector(`path[data-map-line="${CSS.escape(key)}"]`)) wrong.push(`${key}: no line`)
+      if (mid.textContent.trim()) wrong.push(`${key}: words on the line at rest`)
     }
-    /* No label lies on another label or on a node: each says something only while it can be read. */
+    const marks = mids.map((mid) => mid.querySelector('[data-map-edge]')).filter((button) => button.querySelector('svg'))
     const boxes = [
-      ...labels.map((label) => [`label ${label.getAttribute('data-map-label')}`, label.querySelector('[data-map-edge]').getBoundingClientRect()]),
+      ...marks.map((button) => [`mark ${button.getAttribute('data-map-edge')}`, button.getBoundingClientRect()]),
       ...[...document.querySelectorAll('[data-map-node]')].map((node) => [`node ${node.getAttribute('data-map-node')}`, node.getBoundingClientRect()]),
     ]
     const on = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1
     for (let a = 0; a < boxes.length; a++) {
       for (let b = a + 1; b < boxes.length; b++) if (on(boxes[a][1], boxes[b][1])) wrong.push(`${boxes[a][0]} lies on ${boxes[b][0]}`)
     }
-    return { count: labels.length, wrong }
+    return { count: mids.length, wrong }
   })
 }
 
@@ -114,6 +112,10 @@ try {
           await page.click(shot.press)
           await page.waitForTimeout(300)
           if ((await stood()) !== before) wrong.push(`${shot.name} at ${width}px ${theme}: the press moved the canvas`)
+        }
+        if (shot.focus) {
+          await page.waitForSelector(shot.focus)
+          await page.focus(shot.focus)
         }
         if (shot.drag) {
           const [from, to] = await Promise.all(shot.drag.map(async (selector) => (await page.waitForSelector(selector)).boundingBox()))

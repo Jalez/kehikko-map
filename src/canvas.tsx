@@ -15,41 +15,47 @@ import {
   type NodeProps,
   type NodeTypes,
 } from '@xyflow/react'
-import { Maximize, Minus, Plus } from 'lucide-react'
+import { Maximize, Minus, Plus, X } from 'lucide-react'
 import { createContext, memo, useContext, useId, useMemo, useState } from 'react'
 
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-protocol/client/ui'
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { COLUMN, FIT_ROOM, LABEL_MAX, NODE, READABLE_ZOOM, columnAt, columnsLayoutOf, labelSize, layoutOf, type Direction, type Point } from '@/layout'
-import { connectChoices, edgeSaid, edgeTags, edgeTold, flowOrder, neighboursOf, nodeSaid, subStatesSaid, type FlowEdge, type MapNode } from '@/map'
-import { EdgeMenuItems, EdgeTagWords, HeldChips, NodeButtons, NodeMenuItems, StateBadge, useActs } from '@/parts'
+import { COLUMN, FIT_ROOM, NODE, READABLE_ZOOM, columnAt, columnsLayoutOf, layoutOf, type Direction, type Point } from '@/layout'
+import { connectChoices, edgeFlow, edgeMark, edgeTold, flowOrder, nodeSaid, nodeTone, subStatesSaid, waitingFor, type EdgeFlow, type FlowEdge, type MapNode } from '@/map'
+import { EdgeMenuItems, HeldChips, MARK_ICON, NodeButtons, NodeMenuItems, StateBadge, stillMotion, toneClass, useActs } from '@/parts'
 import { AddSection, SectionHead } from '@/section-head'
 import { columnsOf, sectionCall } from '@/sections'
 
 /**
  * One space's Map as a flow canvas (React Flow): its sub-spaces as nodes where `layout.ts` puts them, every line
  * between two shown ones drawn, its style saying what it is — a blocks line solid with an arrow to the one that waits,
- * a shares line dashed with none, a line set inside the two dotted — and its label saying who waits for whom, the why
- * when there is one, and a word for what else it is ("agent" until the person keeps it). Nothing is a colour alone.
+ * a shares line dashed with none, a line set inside the two dotted — and no words on it at rest: who waits for whom,
+ * the why and the rest are its tooltip, its menu and its accessible name (`LinkEdgeView`). A waits-for line is red
+ * with an X while the space waited for is not done and green with a running dash once it is; a small icon at a line's
+ * middle marks what asks the person for something (an agent's link to keep). A node's border says where it stands
+ * (green ready, blue working with a sweep round it, red blocked beside its lock). Nothing is a colour alone.
  *
  * The person links two spaces by dragging from one node's handle to another's (or clicking one handle, then the
- * other), then picks the kind in a small menu; a line's own menu (a click on it or its label) keeps or takes back an
+ * other), then picks the kind in a small menu; a line's own menu (a click on it or its mark) keeps or takes back an
  * agent's line. A node's name opens its menu (Enter, or a click); a double click goes into it. Nodes are tabbed
  * through in the order of their chain. In a space with sections, each is a column with its header (`SectionHead`), and
  * dragging a node into another column puts it in that section (its menu does the same). The canvas fits the whole Map once, when a space is shown, and never moves
  * again on its own: zoom, pan and Fit are the person's.
  */
 
-type SpaceData = { node: MapNode; after: MapNode[]; siblings: MapNode[]; direction: Direction }
+type SpaceData = { node: MapNode; waiting: MapNode[]; siblings: MapNode[]; direction: Direction }
 type SpaceFlowNode = Node<SpaceData, 'space'>
 /** An empty section's drop hint: a node, so that a fit (the first one, and Fit) takes in every column. */
 type HintFlowNode = Node<{ column: string }, 'hint'>
-type LinkData = { edge: FlowEdge; path: string; label: Point }
+type LinkData = { edge: FlowEdge; path: string; mid: Point; flow: EdgeFlow | null }
 type LinkFlowEdge = Edge<LinkData, 'link'>
 
-/** Which line's menu is open, set by a click on the line itself as well as on its label. */
-const OpenLine = createContext<{ open: string | null; set(key: string | null): void }>({ open: null, set: () => {} })
+/**
+ * Which line's menu is open (set by a click on the line itself as well as on its mark), and which line the pointer is
+ * over (its tooltip shows then, from anywhere along it).
+ */
+const Lines = createContext<{ open: string | null; set(key: string | null): void; hover: string | null }>({ open: null, set: () => {}, hover: null })
 
 /** How far a fit leaves room around the Map, and how far it may zoom: never past 1, never so far out that a node cannot be read. */
 export const FIT = { padding: FIT_ROOM / 2, maxZoom: 1, minZoom: READABLE_ZOOM } as const
@@ -57,7 +63,7 @@ export const FIT = { padding: FIT_ROOM / 2, maxZoom: 1, minZoom: READABLE_ZOOM }
 /** What the canvas's controls and handles say to a screen reader (React Flow's own words, made ours). */
 const ARIA = {
   'handle.ariaLabel': 'Drag to another space to link them',
-  'edge.a11yDescription.default': 'A link between two sub-spaces. Its label opens what you can do with it.',
+  'edge.a11yDescription.default': 'A link between two sub-spaces. The button at its middle says what it is and opens what you can do with it.',
   'node.a11yDescription.default': 'A sub-space. Its name opens its menu.',
 } as const
 
@@ -75,6 +81,7 @@ export function FlowCanvas({
 }) {
   const acts = useActs()
   const [open, setOpen] = useState<string | null>(null)
+  const [hover, setHover] = useState<string | null>(null)
   const [pending, setPending] = useState<{ from: MapNode; to: MapNode } | null>(null)
 
   /* The chain's order is the tab order; the layout keeps it among equals. In a space with sections, one column each. */
@@ -82,9 +89,8 @@ export function FlowCanvas({
   const columns = useMemo(() => columnsOf(order, acts.sections), [order, acts.sections])
   const flows: Direction = columns ? 'TB' : direction
   const layout = useMemo(() => {
-    const lines = edges.map((edge) => ({ key: edge.key, from: edge.from, to: edge.to, kind: edge.kind, label: labelSize(edgeSaid(edge, acts.names), edgeTags(edge).length, edge.carried ? null : edge.why) }))
-    return columns ? columnsLayoutOf(columns, lines) : { ...layoutOf(order, lines, direction), columns: [] }
-  }, [order, columns, edges, direction, acts.names])
+    return columns ? columnsLayoutOf(columns, edges) : { ...layoutOf(order, edges, direction), columns: [] }
+  }, [order, columns, edges, direction])
   /* A node being dragged to another column: where the pointer has it, until it is let go and goes back to the layout. */
   const [dragged, setDragged] = useState<{ key: string; at: Point } | null>(null)
   const hints = useMemo<HintFlowNode[]>(
@@ -112,7 +118,7 @@ export function FlowCanvas({
           focusable: false,
           /* Fixed handles, so the lines are drawn without measuring the nodes. */
           handles: handlesFor(flows),
-          data: { node, after: neighboursOf(node, nodes, edges).after, siblings: order, direction: flows },
+          data: { node, waiting: waitingFor(node, nodes, edges), siblings: order, direction: flows },
         }
       }),
     ],
@@ -127,16 +133,16 @@ export function FlowCanvas({
     const section = column ? (columns.find((one) => one.key === column)?.section?.id ?? null) : undefined
     if (section !== undefined && section !== flowNode.data.node.section) acts.section(sectionCall.place(flowNode.data.node, section))
   }
+  const byKey = useMemo(() => new Map(nodes.map((node) => [node.key, node])), [nodes])
   const flowEdges = useMemo<LinkFlowEdge[]>(
     () =>
       edges.flatMap((edge) => {
         const line = layout.lines.get(edge.key)
         if (!line) return []
-        return [{ id: edge.key, type: 'link', source: edge.from, target: edge.to, focusable: false, selectable: false, data: { edge, path: line.path, label: line.label } }]
+        return [{ id: edge.key, type: 'link', source: edge.from, target: edge.to, focusable: false, selectable: false, data: { edge, path: line.path, mid: line.mid, flow: edgeFlow(edge, byKey) } }]
       }),
-    [edges, layout],
+    [edges, layout, byKey],
   )
-  const byKey = useMemo(() => new Map(nodes.map((node) => [node.key, node])), [nodes])
   const onConnect = (connection: Connection) => {
     const from = byKey.get(connection.source)
     const to = byKey.get(connection.target)
@@ -146,7 +152,7 @@ export function FlowCanvas({
   const at = pending ? layout.nodes.get(pending.to.key) : null
 
   return (
-    <OpenLine.Provider value={{ open, set: setOpen }}>
+    <Lines.Provider value={{ open, set: setOpen, hover }}>
       <div className="relative h-full min-h-0 w-full" data-map-canvas data-map-direction={flows} data-map-columns={columns ? columns.length : undefined}>
         <ReactFlow
           nodes={flowNodes}
@@ -174,6 +180,8 @@ export function FlowCanvas({
           isValidConnection={(connection) => connection.source !== connection.target}
           onConnect={onConnect}
           onEdgeClick={(_event, edge) => setOpen(edge.id)}
+          onEdgeMouseEnter={(_event, edge) => setHover(edge.id)}
+          onEdgeMouseLeave={() => setHover(null)}
           ariaLabelConfig={ARIA}
         >
           <ZoomControls adding={columns === null} />
@@ -211,7 +219,7 @@ export function FlowCanvas({
           ) : null}
         </ReactFlow>
       </div>
-    </OpenLine.Provider>
+    </Lines.Provider>
   )
 }
 
@@ -230,8 +238,7 @@ function handlesFor(direction: Direction) {
  */
 function ZoomControls({ adding }: { adding: boolean }) {
   const flow = useReactFlow()
-  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-  const duration = still ? 0 : 200
+  const duration = stillMotion() ? 0 : 200
   const controls = [
     { key: 'in', label: 'Zoom in', Icon: Plus, run: () => void flow.zoomIn({ duration }) },
     { key: 'out', label: 'Zoom out', Icon: Minus, run: () => void flow.zoomOut({ duration }) },
@@ -256,25 +263,32 @@ function ZoomControls({ adding }: { adding: boolean }) {
 
 /**
  * A sub-space on the canvas: its name and labelled status (a button that opens its menu, or goes into it on a double
- * click), what is under it in one line, and its buttons. Fixed in size, so the layout needs no measuring.
+ * click), what is under it in one line, and its buttons; its border in its tone (`nodeTone`). Never what it waits for
+ * in words: its lines draw that and its lock's tooltip says it. Fixed in size, so the layout needs no measuring.
  */
 const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowNode>) {
   const acts = useActs()
   const [open, setOpen] = useState(false)
-  const { node, after, siblings, direction } = data
+  const { node, waiting, siblings, direction } = data
   const under = subStatesSaid(node)
   const across = direction === 'LR'
+  const tone = nodeTone(node, waiting)
   return (
     /* `pointer-events-auto`: React Flow gives a node that is neither selectable nor draggable none, which left its
        buttons and menu unpressable with a pointer (the shots found it; a test DOM does no hit-testing). */
-    <div className="bg-card text-card-foreground pointer-events-auto flex size-full min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5 shadow-xs" data-map-node={node.key} data-state={node.state}>
+    <div
+      className={`bg-card text-card-foreground pointer-events-auto flex size-full min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5 shadow-xs ${toneClass(tone, stillMotion())}`}
+      data-map-node={node.key}
+      data-state={node.state}
+      data-map-tone={tone ?? undefined}
+    >
       <Handle type="target" position={across ? Position.Left : Position.Top} className={HANDLE} />
       <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
             className="nodrag nopan focus-visible:ring-ring flex min-w-0 flex-col items-start gap-1 rounded-sm text-left outline-none focus-visible:ring-2"
-            aria-label={`${nodeSaid(node, after)}. Opens its menu${node.children.length ? '; a double click shows its sub-spaces' : ''}.`}
+            aria-label={`${nodeSaid(node, waiting)}. Opens its menu${node.children.length ? '; a double click shows its sub-spaces' : ''}.`}
             data-map-open-menu={node.key}
             /* A press opens the menu on click, not on pointer down, so a double click can go into the space instead. */
             onPointerDown={(event) => event.preventDefault()}
@@ -288,11 +302,11 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
             <span className="line-clamp-2 w-full text-xs font-medium [overflow-wrap:anywhere]" title={node.name} data-map-name>
               {node.name}
             </span>
-            <StateBadge node={node} after={after} />
+            <StateBadge node={node} waiting={waiting} />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" data-map-node-menu={node.key}>
-          <NodeMenuItems node={node} siblings={siblings} />
+          <NodeMenuItems node={node} siblings={siblings} waiting={waiting} />
         </DropdownMenuContent>
       </DropdownMenu>
       {under ? (
@@ -302,7 +316,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
       ) : null}
       <HeldChips node={node} />
       <div className="mt-auto">
-        <NodeButtons node={node} />
+        <NodeButtons node={node} waiting={waiting} />
       </div>
       <Handle type="source" position={across ? Position.Right : Position.Bottom} className={HANDLE} />
     </div>
@@ -318,68 +332,80 @@ export function dashOf(edge: Pick<FlowEdge, 'kind' | 'carried'>): string | undef
   return edge.kind === 'shares' ? '6 4' : undefined
 }
 
+/** A waits-for line's stroke and arrowhead in each state (`edgeFlow`), in the theme's tokens; the legend draws the same. */
+export const FLOW_STROKE: Record<EdgeFlow, { line: string; head: string }> = {
+  blocking: { line: 'stroke-destructive', head: 'fill-destructive' },
+  cleared: { line: 'stroke-success', head: 'fill-success' },
+}
+
+/** How wide a line is to the pointer: an invisible stroke this wide over it, so it is easy to hover and click. */
+const HIT = 20
+
 /**
- * A line on the canvas, where the layout runs it, and its label: who waits for whom (or which two share work), the
- * why under it when there is one, and the words of its tags. The label is the button that opens the line's menu; its
- * tooltip says the rest.
+ * A line on the canvas, where the layout runs it, with no words at rest: its dash says its kind and its arrow its
+ * direction. A waits-for line is red while the space waited for is not done, with an X at its middle, and green once
+ * it is, with a dash running along it toward the waiting space (still for reduced motion). At its middle, a small
+ * round button: the icons of what it marks (`edgeMark`, and the X), and nothing to see when there is nothing to mark
+ * until it has keyboard focus. Hovering the line or the button, or focusing the button, shows its words in a tooltip
+ * (`edgeTold`, which is also the button's accessible name); a click on either, or Enter, opens its menu.
  */
 const LinkEdgeView = memo(function LinkEdgeView({ id, data }: EdgeProps<LinkFlowEdge>) {
   const acts = useActs()
-  const line = useContext(OpenLine)
+  const line = useContext(Lines)
+  const [tip, setTip] = useState(false)
   const arrow = `map-arrow-${useId().replace(/:/g, '')}`
   if (!data) return null
-  const { edge, path, label } = data
-  const said = edgeSaid(edge, acts.names)
-  const told = edgeTold(edge, acts.names)
-  const why = edge.carried ? null : edge.why
+  const { edge, path, mid, flow } = data
+  const told = edgeTold(edge, acts.names, flow)
+  const mark = edgeMark(edge)
+  const Mark = mark ? MARK_ICON[mark] : undefined
+  const marked = flow === 'blocking' || Mark !== undefined
+  const hovered = line.hover === id
+  const menuOpen = line.open === id
+  const stroke = flow ? FLOW_STROKE[flow] : edge.kind === 'blocks' ? { line: 'stroke-foreground/70', head: 'fill-foreground' } : { line: 'stroke-muted-foreground', head: '' }
   return (
     <>
       {/* A waits-for line's arrow, defined inside the line's own group: no other element on the canvas for it. */}
       {edge.kind === 'blocks' ? (
         <defs>
           <marker id={arrow} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-            <path d="M0 0L10 5L0 10z" className="fill-foreground" />
+            <path d="M0 0L10 5L0 10z" className={stroke.head} />
           </marker>
         </defs>
       ) : null}
       <BaseEdge
         path={path}
         markerEnd={edge.kind === 'blocks' ? `url(#${arrow})` : undefined}
-        interactionWidth={16}
-        className={edge.kind === 'blocks' ? 'stroke-foreground/70' : 'stroke-muted-foreground'}
-        style={{ strokeWidth: 1.5, strokeDasharray: dashOf(edge), strokeLinecap: edge.carried ? 'round' : undefined }}
+        interactionWidth={HIT}
+        className={stroke.line}
+        style={{ strokeWidth: hovered || menuOpen ? 2.5 : 1.5, strokeDasharray: dashOf(edge), strokeLinecap: edge.carried ? 'round' : undefined }}
         data-map-line={edge.key}
         data-map-line-kind={edge.kind}
+        data-map-line-flow={flow ?? undefined}
       />
+      {flow === 'cleared' && !stillMotion() ? <path d={path} className="map-stream stroke-success" strokeWidth={2.5} data-map-stream={edge.key} /> : null}
       <EdgeLabelRenderer>
-        <div
-          className="nodrag nopan pointer-events-auto absolute"
-          style={{ transform: `translate(-50%, -50%) translate(${label.x}px, ${label.y}px)`, maxWidth: LABEL_MAX }}
-          data-map-label={edge.key}
-        >
-          <DropdownMenu open={line.open === id} onOpenChange={(open) => line.set(open ? id : null)} modal={false}>
-            <Tooltip>
+        <div className="nodrag nopan pointer-events-auto absolute" style={{ transform: `translate(-50%, -50%) translate(${mid.x}px, ${mid.y}px)` }} data-map-mid={edge.key}>
+          <DropdownMenu open={menuOpen} onOpenChange={(open) => line.set(open ? id : null)} modal={false}>
+            <Tooltip open={!menuOpen && (tip || hovered)} onOpenChange={setTip}>
               <TooltipTrigger asChild>
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    className="bg-background hover:bg-accent focus-visible:ring-ring flex max-w-full min-w-0 flex-col items-center rounded-sm border px-1.5 py-0.5 text-[11px] leading-tight outline-none focus-visible:ring-2"
+                    className={`focus-visible:ring-ring flex h-5 min-w-5 items-center justify-center gap-0.5 rounded-full px-0.5 outline-none focus-visible:ring-2 ${marked ? 'bg-background hover:bg-accent border' : 'focus-visible:bg-background opacity-0 focus-visible:border focus-visible:opacity-100'}`}
                     aria-label={told}
                     data-map-edge={edge.key}
                     data-map-edge-kind={edge.kind}
+                    data-map-mark={mark ?? undefined}
                   >
-                    {/* Whole, wrapped: the label is who waits for whom, and a cut one says neither (its room is `labelSize`). */}
-                    {/* The tags inline, wrapping with the words as `labelSize` counts them; not flex items, which put
-                        a wrapped sentence on a row of its own below them. */}
-                    <span className="max-w-full text-center [overflow-wrap:anywhere] [&_[data-map-tag]]:mr-1 [&_[data-map-tag]]:align-middle">
-                      <EdgeTagWords edge={edge} />
-                      {said}
-                    </span>
-                    {why ? <span className="text-muted-foreground max-w-full text-center [overflow-wrap:anywhere]">{why}</span> : null}
+                    {flow === 'blocking' ? <X aria-hidden className="text-destructive size-3" data-map-blocked-mark /> : null}
+                    {Mark ? <Mark aria-hidden className="size-3" /> : null}
                   </button>
                 </DropdownMenuTrigger>
               </TooltipTrigger>
-              <TooltipContent className="max-w-64">{told}</TooltipContent>
+              <TooltipContent className="max-w-64" data-map-edge-tip={edge.key}>
+                {told}
+              </TooltipContent>
             </Tooltip>
             <DropdownMenuContent align="center" data-map-edge-menu={edge.key}>
               <EdgeMenuItems edge={edge} />

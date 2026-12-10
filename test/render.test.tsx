@@ -68,6 +68,10 @@ const keys = (selector: string, attribute: string) => [...document.querySelector
 /** A menu opened from the keyboard, as a person tabbing through the Map opens it: Enter on its trigger. */
 const enter = (element: Element) => fireEvent.keyDown(element, { key: 'Enter' })
 const said = () => document.querySelector('[data-map-said]') as HTMLElement | null
+/** A line's button on the canvas, by the first words of its accessible name (the line carries no words to see). */
+const edgeBy = (words: string) => [...document.querySelectorAll('[data-map-edge]')].find((one) => one.getAttribute('aria-label')?.startsWith(words)) as HTMLElement
+/** The drawn path of a line, from its button. */
+const lineOf = (edge: Element) => [...document.querySelectorAll('path[data-map-line]')].find((one) => one.getAttribute('data-map-line') === edge.getAttribute('data-map-edge'))!
 /** That nothing matches, for a `waitFor`: a boolean, so a miss is not reported by printing the whole canvas's element (slow enough to time a test out). */
 const gone = (selector: string) => expect(document.querySelector(selector) === null).toBe(true)
 
@@ -87,7 +91,7 @@ function placed() {
 }
 
 describe('the Map is a flow canvas', () => {
-  test('at Root: the top-level spaces as nodes in the order of their chain, every line between them labelled; finished ones folded', async () => {
+  test('at Root: the top-level spaces as nodes in the order of their chain, every line drawn with no words at rest; finished ones folded', async () => {
     render(<Screen host={host()} spaces={fake()} />)
     await waitFor(() => node('design'))
     expect(document.querySelector('[data-map-canvas]')).not.toBeNull()
@@ -95,23 +99,103 @@ describe('the Map is a flow canvas', () => {
     expect(document.querySelector('h2')).toBeNull()
     /* Tab order is the chain's order. */
     expect(keys('[data-map-canvas] [data-map-node]', 'data-map-node')).toEqual(['design', 'build', 'ship'])
-    await waitFor(() => expect(document.querySelectorAll('[data-map-label]')).toHaveLength(3))
-    const labels = [...document.querySelectorAll('[data-map-label]')].map((one) => one.textContent)
-    expect(labels).toContain('Build waits for Design')
-    expect(labels).toContain('agentearlyShip waits for BuildShip needs the build')
-    expect(labels).toContain('insideBuild and Design share work')
+    await waitFor(() => expect(document.querySelectorAll('[data-map-mid]')).toHaveLength(3))
+    /* At rest a line says nothing in words: no sentence, no why, no tag word anywhere on the canvas's lines. */
+    for (const mid of document.querySelectorAll('[data-map-mid]')) expect(mid.textContent).toBe('')
+    const canvasText = document.querySelector('[data-map-canvas]')!.textContent ?? ''
+    for (const words of ['waits for', 'share work', 'Ship needs the build', 'agent', 'inside']) expect(canvasText).not.toContain(words)
+    /* The accessible name of each line keeps the whole sentence: a screen reader loses nothing. */
+    const named = [...document.querySelectorAll('[data-map-edge]')].map((one) => one.getAttribute('aria-label'))
+    expect(named).toContain('Build waits for Design. Cleared: Design is done.')
+    expect(named).toContain('Ship waits for Build. Why: Ship needs the build. Added by Claude, not kept yet. Ship may start on Build’s unmerged branch.')
+    expect(named).toContain('Build and Design share work. Set between spaces inside these two: Copy and UI share work. Change it there.')
     expect(screen.getByText('Finished (1)')).toBeDefined()
     /* No link form and no per-link text blocks: the flow says it. */
     expect(document.querySelector('form, [data-map-editor], [data-map-edges]')).toBeNull()
   })
 
-  test('#10: the catalog’s three blocks links, a branch among them, are three lines, each saying who waits for whom', async () => {
+  test('only a line that asks for something is marked: an agent’s link shows its icon; a plain one shows nothing until focused', async () => {
+    render(<Screen host={host()} spaces={fake()} />)
+    await waitFor(() => expect(document.querySelectorAll('[data-map-edge]')).toHaveLength(3))
+    const edge = edgeBy
+    expect(edge('Ship waits for Build').getAttribute('data-map-mark')).toBe('agent')
+    expect(edge('Ship waits for Build').querySelector('svg')).not.toBeNull()
+    expect(edge('Build waits for Design').hasAttribute('data-map-mark')).toBe(false)
+    expect(edge('Build waits for Design').className).toContain('opacity-0')
+    expect(edge('Build waits for Design').className).toContain('focus-visible:opacity-100')
+  })
+
+  test('hovering a line, or focusing its button, shows its words in a tooltip; a click on the line opens its menu', async () => {
+    render(<Screen host={host()} spaces={fake()} />)
+    await waitFor(() => expect(document.querySelectorAll('[data-map-edge]')).toHaveLength(3))
+    const tip = () => document.querySelector('[data-map-edge-tip]')
+    expect(tip()).toBeNull()
+    /* Hover anywhere along the line (React Flow's edge group, with its wide invisible stroke). */
+    const button = edgeBy('Build waits for Design')
+    const group = lineOf(button).closest('.react-flow__edge')!
+    expect(group.querySelector('.react-flow__edge-interaction')?.getAttribute('stroke-width')).toBe('20')
+    fireEvent.mouseEnter(group)
+    await waitFor(() => expect(tip()?.textContent).toContain('Build waits for Design. Cleared: Design is done.'))
+    fireEvent.mouseLeave(group)
+    await waitFor(() => gone('[data-map-edge-tip]'))
+    /* Keyboard focus on the line's button shows the same words. */
+    act(() => button.focus())
+    await waitFor(() => expect(tip()?.textContent).toContain('Build waits for Design.'))
+    act(() => button.blur())
+    /* A click on the line itself opens its menu. */
+    fireEvent.click(group)
+    await waitFor(() => expect(document.querySelector('[data-map-edge-menu]')?.getAttribute('data-map-edge-menu')).toBe(button.getAttribute('data-map-edge')))
+  })
+
+  test('a waits-for line is red with an X while the space waited for is not done, green with a moving dash once it is; others neutral', async () => {
+    render(<Screen host={host({ space: ['build'] })} spaces={fake()} />)
+    await waitFor(() => node('build/api'))
+    /* API needs you: UI's line is blocking — the destructive stroke, and the X at its middle. */
+    await waitFor(() => expect(document.querySelectorAll('[data-map-edge]')).toHaveLength(1))
+    const ui = edgeBy('UI waits for API')
+    const blocking = lineOf(ui)
+    expect(blocking.getAttribute('data-map-line-flow')).toBe('blocking')
+    expect(blocking.getAttribute('class')).toContain('stroke-destructive')
+    expect(ui.querySelector('[data-map-blocked-mark]')).not.toBeNull()
+    expect(ui.getAttribute('aria-label')).toContain('Blocked: API isn’t done.')
+    expect(document.querySelector('[data-map-stream]')).toBeNull()
+    cleanup()
+    /* At Root, Design is done: Build's line is cleared — green, with the moving stream over it, and no X. */
+    render(<Screen host={host()} spaces={fake()} />)
+    await waitFor(() => expect(document.querySelectorAll('[data-map-edge]')).toHaveLength(3))
+    const build = edgeBy('Build waits for Design')
+    expect(lineOf(build).getAttribute('class')).toContain('stroke-success')
+    const stream = document.querySelector('[data-map-stream]')!
+    expect(stream.getAttribute('data-map-stream')).toBe(build.getAttribute('data-map-edge'))
+    expect(stream.getAttribute('class')).toContain('map-stream')
+    expect(build.querySelector('[data-map-blocked-mark]')).toBeNull()
+    /* The shares line and the one let start early are neutral: only Design's line has a state. */
+    expect(keys('path[data-map-line][data-map-line-flow]', 'data-map-line')).toEqual([build.getAttribute('data-map-edge')])
+  })
+
+  test('with reduced motion nothing moves: a cleared line has no stream, a working node’s border no sweep', async () => {
+    const was = globalThis.matchMedia
+    globalThis.matchMedia = ((query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof matchMedia
+    try {
+      render(<Screen host={host()} spaces={fake()} />)
+      await waitFor(() => expect(document.querySelectorAll('[data-map-edge]')).toHaveLength(3))
+      expect(lineOf(edgeBy('Build waits for Design')).getAttribute('class')).toContain('stroke-success')
+      expect(document.querySelector('[data-map-stream]')).toBeNull()
+      expect(node('build').getAttribute('data-map-tone')).toBe('working')
+      expect(node('build').className).toContain('border-info')
+      expect(node('build').className).not.toContain('map-sweep')
+    } finally {
+      globalThis.matchMedia = was
+    }
+  })
+
+  test('#10: the catalog’s three blocks links, a branch among them, are three lines, each named who waits for whom', async () => {
     render(<Screen host={host({ space: ['catalog'] })} spaces={fake(undefined, undefined, () => catalog())} />)
     await waitFor(() => node('catalog/tools'))
-    await waitFor(() => expect(document.querySelectorAll('[data-map-label]')).toHaveLength(3))
-    expect([...document.querySelectorAll('[data-map-edge]')].map((one) => one.textContent).sort()).toEqual(['agentMigration waits for Tools', 'agentSkills waits for Catalog', 'agentTools waits for Catalog'])
+    await waitFor(() => expect(document.querySelectorAll('[data-map-mid]')).toHaveLength(3))
+    expect([...document.querySelectorAll('[data-map-edge]')].map((one) => one.getAttribute('aria-label')!.split('.')[0]).sort()).toEqual(['Migration waits for Tools', 'Skills waits for Catalog', 'Tools waits for Catalog'])
     expect(document.body.textContent).not.toContain('blocks · agent')
-    /* Each label has its line under it: a solid path ending in the arrow, never hidden. */
+    /* Each line drawn: a solid path ending in the arrow. */
     const lines = [...document.querySelectorAll('path[data-map-line]')]
     expect(lines).toHaveLength(3)
     for (const line of lines) {
@@ -124,46 +208,108 @@ describe('the Map is a flow canvas', () => {
     }
   })
 
-  test('a why given with the link is said on it', async () => {
+  test('a why given with the link is in its tooltip and accessible name, not on the canvas', async () => {
     render(<Screen host={host({ space: ['catalog'] })} spaces={fake(undefined, undefined, () => catalog('Needs the tool list'))} />)
-    await waitFor(() => expect(document.querySelectorAll('[data-map-label]')).toHaveLength(3))
-    for (const label of document.querySelectorAll('[data-map-label]')) expect(label.textContent).toContain('Needs the tool list')
+    await waitFor(() => expect(document.querySelectorAll('[data-map-edge]')).toHaveLength(3))
+    for (const edge of document.querySelectorAll('[data-map-edge]')) expect(edge.getAttribute('aria-label')).toContain('Needs the tool list')
+    expect(document.querySelector('[data-map-canvas]')!.textContent).not.toContain('Needs the tool list')
   })
 
-  test('each status is a labelled badge; a blocked one says what it waits for; every button has words', async () => {
+  test('each status is a labelled badge, none for work going on; every button has a name; no node says what it waits for in words', async () => {
     render(<Screen host={host()} spaces={fake()} />)
     await waitFor(() => node('design'))
-    const badge = (key: string) => node(key).querySelector('[data-state-badge]')!
-    expect(badge('design').textContent).toBe('Done')
-    expect(badge('build').textContent).toBe('Working')
-    expect(badge('ship').textContent).toBe('Waiting for Build')
-    expect(badge('design').getAttribute('title')).toBe('Done: Every conversation finished.')
-    for (const one of document.querySelectorAll('[data-map-node] button')) expect(one.textContent?.trim()).not.toBe('')
+    const badge = (key: string) => node(key).querySelector('[data-state-badge]')
+    expect(badge('design')!.textContent).toBe('Done')
+    /* Working: the moving border and the buttons say it, not a word. */
+    expect(badge('build')).toBeNull()
+    expect(badge('ship')!.textContent).toBe('Blocked')
+    expect(badge('design')!.getAttribute('title')).toBe('Done: Every conversation finished.')
+    for (const one of document.querySelectorAll('[data-map-node] button')) expect((one.getAttribute('aria-label') ?? one.textContent ?? '').trim()).not.toBe('')
     expect(within(node('build')).getByText('1 needs you · 1 waiting · 0 of 2 done')).toBeDefined()
+    /* No "Waiting for …" on any node: its lines draw it, its lock's tooltip says it. */
+    for (const key of ['design', 'build', 'ship']) expect(node(key).textContent).not.toMatch(/waits for|waiting for/i)
     /* The zoom controls are labelled for a screen reader. */
     for (const name of ['Zoom in', 'Zoom out', 'Fit the whole map']) expect(screen.getByRole('button', { name })).toBeDefined()
   })
 
-  test('the legend explains only the kinds drawn, under the canvas; none where nothing is linked', async () => {
+  test('a blocked node shows a lock, not Start; its tooltip and its name say what it waits for', async () => {
+    render(<Screen host={host({ space: ['build'] })} spaces={fake()} />)
+    await waitFor(() => node('build/ui'))
+    const lock = node('build/ui').querySelector('[data-map-lock]') as HTMLElement
+    expect(lock).not.toBeNull()
+    expect(lock.getAttribute('aria-label')).toBe('Blocked: waits for API: Waits for API.')
+    expect(node('build/ui').querySelector('[data-map-action="start"]')).toBeNull()
+    expect(node('build/ui').textContent).not.toContain('API')
+    act(() => lock.focus())
+    await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toContain('Blocked: waits for API'))
+    /* The node's own accessible name keeps the sentence. */
+    expect(node('build/ui').querySelector('[data-map-open-menu]')!.getAttribute('aria-label')).toContain('Blocked: waits for API')
+    expect(node('build/ui').getAttribute('data-map-tone')).toBe('blocked')
+    expect(node('build/ui').className).toContain('border-destructive')
+  })
+
+  test('an unblocked node shows Start; pressing it asks Kehikot; a decline is said; then the node offers Stop while work runs', async () => {
+    const declined: ServicesCallResult = { outcome: 'declined', why: 'Not now.', answer: null }
+    const spaces = fake(undefined, declined, unlinkedRead)
+    render(<Screen host={host()} spaces={spaces} />)
+    await waitFor(() => node('a'))
+    expect(node('a').getAttribute('data-map-tone')).toBe('ready')
+    expect(node('a').className).toContain('border-success')
+    const start = node('a').querySelector('[data-map-action="start"]') as HTMLElement
+    expect(start.getAttribute('aria-label')).toBe('Start agent work in Step A')
+    expect(node('a').querySelector('[data-map-lock]')).toBeNull()
+    fireEvent.click(start)
+    await waitFor(() => expect(spaces.calls.started).toEqual([['a']]))
+    await waitFor(() => expect(said()?.textContent).toBe('Not started. Not now.'))
+    expect(said()?.getAttribute('data-map-said')).toBe('a')
+  })
+
+  test('a node where work runs has a blue border that moves, and no Start; Stop shows only for work Map started', async () => {
+    render(<Screen host={host()} spaces={fake()} />)
+    await waitFor(() => node('build'))
+    expect(node('build').getAttribute('data-map-tone')).toBe('working')
+    expect(node('build').className).toContain('border-info')
+    expect(node('build').className).toContain('map-sweep')
+    expect(node('build').querySelector('[data-map-action="start"]')).toBeNull()
+    /* Not started here: no Stop (a module stops only what it started, `agent.tasks.stop`). */
+    expect(node('build').querySelector('[data-map-action="stop"]')).toBeNull()
+  })
+
+  test('a node shows the kehikko its space works in; the whole name is its tooltip; a press goes there', async () => {
+    const spaces = fake(undefined, undefined, () => mapOf(TREE_KEHIKOT, LINKS, STATES))
+    render(<Screen host={host()} spaces={spaces} />)
+    await waitFor(() => node('build'))
+    const chip = node('build').querySelector('[data-map-kehikko="wide"]') as HTMLElement
+    expect(chip.textContent).toBe('Wide')
+    expect(chip.getAttribute('aria-label')).toBe('Open Build on its kehikko. Its kehikko: Wide.')
+    act(() => chip.focus())
+    await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toContain('Its kehikko: Wide.'))
+    fireEvent.click(chip)
+    await waitFor(() => expect(spaces.calls.opened).toEqual([['build']]))
+    /* A space the host sent no kehikko for: the same chip, saying Open. */
+    expect(node('ship').querySelector('[data-map-action="open"]')!.textContent).toBe('Open')
+  })
+
+  test('the legend explains only what is drawn, under the canvas; none where nothing is linked', async () => {
     const { unmount } = render(<Screen host={host()} spaces={fake()} />)
     await waitFor(() => document.querySelector('[data-map-legend]'))
-    expect(keys('[data-map-legend-entry]', 'data-map-legend-entry')).toEqual(['blocks', 'shares', 'inside', 'agent', 'early'])
+    expect(keys('[data-map-legend-entry]', 'data-map-legend-entry')).toEqual(['blocks', 'cleared', 'shares', 'inside', 'agent', 'early'])
     unmount()
     const inside = render(<Screen host={host({ space: ['build'] })} spaces={fake()} />)
     await waitFor(() => node('build/api'))
-    expect(keys('[data-map-legend-entry]', 'data-map-legend-entry')).toEqual(['blocks'])
+    expect(keys('[data-map-legend-entry]', 'data-map-legend-entry')).toEqual(['blocking'])
     inside.unmount()
     render(<Screen host={host()} spaces={fake(undefined, undefined, unlinkedRead)} />)
     await waitFor(() => node('h'))
     expect(document.querySelector('[data-map-legend]')).toBeNull()
   })
 
-  test('no developer words, no eye, no switch and no lock on the Map', async () => {
+  test('no developer words, no eye and no switch on the Map', async () => {
     render(<Screen host={host()} spaces={fake()} />)
     await waitFor(() => node('design'))
     const text = document.body.textContent ?? ''
     for (const word of ['carried from below', 'Stacked', '· yours', 'from below', 'Blocks:', 'blocks ·', 'edit_space']) expect(text).not.toContain(word)
-    expect(document.querySelector('[data-map-watched], [data-map-parent], [data-map-kehikko]')).toBeNull()
+    expect(document.querySelector('[data-map-watched], [data-map-parent]')).toBeNull()
   })
 
   test('follows the canvas’s space and draws no heading of its own; reads the space shown', async () => {
@@ -223,8 +369,7 @@ describe('linking on the canvas', () => {
     const spaces = fake({ outcome: 'declined', why: 'That would make a loop.', key: null })
     render(<Screen host={host()} spaces={spaces} />)
     await waitFor(() => expect(document.querySelectorAll('[data-map-edge]')).toHaveLength(3))
-    const agents = [...document.querySelectorAll('[data-map-edge]')].find((one) => one.textContent?.includes('Ship waits for Build'))!
-    enter(agents)
+    enter(edgeBy('Ship waits for Build'))
     await waitFor(() => document.querySelector('[data-map-edge-menu]'))
     const menu = document.querySelector('[data-map-edge-menu]') as HTMLElement
     expect(menu.textContent).toContain('Why: Ship needs the build.')
@@ -238,7 +383,7 @@ describe('linking on the canvas', () => {
   test('the person’s own line can be removed, or let start early; a line set inside says where to change it and offers nothing', async () => {
     render(<Screen host={host()} spaces={fake()} />)
     await waitFor(() => expect(document.querySelectorAll('[data-map-edge]')).toHaveLength(3))
-    const edge = (words: string) => [...document.querySelectorAll('[data-map-edge]')].find((one) => one.textContent?.includes(words))!
+    const edge = edgeBy
     enter(edge('Build waits for Design'))
     await waitFor(() => document.querySelector('[data-map-edge-menu]'))
     expect(keys('[data-map-edge-menu] [data-map-act]', 'data-map-act')).toEqual(['stack', 'remove'])

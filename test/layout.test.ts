@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { LABEL_MAX, NODE, WIDE, directionFor, labelSize, layoutOf, smoothPath, type Direction, type LineIn } from '../src/layout.ts'
-import { drawnEdges, edgeSaid, edgeTags, eachNode, flowOf, flowOrder, mapOf } from '../src/map.ts'
+import { GAP, MARK, NODE, WIDE, directionFor, layoutOf, midpointOf, smoothPath, type Direction, type LineIn } from '../src/layout.ts'
+import { drawnEdges, flowOf, flowOrder, mapOf } from '../src/map.ts'
 import { LINKS, STATES, TREE, catalog } from './fixture.ts'
 
 interface Box {
@@ -17,19 +17,18 @@ const box = (middle: { x: number; y: number }, size: { width: number; height: nu
   bottom: middle.y + size.height / 2,
 })
 const overlaps = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+const MARK_BOX = { width: MARK.size, height: MARK.size }
 
 /** The catalog of #10 laid out as the canvas lays it out. */
 function laid(direction: Direction) {
-  const read = catalog()
-  const flow = flowOf(read, ['catalog'])
-  const names = new Map(eachNode(read.nodes).map((node) => [node.key, node.name]))
-  const lines: LineIn[] = drawnEdges(flow.nodes, flow.edges).map((edge) => ({ key: edge.key, from: edge.from, to: edge.to, kind: edge.kind, label: labelSize(edgeSaid(edge, names), edgeTags(edge).length, edge.why) }))
+  const flow = flowOf(catalog(), ['catalog'])
+  const lines: LineIn[] = drawnEdges(flow.nodes, flow.edges)
   return { lines, layout: layoutOf(flowOrder(flow.nodes, flow.edges).map((one) => one.node), lines, direction) }
 }
 
 describe('the layered layout (dagre) of one space’s Map', () => {
   for (const direction of ['LR', 'TB'] as const) {
-    test(`${direction}: every line between shown nodes gets a path and a label, and the branch stands side by side`, () => {
+    test(`${direction}: every line between shown nodes gets a path and a middle, and the branch stands side by side`, () => {
       const { lines, layout } = laid(direction)
       expect([...layout.lines.keys()].sort()).toEqual(lines.map((one) => one.key).sort())
       for (const line of layout.lines.values()) {
@@ -44,16 +43,18 @@ describe('the layered layout (dagre) of one space’s Map', () => {
       expect(at('migration')[along]).toBeGreaterThan(at('tools')[along])
     })
 
-    test(`${direction}: no label can hide its line — the gap between two ranks is wider than the label in it (#10)`, () => {
+    test(`${direction}: no room is kept for words — two ranks stand GAP.rank apart, and a line's middle is in that gap, clear of both nodes`, () => {
       const { lines, layout } = laid(direction)
       const size = direction === 'LR' ? NODE.width : NODE.height
       const along = direction === 'LR' ? 'x' : 'y'
       for (const line of lines) {
         const gap = layout.nodes.get(line.to)![along] - (layout.nodes.get(line.from)![along] + size)
-        const label = direction === 'LR' ? line.label.width : line.label.height
-        expect(gap).toBeGreaterThan(label + 16)
-        /* The label stands in that gap, clear of both nodes. */
-        const middle = layout.lines.get(line.key)!.label[along]
+        /* Up to 0.1.7 a gap was a label's room (up to 168 px) and more; now it is the rank gap alone. */
+        expect(gap).toBeGreaterThanOrEqual(GAP.rank - 1)
+        expect(gap).toBeLessThanOrEqual(GAP.rank + 1)
+        /* Room for the mark at the middle, clear of both nodes. */
+        expect(gap).toBeGreaterThan(MARK.size)
+        const middle = layout.lines.get(line.key)!.mid[along]
         expect(middle).toBeGreaterThan(layout.nodes.get(line.from)![along] + size)
         expect(middle).toBeLessThan(layout.nodes.get(line.to)![along])
       }
@@ -61,21 +62,13 @@ describe('the layered layout (dagre) of one space’s Map', () => {
   }
 
   for (const direction of ['LR', 'TB'] as const) {
-    test(`${direction}: a shares line between two spaces a blocks line joins runs beside it, its label under the other, no label on another or on a node`, () => {
-      const read = mapOf(TREE, LINKS, STATES)
-      const flow = flowOf(read, [])
-      const names = new Map(eachNode(read.nodes).map((node) => [node.key, node.name]))
-      const lines: LineIn[] = drawnEdges(flow.nodes, flow.edges).map((edge) => ({
-        key: edge.key,
-        from: edge.from,
-        to: edge.to,
-        kind: edge.kind,
-        label: labelSize(edgeSaid(edge, names), edgeTags(edge).length, edge.carried ? null : edge.why),
-      }))
+    test(`${direction}: a shares line between two spaces a blocks line joins runs beside it, no mark on another or on a node`, () => {
+      const flow = flowOf(mapOf(TREE, LINKS, STATES), [])
+      const lines: LineIn[] = drawnEdges(flow.nodes, flow.edges)
       const layout = layoutOf(flowOrder(flow.nodes, flow.edges).map((one) => one.node), lines, direction)
       expect(layout.lines.size).toBe(3)
       const boxes = [
-        ...lines.map((line) => box(layout.lines.get(line.key)!.label, line.label)),
+        ...lines.map((line) => box(layout.lines.get(line.key)!.mid, MARK_BOX)),
         ...[...layout.nodes.values()].map((at) => box({ x: at.x + NODE.width / 2, y: at.y + NODE.height / 2 }, NODE)),
       ]
       for (let a = 0; a < boxes.length; a++) for (let b = a + 1; b < boxes.length; b++) expect(overlaps(boxes[a]!, boxes[b]!)).toBe(false)
@@ -85,28 +78,31 @@ describe('the layered layout (dagre) of one space’s Map', () => {
     })
   }
 
-  test('a shares line between two spaces nothing else joins has room for its label between the two', () => {
-    const lines: LineIn[] = [{ key: 'a~b', from: 'a', to: 'b', kind: 'shares', label: { width: 80, height: 22 } }]
-    const layout = layoutOf([{ key: 'a' }, { key: 'b' }], lines, 'LR')
-    expect(layout.nodes.get('b')!.x - (layout.nodes.get('a')!.x + NODE.width)).toBeGreaterThan(80 + 16)
+  test('the catalog across is three node widths and two rank gaps wide: nothing kept for a label', () => {
+    const { layout } = laid('LR')
+    expect(layout.width).toBeLessThanOrEqual(3 * NODE.width + 2 * GAP.rank + 2 * 8 + 1)
+  })
+
+  test('a shares line between two spaces nothing else joins ranks them like a blocks line, the rank gap apart', () => {
+    const layout = layoutOf([{ key: 'a' }, { key: 'b' }], [{ key: 'a~b', from: 'a', to: 'b', kind: 'shares' }], 'LR')
+    expect(layout.nodes.get('b')!.x - (layout.nodes.get('a')!.x + NODE.width)).toBe(GAP.rank)
   })
 
   test('a line to a node not shown, or to itself, is not laid out', () => {
     const lines: LineIn[] = [
-      { key: 'a>gone', from: 'a', to: 'gone', kind: 'blocks', label: { width: 10, height: 10 } },
-      { key: 'a>a', from: 'a', to: 'a', kind: 'blocks', label: { width: 10, height: 10 } },
+      { key: 'a>gone', from: 'a', to: 'gone', kind: 'blocks' },
+      { key: 'a>a', from: 'a', to: 'a', kind: 'blocks' },
     ]
     expect(layoutOf([{ key: 'a' }], lines, 'TB').lines.size).toBe(0)
   })
 
-  test('left to right from a wide container, top down below it; a label is at most LABEL_MAX wide and wraps, a line more for a why', () => {
+  test('left to right from a wide container, top down below it', () => {
     expect([directionFor(WIDE), directionFor(WIDE - 1), directionFor(200)]).toEqual(['LR', 'TB', 'TB'])
-    const one = labelSize('Tools waits for Catalog', 0, null)
-    expect(one.width).toBeLessThan(LABEL_MAX)
-    expect(labelSize('Tools waits for Catalog', 0, 'Needs the tool list').height).toBeGreaterThan(one.height)
-    const long = labelSize('x'.repeat(200), 2, null)
-    expect(long.width).toBe(LABEL_MAX)
-    expect(long.height).toBeGreaterThan(one.height * 3)
+  })
+
+  test('a line’s middle is halfway along it by length', () => {
+    expect(midpointOf([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 30 }])).toEqual({ x: 10, y: 10 })
+    expect(midpointOf([{ x: 4, y: 4 }])).toEqual({ x: 4, y: 4 })
   })
 
   test('a smooth path goes through every point, starting at the first', () => {
