@@ -6,19 +6,25 @@ Root included.
 
 - **The flow.** Map lays out the direct sub-spaces of the space the kehikko
   stands in, first to last, left to right when wide and top down when narrow.
-  A solid line with an arrow says one waits for another ("Tools waits for
-  Catalog", and why); a dashed one says two share work; an agent's line says
-  "agent" until you keep it. A short legend explains only the kinds drawn. Each
-  node says its status in words ("Done", "Working", "Needs you", "Waiting for
-  Build", "Not started") and how its own sub-spaces stand. Only spaces are
-  drawn: a plan's steps belong to the plan's module and refs to the tracker.
+  Lines carry no words: a solid line with an arrow says one waits for another,
+  a dashed one says two share work, a dotted one was set between spaces inside.
+  A waits-for line is red with an X while the one it waits for is not done, and
+  green with a running dash once it is. Hovering a line, or Tab to it, says in a
+  tooltip who waits for whom and why; a small icon at its middle marks only what
+  asks for you (an agent's link to keep). A short legend explains only what is
+  drawn. A node's border says where it stands: green ready, blue with a moving
+  sweep while work goes on, red with a lock while it waits (the lock's tooltip
+  names what for). It shows the kehikko its space works in, and how its own
+  sub-spaces stand. Nothing moves with reduced motion. Only spaces are drawn: a
+  plan's steps belong to the plan's module and refs to the tracker.
 - **Link by drawing.** Drag from one node to another and pick "waits for" or
   "share work"; or, from the keyboard, a node's menu. A line's own menu keeps
   or takes back an agent's link, removes yours, or lets the waiting space start
   on the other's unmerged branch.
 - **Run from the Map.** Start on a node asks Kehikot to start agent work in that
   space; Kehikot's own dialog asks you which agent, and whether, every time.
-  While the work Map started runs, the node offers Stop. Open takes the kehikko
+  While the work Map started runs, the node offers Stop. Both are icon buttons
+  with their name in a tooltip. The kehikko's name on a node takes the kehikko
   there. No agent can press Start.
 - **Go in, come back up.** A double click, or "Show its 2 sub-spaces" in a
   node's menu, shows its own Map; the header's Go menu goes back up and its

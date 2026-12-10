@@ -8,11 +8,16 @@ import {
   CirclePause,
   CircleSlash,
   CircleX,
+  Bot,
   Clock,
   Eye,
+  GitBranch,
+  LayoutGrid,
   LoaderCircle,
+  Lock,
   MessageSquareWarning,
   Play,
+  Square,
   ThumbsUp,
   type LucideIcon,
 } from 'lucide-react'
@@ -23,7 +28,7 @@ import type { SpaceSection, SpaceState, TrackerRow } from 'kehikot-module-protoc
 import { placeChoices, sectionCall, type SectionCall } from '@/sections'
 import { PIPELINE_SAID, REVIEW_SAID, STANDING_SAID, heldOf, heldSaid, moreSaid, numberOf, standingOf, type Pipeline, type Review } from '@/held'
 
-import { Badge, Button } from 'kehikot-module-protocol/client/ui'
+import { Badge, Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-protocol/client/ui'
 
 import {
   DropdownMenuItem,
@@ -44,12 +49,16 @@ import {
   edgeAbout,
   edgeSaid,
   edgeTags,
+  kehikkoSaid,
   linkCall,
+  lockedOf,
   primaryLoud,
   subSpacesSaid,
   TAG_SAID,
   type BadgeTone,
   type CardAction,
+  type EdgeTag,
+  type NodeTone,
   type FlowEdge,
   type LinkCall,
   type MapNode,
@@ -160,56 +169,131 @@ const ICONS: Record<SpaceState, LucideIcon> = { you: CircleHelp, working: Activi
 const BADGE_VARIANT: Record<BadgeTone, 'default' | 'secondary' | 'outline'> = { strong: 'default', calm: 'secondary', quiet: 'outline' }
 
 /**
- * A node's status as a labelled badge: the word always, the icon beside it (it pulses gently where work goes on, and
- * stands still for reduced motion), the host's why in the tooltip. Never colour alone.
+ * A node's status as a labelled badge: the word always, the icon beside it, the host's why in the tooltip. Never colour alone. A held node says "Blocked"
+ * only: what it waits for is its lock's tooltip (`NodeButtons`). None where a conversation works: its moving border
+ * and its buttons say it (`nodeTone`), and its spoken name still says "Working" (`nodeSaid`).
  */
-export function StateBadge({ node, after }: { node: MapNode; after: readonly MapNode[] }) {
-  const badge = badgeOf(node, after)
-  const Icon = ICONS[node.state]
+export function StateBadge({ node, waiting }: { node: MapNode; waiting: readonly MapNode[] }) {
+  const badge = badgeOf(node, waiting)
+  if (node.state === 'working') return null
+  const shown: SpaceState = badge.label === 'Blocked' ? 'blocked' : node.state
+  const Icon = ICONS[shown]
   return (
-    <Badge variant={BADGE_VARIANT[badge.tone]} title={badge.title} data-state-badge={node.state} className={`max-w-full shrink ${badge.tone === 'quiet' && node.state !== 'blocked' ? 'text-muted-foreground' : ''}`}>
-      <Icon aria-hidden className={node.state === 'working' ? 'motion-safe:animate-pulse' : undefined} />
+    <Badge variant={BADGE_VARIANT[badge.tone]} title={badge.title} data-state-badge={shown} className={`max-w-full shrink ${badge.tone === 'quiet' && shown !== 'blocked' ? 'text-muted-foreground' : ''}`}>
+      <Icon aria-hidden />
       <span className="truncate">{badge.label}</span>
     </Badge>
   )
 }
 
-/** A node's buttons: Start, Stop or Open, the first its primary action. Words, never an icon alone. */
-export function NodeButtons({ node }: { node: MapNode }) {
+/** Whether the person asked for less motion: then nothing moves (a working border stands still, a cleared line has no stream). */
+export const stillMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/**
+ * A node's border classes for its tone (`nodeTone`), in the theme's tokens: green ready, blue working (with a sweep
+ * running round it, `map-sweep` in index.css, unless `still`), red blocked; plain otherwise.
+ */
+export function toneClass(tone: NodeTone | null, still: boolean): string {
+  if (tone === 'ready') return 'border-success'
+  if (tone === 'blocked') return 'border-destructive'
+  if (tone === 'working') return still ? 'border-info' : 'border-info map-sweep'
+  return ''
+}
+
+const ACTION_ICON: Record<Exclude<CardAction, 'open'>, LucideIcon> = { start: Play, stop: Square }
+
+/**
+ * A node's buttons, as icons with a tooltip each (their accessible name is the whole `actionSaid`): Start where nothing
+ * runs and nothing holds it, Stop where work Map started runs, Open always. A held node (`lockedOf`) shows a lock in
+ * Start's place, whose tooltip says what it waits for (`blockedSaid`).
+ */
+export function NodeButtons({ node, waiting }: { node: MapNode; waiting: readonly MapNode[] }) {
   const acts = useActs()
-  const actions = actionsOf(node.state, acts.started(node))
+  const locked = lockedOf(node, waiting)
+  const actions = actionsOf(node.state, acts.started(node), locked)
+  const held = badgeOf(node, waiting).title
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1">
-      {actions.map((action, index) => (
-        <Button
-          key={action}
-          size="sm"
-          variant={index === 0 && primaryLoud(node.state) ? 'default' : 'outline'}
-          className="nodrag nopan h-6 px-2 text-xs"
-          aria-label={actionSaid(action, node.name)}
-          title={actionSaid(action, node.name)}
-          data-map-action={action}
-          onClick={() => acts.action(node, action)}
-        >
-          {ACTION_LABEL[action]}
-        </Button>
-      ))}
+      {locked ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span role="img" tabIndex={0} aria-label={held} className="nodrag nopan text-muted-foreground focus-visible:ring-ring inline-flex size-6 items-center justify-center rounded-md border outline-none focus-visible:ring-2" data-map-lock={node.key}>
+              <Lock aria-hidden className="size-3.5" />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-64">{held}</TooltipContent>
+        </Tooltip>
+      ) : null}
+      {actions.map((action, index) => {
+        if (action === 'open') return <KehikkoChip key={action} node={node} />
+        const Icon = ACTION_ICON[action]
+        return (
+          <Tooltip key={action}>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon"
+                variant={index === 0 && primaryLoud(node.state) ? 'default' : 'outline'}
+                className="nodrag nopan size-6"
+                aria-label={actionSaid(action, node.name)}
+                data-map-action={action}
+                onClick={() => acts.action(node, action)}
+              >
+                <Icon aria-hidden className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{ACTION_LABEL[action]}</TooltipContent>
+          </Tooltip>
+        )
+      })}
     </div>
   )
 }
 
 /**
+ * Open, as the kehikko the space works in: a quiet chip with the kehikko's icon and name (cut to fit; whole in its
+ * tooltip, which also says when it is the kehikko of the space above). A press goes there (`view.goto`, the same Open
+ * as the menu's). "Open" where the host sent no kehikko for the space.
+ */
+function KehikkoChip({ node }: { node: MapNode }) {
+  const acts = useActs()
+  const name = node.kehikko ? node.kehikko.name || node.kehikko.key : null
+  const said = actionSaid('open', node.name)
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="nodrag nopan text-muted-foreground h-6 max-w-full min-w-0 gap-1 px-1.5 text-[11px] font-normal"
+          aria-label={node.kehikko ? `${said}. ${kehikkoSaid(node.kehikko)}` : said}
+          data-map-action="open"
+          data-map-kehikko={node.kehikko?.key ?? ''}
+          onClick={() => acts.action(node, 'open')}
+        >
+          <LayoutGrid aria-hidden className="size-3.5 shrink-0" />
+          <span className="truncate">{name ?? ACTION_LABEL.open}</span>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-64">{node.kehikko ? kehikkoSaid(node.kehikko) : said}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** The icon at a line's middle for what it marks (`edgeMark`): an agent's link to keep, a space let start early. */
+export const MARK_ICON: Partial<Record<EdgeTag, LucideIcon>> = { agent: Bot, early: GitBranch }
+
+/**
  * A node's menu: its actions, going into it, linking it to a sibling, and moving it to another section — the
  * keyboard's and a single pointer's way to do what the canvas does by dragging (WCAG 2.2, 2.5.7 Dragging Movements).
  */
-export function NodeMenuItems({ node, siblings }: { node: MapNode; siblings: readonly MapNode[] }) {
+export function NodeMenuItems({ node, siblings, waiting }: { node: MapNode; siblings: readonly MapNode[]; waiting: readonly MapNode[] }) {
   const acts = useActs()
   const others = siblings.filter((one) => one.key !== node.key)
   const places = placeChoices(node, acts.sections)
   return (
     <>
       <DropdownMenuLabel className="max-w-64 truncate">{node.name}</DropdownMenuLabel>
-      {actionsOf(node.state, acts.started(node)).map((action) => (
+      {actionsOf(node.state, acts.started(node), lockedOf(node, waiting)).map((action) => (
         <DropdownMenuItem key={action} data-map-menu-action={action} onSelect={() => acts.action(node, action)}>
           {actionSaid(action, node.name)}
         </DropdownMenuItem>
@@ -262,7 +346,7 @@ const link = (acts: MapActs, call: LinkCall | null) => {
   if (call) acts.link(call)
 }
 
-/** The word of each tag a line carries, as small outlined words on its label: never a colour alone. */
+/** The word of each tag a line carries, as small outlined words beside it in the list view: never a colour alone. */
 export function EdgeTagWords({ edge }: { edge: FlowEdge }) {
   const tags = edgeTags(edge)
   if (!tags.length) return null

@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { edgeSaid, flowOrder, neighboursOf, nodeSaid, subStatesSaid, type FlowEdge, type MapNode } from '@/map'
-import { EdgeMenuItems, EdgeTagWords, HeldChips, NodeButtons, NodeMenuItems, StateBadge, useActs } from '@/parts'
+import { edgeSaid, flowOrder, neighboursOf, nodeSaid, nodeTone, subStatesSaid, waitingFor, type FlowEdge, type MapNode } from '@/map'
+import { EdgeMenuItems, EdgeTagWords, HeldChips, NodeButtons, NodeMenuItems, StateBadge, stillMotion, toneClass, useActs } from '@/parts'
 import { AddSection, SectionHead } from '@/section-head'
 import { columnSaid, columnsOf } from '@/sections'
 
@@ -50,27 +50,29 @@ export function ListView({ nodes, edges }: { nodes: readonly MapNode[]; edges: r
 }
 
 function ListItem({ node, nodes, edges, siblings }: { node: MapNode; nodes: readonly MapNode[]; edges: readonly FlowEdge[]; siblings: readonly MapNode[] }) {
-  const { after, lines } = neighboursOf(node, nodes, edges)
+  const { lines } = neighboursOf(node, nodes, edges)
+  const waiting = waitingFor(node, nodes, edges)
+  const tone = nodeTone(node, waiting)
   const under = subStatesSaid(node)
   const [open, setOpen] = useState(false)
   return (
-    <div className="bg-card text-card-foreground flex min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5" data-map-node={node.key} data-state={node.state}>
+    <div className={`bg-card text-card-foreground flex min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5 ${toneClass(tone, stillMotion())}`} data-map-node={node.key} data-state={node.state} data-map-tone={tone ?? undefined}>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
             className="focus-visible:ring-ring flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-sm text-left outline-none focus-visible:ring-2"
-            aria-label={`${nodeSaid(node, after)}. Opens its menu.`}
+            aria-label={`${nodeSaid(node, waiting)}. Opens its menu.`}
             data-map-open-menu={node.key}
           >
             <span className="min-w-0 grow basis-auto break-words text-xs font-medium" data-map-name>
               {node.name}
             </span>
-            <StateBadge node={node} after={after} />
+            <StateBadge node={node} waiting={waiting} />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" data-map-node-menu={node.key}>
-          <NodeMenuItems node={node} siblings={siblings} />
+          <NodeMenuItems node={node} siblings={siblings} waiting={waiting} />
         </DropdownMenuContent>
       </DropdownMenu>
       {lines.length ? (
@@ -88,7 +90,7 @@ function ListItem({ node, nodes, edges, siblings }: { node: MapNode; nodes: read
         </p>
       ) : null}
       <HeldChips node={node} />
-      <NodeButtons node={node} />
+      <NodeButtons node={node} waiting={waiting} />
     </div>
   )
 }

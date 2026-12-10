@@ -7,7 +7,14 @@ import {
   actsOn,
   addCall,
   badgeOf,
+  blockedSaid,
   callSaid,
+  edgeFlow,
+  edgeFlowSaid,
+  edgeMark,
+  lockedOf,
+  nodeTone,
+  waitingFor,
   childrenSaid,
   connectChoices,
   declinedSaid,
@@ -142,18 +149,46 @@ describe('every line between two shown sub-spaces is drawn (#10)', () => {
 })
 
 describe('a node in words: a labelled badge, never an icon alone', () => {
-  test('each state is a word; a blocked space names what it waits for', () => {
+  test('each state is a word; a blocked space says only "Blocked", and what it waits for is its tooltip', () => {
     const named = (state: Parameters<typeof badgeOf>[0]['state']) => badgeOf({ state, why: '' }).label
     expect(['you', 'working', 'ready', 'idle', 'done'].map((one) => named(one as never))).toEqual(['Needs you', 'Working', 'Ready to start', 'Not started', 'Done'])
-    expect(badgeOf({ state: 'blocked', why: 'Waits for Build.' }, [{ name: 'Build', state: 'working' }]).label).toBe('Waiting for Build')
-    /* What it waits for is done (or not on this Map): the host's why is the tooltip, the badge says Blocked. */
-    expect(badgeOf({ state: 'blocked', why: 'Waits for a review.' }, [{ name: 'Design', state: 'done' }])).toEqual({ label: 'Blocked', tone: 'quiet', title: 'Blocked: Waits for a review.' })
+    /* No "Waiting for Build" on the card any more: the badge is one word, the names are in its title. */
+    expect(badgeOf({ state: 'blocked', why: '' }, [{ name: 'Login' }, { name: 'Signup' }])).toEqual({ label: 'Blocked', tone: 'quiet', title: 'Blocked: waits for Login, Signup' })
+    /* A space the host holds for something not on this Map: Blocked, the host's why in the tooltip. */
+    expect(badgeOf({ state: 'blocked', why: 'Waits for a review.' })).toEqual({ label: 'Blocked', tone: 'quiet', title: 'Blocked: Waits for a review.' })
+    /* Idle with a space it waits for not done: blocked too. Work going on still says so. */
+    expect(badgeOf({ state: 'idle', why: '' }, [{ name: 'Build' }]).label).toBe('Blocked')
+    expect(badgeOf({ state: 'working', why: '' }, [{ name: 'Build' }]).label).toBe('Working')
     expect(badgeOf({ state: 'you', why: '' }).tone).toBe('strong')
   })
 
-  test('a node says its name, its badge’s word, why and sub-spaces', () => {
+  test('a node is held by exactly its blocking lines: not by one set inside, nor one let start early', () => {
+    const flow = flowOf(map, [])
+    const at = (key: string, of = flow) => of.nodes.find((one) => one.key === key)!
+    /* Build waits for Design, which is done; Ship waits for Build (working) but may start early. */
+    expect(waitingFor(at('build'), flow.nodes, flow.edges)).toEqual([])
+    expect(waitingFor(at('ship'), flow.nodes, flow.edges)).toEqual([])
+    const inside = flowOf(map, ['build'])
+    expect(waitingFor(at('build/ui', inside), inside.nodes, inside.edges).map((one) => one.name)).toEqual(['API'])
+    expect(blockedSaid([{ name: 'Login' }, { name: 'Signup' }])).toBe('Blocked: waits for Login, Signup')
+    expect([lockedOf({ state: 'idle' }, []), lockedOf({ state: 'idle' }, [1]), lockedOf({ state: 'blocked' }, [])]).toEqual([false, true, true])
+  })
+
+  test('a node’s border says where it stands: ready, working, blocked; plain for needs-you and done', () => {
+    expect(nodeTone({ state: 'idle' }, [])).toBe('ready')
+    expect(nodeTone({ state: 'ready' }, [])).toBe('ready')
+    expect(nodeTone({ state: 'working' }, [])).toBe('working')
+    expect(nodeTone({ state: 'idle' }, [{}])).toBe('blocked')
+    expect(nodeTone({ state: 'blocked' }, [])).toBe('blocked')
+    expect(nodeTone({ state: 'you' }, [])).toBeNull()
+    expect(nodeTone({ state: 'done' }, [])).toBeNull()
+  })
+
+  test('a node says its name, its badge’s word, what it waits for, why and sub-spaces', () => {
     const build = map.nodes[1]!
     expect(nodeSaid(build)).toBe('Build, Working, A conversation is working., 2 sub-spaces · 1 needs you · 1 blocked · 0 done')
+    const ui = build.children[1]!
+    expect(nodeSaid(ui, [build.children[0]!])).toStartWith('UI, Blocked, Blocked: waits for API')
     expect(subSpacesSaid(map.nodes[2]!)).toBe('no sub-spaces')
     expect(childrenSaid(map.nodes[0]!)).toBe('2 sub-spaces · 2 done')
     expect(subStatesSaid(map.nodes[0]!)).toBe('all done')
@@ -169,6 +204,9 @@ describe('a node in words: a labelled badge, never an icon alone', () => {
     expect(actionsOf('you', true)).toEqual(['open', 'stop'])
     expect(actionsOf('blocked', false)).toEqual(['open'])
     expect(actionsOf('done', true)).toEqual(['open'])
+    /* Held by a space not done: the lock shows, not Start. Work Map started there can still be stopped. */
+    expect(actionsOf('idle', false, true)).toEqual(['open'])
+    expect(actionsOf('working', true, true)).toEqual(['stop', 'open'])
     expect([primaryLoud('done'), primaryLoud('blocked'), primaryLoud('idle')]).toEqual([false, false, true])
   })
 
@@ -202,9 +240,41 @@ describe('a line in words: who waits for whom, why, and a word for what else it 
     expect(edgeTold(agents!, names)).toBe('Ship waits for Build. Why: Ship needs the build. Added by Claude, not kept yet. Ship may start on Build’s unmerged branch.')
   })
 
+  test('a waits-for line is blocking while the space waited for is not done, cleared once it is; every other line neutral', () => {
+    const root = flowOf(map, [])
+    const byKey = new Map(root.nodes.map((one) => [one.key, one]))
+    const [mine, agents] = root.edges
+    const carried = root.edges.find((one) => one.carried)!
+    /* Design is done: Build's line is cleared. */
+    expect(edgeFlow(mine!, byKey)).toBe('cleared')
+    expect(edgeFlowSaid(mine!, 'cleared', names)).toBe('Cleared: Design is done.')
+    /* Ship may start on Build's unmerged branch: not held, so neutral (its "early" mark says why). */
+    expect(edgeFlow(agents!, byKey)).toBeNull()
+    expect(edgeFlow({ ...agents!, stacked: false }, byKey)).toBe('blocking')
+    expect(edgeFlowSaid(agents!, 'blocking', names)).toBe('Blocked: Build isn’t done.')
+    /* Shares and set inside: neutral. A space the Map does not know: neutral. */
+    expect(edgeFlow(carried, byKey)).toBeNull()
+    expect(edgeFlow(mine!, new Map())).toBeNull()
+    /* The tooltip and the accessible name say the state after the sentence. */
+    expect(edgeTold(mine!, names, 'cleared')).toBe('Build waits for Design. Cleared: Design is done.')
+  })
+
+  test('a line on the canvas is marked only where it asks for something: an agent’s link first, then one let start early', () => {
+    const [mine, agents] = flowOf(map, []).edges
+    expect(edgeMark(mine!)).toBeNull()
+    expect(edgeMark(agents!)).toBe('agent')
+    expect(edgeMark({ ...agents!, by: null })).toBe('early')
+    expect(edgeMark(flowOf(map, []).edges.find((one) => one.carried)!)).toBeNull()
+  })
+
   test('the legend explains only what is drawn, in a fixed order', () => {
     expect(legendOf(flowOf(map, []).edges)).toEqual(['blocks', 'shares', 'inside', 'agent', 'early'])
     expect(legendOf(flowOf(map, ['build']).edges)).toEqual(['blocks'])
+    /* With the states the Map has, a waits-for line with a state is that state's entry. */
+    const root = flowOf(map, [])
+    expect(legendOf(root.edges, new Map(root.nodes.map((one) => [one.key, one])))).toEqual(['blocks', 'cleared', 'shares', 'inside', 'agent', 'early'])
+    const inside = flowOf(map, ['build'])
+    expect(legendOf(inside.edges, new Map(inside.nodes.map((one) => [one.key, one])))).toEqual(['blocking'])
     expect(legendOf([])).toEqual([])
     for (const tag of ['agent', 'inside', 'plan', 'early'] as const) expect(TAG_SAID[tag].word).toBe(tag)
   })

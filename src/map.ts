@@ -327,22 +327,51 @@ export function neighboursOf(node: Pick<MapNode, 'key'>, nodes: readonly MapNode
 export type BadgeTone = 'strong' | 'calm' | 'quiet'
 
 /**
- * A card's status, as a labelled badge: always a word, never an icon alone. A blocked space names what it waits for
- * when that is a sub-space here that is not done ("Waiting for Build"); "Blocked" when the host says it waits for
- * something the Map does not show. `title` adds the host's why; the word alone carries the meaning.
+ * The sub-spaces shown that one waits for and that are not done: the far ends of its `blocking` lines (`edgeFlow`), so
+ * a node is blocked by exactly the lines drawn blocking. A line set inside, or one let start early, holds nothing.
  */
-export function badgeOf(node: Pick<MapNode, 'state' | 'why'>, after: readonly Pick<MapNode, 'name' | 'state'>[] = []): { label: string; tone: BadgeTone; title: string } {
+export function waitingFor(node: Pick<MapNode, 'key'>, nodes: readonly MapNode[], edges: readonly FlowEdge[]): MapNode[] {
+  const byKey = new Map(nodes.map((one) => [one.key, one]))
+  const keys = new Set(edges.filter((edge) => edge.to === node.key && edgeFlow(edge, byKey) === 'blocking').map((edge) => edge.from))
+  return [...keys].map((key) => byKey.get(key)!)
+}
+
+/** What a blocked node waits for, in one sentence: its lock's tooltip and part of its spoken name. */
+export const blockedSaid = (waiting: readonly Pick<MapNode, 'name'>[]): string => `Blocked: waits for ${waiting.map((one) => one.name).join(', ')}`
+
+/** Whether a node is held: the host says it is blocked, or a space it waits for here is not done. Its lock shows then, not its Start. */
+export const lockedOf = (node: Pick<MapNode, 'state'>, waiting: readonly unknown[]): boolean => node.state === 'blocked' || waiting.length > 0
+
+/**
+ * What a node's border says (never alone: each has its own sign beside it). `ready`: nothing holds it and nothing runs
+ * (its Start shows); `working`: a conversation works there (the border moves, and Stop shows where Map started it);
+ * `blocked`: held (its lock shows). A space that needs the person, or is done, keeps the plain border: its badge says
+ * "Needs you" or "Done".
+ */
+export type NodeTone = 'ready' | 'working' | 'blocked'
+
+export function nodeTone(node: Pick<MapNode, 'state'>, waiting: readonly unknown[]): NodeTone | null {
+  if (node.state === 'working') return 'working'
+  if (node.state === 'you' || node.state === 'done') return null
+  return lockedOf(node, waiting) ? 'blocked' : 'ready'
+}
+
+/**
+ * A card's status, as a labelled badge: always a word, never an icon alone. None while a conversation works there:
+ * its moving border and its buttons say it (`nodeTone`). A held space (`lockedOf`) says "Blocked"
+ * and nothing more on the card (what it waits for is drawn by its lines and said by its lock's tooltip, `blockedSaid`,
+ * which is `title`). `title` adds the host's why; the word alone carries the meaning.
+ */
+export function badgeOf(node: Pick<MapNode, 'state' | 'why'>, waiting: readonly Pick<MapNode, 'name'>[] = []): { label: string; tone: BadgeTone; title: string } {
   const title = (label: string) => (node.why ? `${label}: ${node.why}` : label)
+  if (waiting.length && node.state !== 'you' && node.state !== 'working') return { label: 'Blocked', tone: 'quiet', title: title(blockedSaid(waiting)) }
   switch (node.state) {
     case 'you':
       return { label: 'Needs you', tone: 'strong', title: title('Needs you') }
     case 'working':
       return { label: 'Working', tone: 'calm', title: title('Working') }
-    case 'blocked': {
-      const waiting = after.filter((one) => one.state !== 'done').map((one) => one.name)
-      const label = waiting.length ? `Waiting for ${waiting.join(', ')}` : 'Blocked'
-      return { label, tone: 'quiet', title: title(label) }
-    }
+    case 'blocked':
+      return { label: 'Blocked', tone: 'quiet', title: title('Blocked') }
     case 'ready':
       return { label: 'Ready to start', tone: 'quiet', title: title('Ready to start') }
     case 'done':
@@ -356,12 +385,12 @@ export function badgeOf(node: Pick<MapNode, 'state' | 'why'>, after: readonly Pi
 export type CardAction = 'start' | 'stop' | 'open'
 
 /**
- * A card's buttons, the first being its primary action: Start where nobody is on it and nothing holds it; Stop where
- * work this page started runs (a module stops only what it started: `agent.tasks.stop`); Open everywhere else, and
- * as the second button. A blocked or done space only opens. The same at every depth.
+ * A card's buttons, the first being its primary action: Start where nobody is on it and nothing holds it (`locked`,
+ * where its lock shows instead); Stop where work this page started runs (a module stops only what it started:
+ * `agent.tasks.stop`); Open everywhere else, and as the second button. A done space only opens. The same at every depth.
  */
-export function actionsOf(state: SpaceState, startedHere: boolean): CardAction[] {
-  if (state === 'idle' || state === 'ready') return ['start', 'open']
+export function actionsOf(state: SpaceState, startedHere: boolean, locked = false): CardAction[] {
+  if ((state === 'idle' || state === 'ready') && !locked) return ['start', 'open']
   if (state === 'working') return startedHere ? ['stop', 'open'] : ['open']
   if (state === 'you') return startedHere ? ['open', 'stop'] : ['open']
   return ['open']
@@ -370,7 +399,7 @@ export function actionsOf(state: SpaceState, startedHere: boolean): CardAction[]
 /** Whether a card's first button is drawn as its primary one: not on a space that is done or waits. */
 export const primaryLoud = (state: SpaceState): boolean => state !== 'done' && state !== 'blocked'
 
-/** What each card button says. Words, never an icon alone. */
+/** What each card button is called: its tooltip's word (the button is an icon; its accessible name is `actionSaid`). */
 export const ACTION_LABEL: Record<CardAction, string> = { start: 'Start', stop: 'Stop', open: 'Open' }
 
 /** What each card button says to a screen reader and in its tooltip. */
@@ -446,9 +475,12 @@ export function subStatesSaid(node: Pick<MapNode, 'children'>): string | null {
 export const kehikkoSaid = (kehikko: SpaceKehikko): string =>
   kehikko.own ? `Its kehikko: ${kehikko.name || kehikko.key}.` : `Its kehikko: ${kehikko.name || kehikko.key}, the one of the space above it.`
 
-/** A node's whole spoken name: its name, its badge's word, the host's why, its kehikko, and its sub-spaces. */
-export function nodeSaid(node: MapNode, after: readonly Pick<MapNode, 'name' | 'state'>[] = []): string {
-  return [node.name, badgeOf(node, after).label, node.why, node.kehikko ? kehikkoSaid(node.kehikko) : '', childrenSaid(node)].filter(Boolean).join(', ')
+/**
+ * A node's whole spoken name: its name, its badge's word, what it waits for (`blockedSaid`, the words its card no
+ * longer shows), the host's why, its kehikko, and its sub-spaces.
+ */
+export function nodeSaid(node: MapNode, waiting: readonly Pick<MapNode, 'name'>[] = []): string {
+  return [node.name, badgeOf(node, waiting).label, waiting.length ? blockedSaid(waiting) : '', node.why, node.kehikko ? kehikkoSaid(node.kehikko) : '', childrenSaid(node)].filter(Boolean).join(', ')
 }
 
 /**
@@ -457,7 +489,7 @@ export function nodeSaid(node: MapNode, after: readonly Pick<MapNode, 'name' | '
  */
 export const unlinked = (flow: Pick<Flow, 'nodes' | 'edges'>): boolean => flow.nodes.length > 1 && flow.edges.length === 0
 
-/** What an edge says in words: who waits for whom, or which two share work. The label on the line and its menu's first line. */
+/** What an edge says in words: who waits for whom, or which two share work. The first words of its tooltip and menu. */
 export function edgeSaid(edge: Pick<MapEdge, 'from' | 'to' | 'kind'>, names: ReadonlyMap<string, string>): string {
   const from = names.get(edge.from) ?? edge.from
   const to = names.get(edge.to) ?? edge.to
@@ -465,7 +497,8 @@ export function edgeSaid(edge: Pick<MapEdge, 'from' | 'to' | 'kind'>, names: Rea
 }
 
 /**
- * The words on a line besides its sentence, each one a word on the label (never a colour alone): an agent's link not
+ * The words on a line besides its sentence (in the list view beside it, on the canvas in its tooltip, and the first
+ * two as the icon at its middle, `edgeMark`; never a colour alone): an agent's link not
  * kept yet, one set between spaces inside these two, one a plan's order sets, and a blocks link whose waiting space may
  * start on the unmerged branch of the one it waits for.
  */
@@ -480,7 +513,44 @@ export function edgeTags(edge: FlowEdge): EdgeTag[] {
   return tags
 }
 
-/** Each tag's word on the label, and what it means: the legend's line and the label's tooltip. */
+/**
+ * The one tag a line on the canvas marks at its middle with an icon, or null: the canvas draws no words on a line at
+ * rest (its kind is its dash and arrow), so only what asks the person for something is marked. An agent's link waiting
+ * to be kept first, then a waiting space let start early. One set inside is already dotted, and a plan's is changed
+ * in the plan: no mark.
+ */
+export function edgeMark(edge: FlowEdge): EdgeTag | null {
+  const tags = edgeTags(edge)
+  return tags.includes('agent') ? 'agent' : tags.includes('early') ? 'early' : null
+}
+
+/**
+ * Where a waits-for line stands: `blocking` while the space waited for is not done, `cleared` once it is. Only a
+ * line the person or an agent set between two of these sub-spaces has a state; a shares line, one set inside, and a
+ * line whose space waited for the Map does not know (not among `nodes`) are neutral (null). A line let start early
+ * (`stacked`) does not hold the waiting space while the other is not done (that is what it says), so it is neutral
+ * until then, and its "early" mark says why. Read from the states the Map already has: nothing more is asked.
+ */
+export type EdgeFlow = 'blocking' | 'cleared'
+
+export function edgeFlow(edge: FlowEdge, nodes: ReadonlyMap<string, Pick<MapNode, 'state' | 'finished'>>): EdgeFlow | null {
+  if (edge.kind !== 'blocks' || edge.carried) return null
+  const up = nodes.get(edge.from)
+  if (!up) return null
+  if (up.state === 'done' || up.finished) return 'cleared'
+  return edge.stacked ? null : 'blocking'
+}
+
+/** A line's state in words, for its tooltip and accessible name: "Blocked: Design isn’t done." */
+export function edgeFlowSaid(edge: Pick<MapEdge, 'from'>, flow: EdgeFlow, names: ReadonlyMap<string, string>): string {
+  const up = names.get(edge.from) ?? edge.from
+  return flow === 'blocking' ? `Blocked: ${up} isn’t done.` : `Cleared: ${up} is done.`
+}
+
+/** What a line's state looks like and means, in the legend. */
+export const FLOW_SAID: Record<EdgeFlow, string> = { blocking: 'waits for one not done yet (blocked)', cleared: 'waits for one that is done (cleared)' }
+
+/** Each tag's word, and what it means: the list view's words on a line, the legend's line and the tooltip. */
 export const TAG_SAID: Record<EdgeTag, { word: string; means: string }> = {
   agent: { word: 'agent', means: 'An agent’s link, not kept yet' },
   inside: { word: 'inside', means: 'Set between spaces inside these two' },
@@ -503,23 +573,25 @@ export function edgeAbout(edge: FlowEdge, names: ReadonlyMap<string, string>): s
 }
 
 /**
- * A line said whole, for its label's accessible name and its tooltip: its sentence, then `edgeAbout`. Each tag drawn
- * on it is one of those lines in a word, so the tags add nothing here.
+ * A line said whole, for its accessible name and its tooltip: its sentence, its state when it has one (`edgeFlow`),
+ * then `edgeAbout`. Each tag is one of those lines in a word, so the tags add nothing here.
  */
-export function edgeTold(edge: FlowEdge, names: ReadonlyMap<string, string>): string {
-  return [`${edgeSaid(edge, names)}.`, ...edgeAbout(edge, names)].join(' ')
+export function edgeTold(edge: FlowEdge, names: ReadonlyMap<string, string>, flow: EdgeFlow | null = null): string {
+  return [`${edgeSaid(edge, names)}.`, flow ? edgeFlowSaid(edge, flow, names) : '', ...edgeAbout(edge, names)].filter(Boolean).join(' ')
 }
 
-/** The lines and tags drawn on a Map, for its legend: only what is there to explain, in a fixed order. */
-export type LegendEntry = SpaceLinkKind | EdgeTag
+/** The lines, states and tags drawn on a Map, for its legend: only what is there to explain, in a fixed order. */
+export type LegendEntry = SpaceLinkKind | EdgeFlow | EdgeTag
 
-export function legendOf(edges: readonly FlowEdge[]): LegendEntry[] {
+export function legendOf(edges: readonly FlowEdge[], nodes: ReadonlyMap<string, Pick<MapNode, 'state' | 'finished'>> = new Map()): LegendEntry[] {
   const seen = new Set<LegendEntry>()
   for (const edge of edges) {
-    seen.add(edge.kind)
+    /* A waits-for line with a state is drawn in that state's colour: its entry says it waits for, not the plain one. */
+    const flow = edgeFlow(edge, nodes)
+    seen.add(flow ?? edge.kind)
     for (const tag of edgeTags(edge)) seen.add(tag)
   }
-  return (['blocks', 'shares', 'inside', 'agent', 'plan', 'early'] as const).filter((one) => seen.has(one))
+  return (['blocks', 'blocking', 'cleared', 'shares', 'inside', 'agent', 'plan', 'early'] as const).filter((one) => seen.has(one))
 }
 
 /** What each kind of line looks like and means, in the legend: the drawing is a sample beside these words. */

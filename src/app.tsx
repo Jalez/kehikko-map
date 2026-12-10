@@ -1,16 +1,18 @@
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight, X, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 
 import type { HeaderItem, PressValue, SpaceState, TrackerRow } from 'kehikot-module-protocol'
 import { Cover, coverFor, useServerStanding } from 'kehikot-module-protocol/client/react'
 import { Button } from 'kehikot-module-protocol/client/ui'
 
-import { FlowCanvas, dashOf } from '@/canvas'
+import { FLOW_STROKE, FlowCanvas, dashOf } from '@/canvas'
 import { HeaderMenus } from '@/components/header-menus'
 import { headerItems, placePressed, pressed, type Place, type Showing, type View } from '@/header'
 import { columnsFit, directionFor, type Direction } from '@/layout'
 import { ListView } from '@/list-view'
+import { MARK_ICON } from '@/parts'
 import {
+  FLOW_SAID,
   KIND_SAID,
   ROOT_NAME,
   TAG_SAID,
@@ -230,9 +232,7 @@ function SpacesMap({
   }, [])
   const narrow = useMemo(() => {
     const columns = columnsOf(shown, flow.sections)
-    /* A line's label adds height between ranks, never width: its size is left out. */
-    const ranked = lines.map((line) => ({ key: line.key, from: line.from, to: line.to, kind: line.kind, label: { width: 0, height: 0 } }))
-    return width > 0 && columns !== null && !columnsFit(columns, ranked, width)
+    return width > 0 && columns !== null && !columnsFit(columns, lines, width)
   }, [shown, lines, flow.sections, width])
   useEffect(() => {
     onNarrow?.(narrow)
@@ -404,7 +404,7 @@ function SpacesMap({
               </div>
             )
           ) : null}
-          {lines.length ? <Legend entries={legendOf(lines)} /> : null}
+          {lines.length ? <Legend entries={legendOf(lines, new Map(shown.map((one) => [one.key, one])))} /> : null}
           <FinishedLine nodes={flow.finished} open={finishedOpen} onOpen={setFinishedOpen} />
         </Acts.Provider>
       )}
@@ -437,8 +437,18 @@ function Legend({ entries }: { entries: readonly LegendEntry[] }) {
               </svg>
               {KIND_SAID[entry]}
             </>
+          ) : entry === 'blocking' || entry === 'cleared' ? (
+            <>
+              <svg aria-hidden width="22" height="8" viewBox="0 0 22 8" className="shrink-0">
+                <line x1="1" y1="4" x2="16" y2="4" strokeWidth="1.5" className={FLOW_STROKE[entry].line} />
+                <path d="M15 0.5L21 4L15 7.5z" className={FLOW_STROKE[entry].head} />
+              </svg>
+              {entry === 'blocking' ? <X aria-hidden className="text-destructive size-3" /> : null}
+              {FLOW_SAID[entry]}
+            </>
           ) : (
             <>
+              {MARK_ICON[entry] ? <LegendMark Icon={MARK_ICON[entry]} /> : null}
               <span className="rounded border px-1 text-[10px] leading-4">{TAG_SAID[entry].word}</span>
               {TAG_SAID[entry].means.toLowerCase()}
             </>
@@ -447,6 +457,11 @@ function Legend({ entries }: { entries: readonly LegendEntry[] }) {
       ))}
     </ul>
   )
+}
+
+/** A mark's icon in the legend, as the canvas draws it at a line's middle. */
+function LegendMark({ Icon }: { Icon: LucideIcon }) {
+  return <Icon aria-hidden className="size-3 shrink-0" />
 }
 
 /**

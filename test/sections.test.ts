@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { LIMITS } from 'kehikot-module-protocol'
 
-import { COLUMN, FIT_ROOM, NODE, READABLE_ZOOM, columnAt, columnsFit, columnsLayoutOf } from '../src/layout.ts'
+import { COLUMN, FIT_ROOM, MARK, NODE, READABLE_ZOOM, columnAt, columnsFit, columnsLayoutOf } from '../src/layout.ts'
 import { flowOf, mapOf } from '../src/map.ts'
 import { columnsOf, moveChoices, placeChoices, sectionCall, sectionName } from '../src/sections.ts'
 import { LINKS, STATES, TREE, TREE_SECTIONED } from './fixture.ts'
@@ -92,15 +92,15 @@ describe('where the columns stand', () => {
     { key: 'section:make', nodes: [{ key: 'build' }, { key: 'tests' }] },
     { key: 'section:later', nodes: [] },
   ]
-  const label = { width: 120, height: 24 }
   const lines = [
-    { key: 'd>b', from: 'design', to: 'build', kind: 'blocks' as const, label },
-    { key: 'd>t', from: 'design', to: 'tests', kind: 'blocks' as const, label },
-    { key: 'b>t', from: 'build', to: 'tests', kind: 'blocks' as const, label },
+    { key: 'd>b', from: 'design', to: 'build', kind: 'blocks' as const },
+    { key: 'd>t', from: 'design', to: 'tests', kind: 'blocks' as const },
+    { key: 'b>t', from: 'build', to: 'tests', kind: 'blocks' as const },
   ]
   const layout = columnsLayoutOf(columns, lines)
 
-  test('left to right, each node inside its column under the header, a gap a label fits between', () => {
+  test('left to right, each node inside its column under the header, a narrow gap between: room for a mark, none for a label', () => {
+    expect(COLUMN.gap).toBeLessThan(80)
     expect(layout.columns.map((one) => one.key)).toEqual(['none', 'section:make', 'section:later'])
     for (const [index, column] of layout.columns.entries()) {
       for (const node of columns[index]!.nodes) {
@@ -115,16 +115,16 @@ describe('where the columns stand', () => {
     expect(layout.columns[2]!.width).toBeGreaterThanOrEqual(NODE.width)
   })
 
-  test('within a column a waits-for line ranks top down; across, every line is drawn, labels in the gap and never on each other', () => {
+  test('within a column a waits-for line ranks top down; across, every line is drawn, its middle in the gap and no mark on another', () => {
     expect(layout.nodes.get('tests')!.y).toBeGreaterThan(layout.nodes.get('build')!.y)
     expect([...layout.lines.keys()].sort()).toEqual(['b>t', 'd>b', 'd>t'])
     const gap = { from: layout.columns[0]!.x + layout.columns[0]!.width, to: layout.columns[1]!.x }
-    const across = ['d>b', 'd>t'].map((key) => layout.lines.get(key)!.label)
+    const across = ['d>b', 'd>t'].map((key) => layout.lines.get(key)!.mid)
     for (const one of across) {
-      expect(one.x - label.width / 2).toBeGreaterThanOrEqual(gap.from)
-      expect(one.x + label.width / 2).toBeLessThanOrEqual(gap.to)
+      expect(one.x - MARK.size / 2).toBeGreaterThanOrEqual(gap.from)
+      expect(one.x + MARK.size / 2).toBeLessThanOrEqual(gap.to)
     }
-    expect(Math.abs(across[0]!.y - across[1]!.y)).toBeGreaterThanOrEqual(label.height)
+    expect(Math.abs(across[0]!.y - across[1]!.y)).toBeGreaterThanOrEqual(MARK.size)
   })
 
   test('columns fit a container only as wide as they are at a readable zoom', () => {
