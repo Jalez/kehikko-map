@@ -30,6 +30,12 @@ Root included.
   "share work"; or, from the keyboard, a node's menu. A line's own menu keeps
   or takes back an agent's link, removes yours, or lets the waiting space start
   on the other's unmerged branch.
+- **A node's menu is tiles.** Press a node's name: square tiles under Run
+  (Open, Start, Stop, Go in), Space (Summary, Section) and Links (Waits for,
+  Shares, Links), each a word or two with its icon; the tooltip says more, and
+  a dimmed tile says why it cannot be pressed now. Links lists the node's own
+  lines, each with Early start (a switch), Keep link and Unlink. Arrow keys
+  move between tiles, Enter presses, Escape closes.
 - **Run from the Map.** Start on a node asks Kehikot to start agent work in that
   space; Kehikot's own dialog asks you which agent, and whether, every time.
   While the work Map started runs, the node offers Stop. Both are icon buttons

@@ -95,6 +95,7 @@ function Fixture() {
           : Promise.resolve(which === 'unlinked' ? unlinkedMap() : which === 'long' ? longMap() : CATALOG ? catalog('Needs the tool list') : SECTIONS ? mapOf(TREE_SECTIONED, LINKS, STATES) : withBuild(build)),
       link: () => Promise.resolve({ outcome: 'unchanged', why: '', key: null }),
       sections: () => Promise.resolve({ outcome: 'unchanged', why: '', section: null, sections: [] }),
+      describe: (_, summary) => Promise.resolve({ outcome: 'unchanged', why: '', summary }),
       open: () => Promise.resolve(null),
       start: () => {
         if (which === 'error') return Promise.resolve({ outcome: 'unavailable', why: 'Nothing on this computer that is in use provides that.', answer: null })

@@ -31,26 +31,18 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react'
 
 import type { SpaceSection, SpaceState, TrackerRow } from 'kehikot-module-protocol'
 
-import { placeChoices, sectionCall, type SectionCall } from '@/sections'
+import type { SectionCall } from '@/sections'
 import { countSaid, heldOf, heldSaid, moreSaid, numberOf, restSaid, standingOf, type Pipeline, type Review } from '@/held'
 
 import { Badge, Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-protocol/client/ui'
 
-import {
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-} from '@/components/ui/dropdown-menu'
+import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import {
   ACTION_LABEL,
   actSaid,
   actionSaid,
   actionsOf,
   actsOn,
-  addCall,
   badgeOf,
   edgeAbout,
   edgeSaid,
@@ -59,7 +51,6 @@ import {
   linkCall,
   lockedOf,
   needsSaid,
-  subSpacesSaid,
   TAG_SAID,
   type BadgeTone,
   type CardAction,
@@ -94,6 +85,10 @@ export interface MapActs {
   /** The space shown, by path ([] is Root), and its sections in order: the Map's columns. */
   at: readonly string[]
   sections: readonly SpaceSection[]
+  /** The lines drawn on the Map shown: a node's menu offers what can be done to its own. */
+  edges: readonly FlowEdge[]
+  /** One `spaces.describe` call: the person's new summary of a space. */
+  describe(node: MapNode, summary: string): void
 }
 
 export const Acts = createContext<MapActs | null>(null)
@@ -356,70 +351,6 @@ function KehikkoChip({ node }: { node: MapNode }) {
 
 /** The icon at a line's middle for what it marks (`edgeMark`): an agent's link to keep, a space let start early. */
 export const MARK_ICON: Partial<Record<EdgeTag, LucideIcon>> = { agent: Bot, early: GitBranch }
-
-/**
- * A node's menu: its actions, going into it, linking it to a sibling, and moving it to another section — the
- * keyboard's and a single pointer's way to do what the canvas does by dragging (WCAG 2.2, 2.5.7 Dragging Movements).
- */
-export function NodeMenuItems({ node, siblings, waiting }: { node: MapNode; siblings: readonly MapNode[]; waiting: readonly MapNode[] }) {
-  const acts = useActs()
-  const others = siblings.filter((one) => one.key !== node.key)
-  const places = placeChoices(node, acts.sections)
-  return (
-    <>
-      <DropdownMenuLabel className="max-w-64 truncate">{node.name}</DropdownMenuLabel>
-      {actionsOf(node.state, acts.started(node), lockedOf(node, waiting)).map((action) => (
-        <DropdownMenuItem key={action} data-map-menu-action={action} onSelect={() => acts.action(node, action)}>
-          {actionSaid(action, node.name)}
-        </DropdownMenuItem>
-      ))}
-      {node.children.length ? (
-        <DropdownMenuItem data-map-into={node.key} onSelect={() => acts.into(node)}>
-          Show its {subSpacesSaid(node)}
-        </DropdownMenuItem>
-      ) : null}
-      {others.length ? (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger data-map-link-sub="blocks">{node.name} waits for…</DropdownMenuSubTrigger>
-            <DropdownMenuSubContent>
-              {others.map((other) => (
-                <DropdownMenuItem key={other.key} onSelect={() => link(acts, addCall(other, node, 'blocks'))}>
-                  {other.name}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger data-map-link-sub="shares">Shares work with…</DropdownMenuSubTrigger>
-            <DropdownMenuSubContent>
-              {others.map((other) => (
-                <DropdownMenuItem key={other.key} onSelect={() => link(acts, addCall(node, other, 'shares'))}>
-                  {other.name}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-        </>
-      ) : null}
-      {places.length ? (
-        <>
-          <DropdownMenuSeparator />
-          {places.map((place) => (
-            <DropdownMenuItem key={place.section ?? ''} data-map-place={place.section ?? ''} onSelect={() => acts.section(sectionCall.place(node, place.section))}>
-              {place.said}
-            </DropdownMenuItem>
-          ))}
-        </>
-      ) : null}
-    </>
-  )
-}
-
-const link = (acts: MapActs, call: LinkCall | null) => {
-  if (call) acts.link(call)
-}
 
 /** The word of each tag a line carries, as small outlined words beside it in the list view: never a colour alone. */
 export function EdgeTagWords({ edge }: { edge: FlowEdge }) {

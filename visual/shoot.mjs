@@ -49,7 +49,7 @@ const FITS = [
 ]
 const THEMES = ['light', 'dark']
 /*
- * `press`: what the shot presses first (a selector), as the person would; `into`: what it double-clicks to go into;
+ * `press`: what the shot presses first (a selector), as the person would, and `then` what it presses next; `into`: what it double-clicks to go into;
  * `focus`: what it moves keyboard focus to;
  * `drag`: from one selector to another with the mouse, as the person draws a link; then it waits for `wait`.
  * `lines`: how many lines the canvas must draw. `sizes`: the [width, height]s it is taken at, when not `SIZES`.
@@ -77,6 +77,9 @@ const CASES = [
   { name: 'running', query: 'case=running', press: '[data-map-node="build"] [data-map-action="start"]', wait: '[data-map-node="build"] [data-map-action="stop"]', lines: 3 },
   { name: 'blocked', query: 'case=blocked', wait: '[data-map-node="build/ui"][data-map-tone="blocked"]', lines: 1 },
   /* API needs the person: its yellow border, and its question sign's tooltip on keyboard focus. */
+  /* A node's menu as tiles (0.1.11), then its links page with the Early start switch; tiles wrap where it is narrow. */
+  { name: 'node-menu', query: 'case=linked', press: '[data-map-open-menu="ship"]', wait: '[data-map-node-menu="ship"] [data-map-tile]', lines: 3, sizes: [[1200, 800], [380, 640], [200, 400]] },
+  { name: 'node-menu-links', query: 'case=linked', press: '[data-map-open-menu="ship"]', then: '[data-map-node-menu="ship"] [data-map-tile="links"]', wait: '[data-map-link-row]', lines: 3, sizes: [[1200, 800], [280, 640]] },
   { name: 'needs', query: 'case=blocked', focus: '[data-map-needs="build/api"]', wait: '[data-map-needs-tip]', lines: 1, sizes: [[600, 400], [280, 640]] },
   { name: 'list', query: 'case=linked&view=list', wait: '[data-map-list]' },
   /* Where full columns do not fit, they squeeze with their nodes: never a cut column, never the list unasked. */
@@ -139,6 +142,7 @@ try {
           await page.waitForTimeout(300)
           const after = await stood()
           if (after !== before && after.split(' ').at(-1) === before.split(' ').at(-1)) wrong.push(`${shot.name} at ${width}×${height} ${theme}: the press moved the canvas`)
+          if (shot.then) await (await page.waitForSelector(shot.then)).click()
         }
         if (shot.into) {
           await page.waitForSelector(shot.into)
@@ -240,7 +244,7 @@ try {
         if (wide > width) wrong.push(`${shot.name} at ${width}px ${theme}: ${wide}px wide`)
         /* An open menu is portaled out of the page, so the page's width does not show it running off the side. */
         const menus = await page.evaluate(() =>
-          [...document.querySelectorAll('[role="menu"], [data-slot="tooltip-content"]')].map((menu) => menu.getBoundingClientRect()).filter((box) => box.left < 0 || box.right > window.innerWidth).length,
+          [...document.querySelectorAll('[role="menu"], [data-map-node-menu], [data-slot="tooltip-content"]')].map((menu) => menu.getBoundingClientRect()).filter((box) => box.left < 0 || box.right > window.innerWidth).length,
         )
         if (menus) wrong.push(`${shot.name} at ${width}px ${theme}: ${menus} open menu(s) past the window's edge`)
         const file = join(shots, `map-${shot.name}-${width}x${height}-${theme}.png`)

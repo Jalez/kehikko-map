@@ -292,6 +292,15 @@ function SpacesMap({
       setNote({ text: failureSaid('change the sections', error), alert: true })
     }
   }
+  const describe = async (node: MapNode, summary: string) => {
+    try {
+      const done = await spaces.describe(node.path, summary)
+      setNote(done.outcome === 'declined' ? { text: declinedSaid(done.why), alert: true, key: node.key } : null)
+      if (done.outcome === 'changed') void load()
+    } catch (error) {
+      setNote({ text: failureSaid(`change the summary of ${node.name}`, error), alert: true, key: node.key })
+    }
+  }
   const openHere = async () => {
     try {
       const why = await spaces.open(flow.at)
@@ -338,19 +347,21 @@ function SpacesMap({
     return () => { acts.current = null }
   })
   /* What a press on a node or a line does: the handlers as of this draw, read when pressed, so the canvas's nodes and lines are not drawn again for a new handler. */
-  const handlers = useRef({ onAction, go, edit, editSections })
-  handlers.current = { onAction, go, edit, editSections }
+  const handlers = useRef({ onAction, go, edit, editSections, describe })
+  handlers.current = { onAction, go, edit, editSections, describe }
   const mapActs = useMemo<MapActs>(
     () => ({
       action: (node, action) => void handlers.current.onAction(node, action),
       into: (node) => handlers.current.go(node.path),
       link: (call) => void handlers.current.edit(call),
       section: (call) => void handlers.current.editSections(call),
+      describe: (node, summary) => void handlers.current.describe(node, summary),
       started: (node) => started.has(node.key),
       names,
       held,
       at: flow.at,
       sections: flow.sections,
+      edges: flow.edges,
     }),
     [names, started, held, flow],
   )
