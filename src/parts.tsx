@@ -254,7 +254,7 @@ export function QueuedMark({ node, short = false }: { node: MapNode; short?: boo
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Badge variant="outline" tabIndex={0} aria-label={`${mark}. ${said}`} className="text-muted-foreground focus-visible:ring-ring w-fit max-w-full min-w-0 shrink text-[length:inherit] outline-none focus-visible:ring-2" data-map-queued={node.key}>
+        <Badge variant="outline" tabIndex={0} aria-label={`${mark}. ${said}`} className={`text-muted-foreground focus-visible:ring-ring w-fit max-w-full min-w-0 ${short ? 'shrink-0' : 'shrink'} text-[length:inherit] outline-none focus-visible:ring-2`} data-map-queued={node.key}>
           <Hourglass aria-hidden />
           {/* `short`: a compact node's crowded row has room for "2nd"; the whole mark stays its label and tooltip. */}
           <span className="truncate">{short ? ordinal(runs.waiting[0]!.place) : mark}</span>
