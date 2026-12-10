@@ -38,8 +38,9 @@ export const STEPS: readonly Step[] = ['full', 'compact', 'minimal']
 export const SIZE: Record<Step, { width: number; height: number }> = {
   /* Wide enough for the footer at 13 px: "Not started", Start and the chip with a short kehikko name, uncut. */
   full: { width: 248, height: 152 },
-  /* Its name, its summary (or "No summary") and a row with what it holds and its lock or Start: a line each. */
-  compact: { width: 160, height: 80 },
+  /* Its name, its summary (or "No summary") and a row with what it holds and its lock or Start: 17.5 + 16.25 + 24 px and
+     the border and padding (`STEP_CLASS`), with nothing to spare. Taller would drop ten sub-spaces at 600×400 to tiles. */
+  compact: { width: 160, height: 64 },
   /* Room for its state's icon and two lines of about ten letters: "Agent / modules", "Issue / intake". */
   minimal: { width: 112, height: 40 },
 }

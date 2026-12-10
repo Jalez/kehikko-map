@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   Ban,
   Box,
+  Check,
   Columns3,
   CornerRightDown,
   GitBranch,
@@ -41,6 +42,7 @@ const ICON: Record<string, LucideIcon> = {
   keep: Pin,
   unlink: Unlink,
   back: ArrowLeft,
+  save: Check,
 }
 const iconOf = (id: string): LucideIcon => ICON[id.split(':')[0]!] ?? Box
 

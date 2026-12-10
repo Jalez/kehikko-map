@@ -420,7 +420,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
 /** A node's box at each step: a card with room inside at full and compact, a small tile with a thicker border at minimal. */
 const STEP_CLASS: Record<Step, string> = {
   full: 'flex-col gap-1 overflow-hidden rounded-md border px-2.5 py-2',
-  compact: 'flex-col gap-0.5 overflow-hidden rounded-md border px-2 py-1',
+  compact: 'flex-col overflow-hidden rounded-md border px-2 py-0.5',
   minimal: 'items-center overflow-hidden rounded-sm border-2',
 }
 
