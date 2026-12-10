@@ -194,9 +194,13 @@ describe('a node in words: a labelled badge, never an icon alone', () => {
     expect(nodeTone({ state: 'done' }, [])).toBeNull()
   })
 
-  test('a node says its name, its badge’s word, what it waits for, why and sub-spaces', () => {
+  test('a node says its name, its summary, its badge’s word, what it waits for, why and sub-spaces', () => {
     const build = map.nodes[1]!
-    expect(nodeSaid(build)).toBe('Build, Working, A conversation is working., 2 sub-spaces · 1 needs you · 1 blocked · 0 done')
+    expect(nodeSaid(build)).toBe('Build, The API and its pages, ready to ship, Working, A conversation is working., 2 sub-spaces · 1 needs you · 1 blocked · 0 done')
+    /* The summary as the host sends it (protocol 2.159.0); a space with none, or a host before it, says none. */
+    expect(build.summary).toBe('The API and its pages, ready to ship')
+    expect(map.nodes[0]!.summary).toBeNull()
+    expect(mapOf({ tree: [{ id: 'x', name: 'X', summary: '  two   words ', children: [] }], finished: [] }, { edges: [], off: null }, { states: [], root: { parent: null } }).nodes[0]!.summary).toBe('two words')
     const ui = build.children[1]!
     expect(nodeSaid(ui, [build.children[0]!])).toStartWith('UI, Blocked, Blocked: waits for API')
     expect(subSpacesSaid(map.nodes[2]!)).toBe('no sub-spaces')

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { FIT_ROOM, LEGIBLE_ZOOM, SIZE, STEPS, columnsLayoutOf, fitOf, layoutOf, roomOf, type Area, type Fit } from '../src/layout.ts'
+import { FIT_ROOM, LEGIBLE_ZOOM, SIZE, STEPS, TEXT, TEXT_FLOOR, columnsLayoutOf, fitOf, layoutOf, roomOf, zoomFloorOf, type Area, type Fit } from '../src/layout.ts'
 import { drawnEdges, flowOf, flowOrder, mapOf } from '../src/map.ts'
 import { columnsOf } from '../src/sections.ts'
 import { LINKS, STATES, TREE, TREE_SECTIONED, catalog } from './fixture.ts'
@@ -44,9 +44,18 @@ describe('the Map always fits: every node in view, never smaller than legible, n
         const fit = fitOf(nodes, lines, columns, area)
         if (!fit) return
         expect(inside(fit, area)).toEqual([])
-        expect(fit.viewport.zoom).toBeGreaterThanOrEqual(LEGIBLE_ZOOM)
+        expect(fit.viewport.zoom).toBeGreaterThanOrEqual(zoomFloorOf(fit.step) - 1e-9)
         expect(fit.viewport.zoom).toBeLessThanOrEqual(1)
         expect(fit.layout.nodes.size).toBe(nodes.length)
+      })
+
+      test(`${which} in ${area.width}×${area.height}: no words on screen below their floor (name 14 full, 12 compact; the rest 11)`, () => {
+        const { nodes, lines, columns } = drawn(which)
+        const fit = fitOf(nodes, lines, columns, area)
+        if (!fit) return
+        const { zoom } = fit.viewport
+        expect(TEXT[fit.step].name * zoom).toBeGreaterThanOrEqual(TEXT_FLOOR[fit.step].name - 1e-9)
+        expect(TEXT[fit.step].small * zoom).toBeGreaterThanOrEqual(TEXT_FLOOR[fit.step].small - 1e-9)
       })
     }
   }
@@ -64,8 +73,8 @@ describe('the Map always fits: every node in view, never smaller than legible, n
     /* A tall area, so only the width decides: the Map runs top down, one node wide. */
     const height = 4000
     for (const [index, step] of STEPS.entries()) {
-      /* The narrowest area whose width, less its room, holds this step's Map at the legible zoom. */
-      const need = layoutOf(nodes, lines, 'TB', step).width * LEGIBLE_ZOOM
+      /* The narrowest area whose width, less its room, holds this step's Map at its floor. */
+      const need = layoutOf(nodes, lines, 'TB', step).width * zoomFloorOf(step)
       let width = 1
       while (width - roomOf({ width, height }) < need) width += 1
       expect(fitOf(nodes, lines, null, { width, height })!.step).toBe(step)
@@ -88,6 +97,15 @@ describe('the Map always fits: every node in view, never smaller than legible, n
     const fit = fitOf(nodes, lines, null, area, 90)!
     expect(inside(fit, area)).toEqual([])
     for (const at of fit.layout.nodes.values()) expect(fit.viewport.y + at.y * fit.viewport.zoom).toBeGreaterThanOrEqual(90)
+  })
+
+  test('the floors: a full name is 14 px on screen or more, a compact one 12, the smaller words 11; React Flow’s floor is the least of them', () => {
+    expect(TEXT.full.name * zoomFloorOf('full')).toBeGreaterThanOrEqual(14 - 1e-9)
+    expect(TEXT.full.small * zoomFloorOf('full')).toBeGreaterThanOrEqual(11 - 1e-9)
+    expect(TEXT.compact.name * zoomFloorOf('compact')).toBeGreaterThanOrEqual(12 - 1e-9)
+    expect(TEXT.compact.small * zoomFloorOf('compact')).toBeGreaterThanOrEqual(11 - 1e-9)
+    expect(TEXT.full.name).toBeGreaterThanOrEqual(16)
+    expect(LEGIBLE_ZOOM).toBe(Math.min(...STEPS.map(zoomFloorOf)))
   })
 
   test('the room around the Map is 64 px, a sixth of the shorter side in a small module', () => {

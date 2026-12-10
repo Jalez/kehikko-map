@@ -7,6 +7,7 @@ import { HostRefused } from 'kehikot-module-protocol/client'
 
 import { Screen } from '../src/app.tsx'
 import { FIXED } from '../src/canvas.tsx'
+import { SIZE, TEXT } from '../src/layout.ts'
 import { headerItems, placePressed, type Place } from '../src/header.ts'
 import { mapOf, type LinkCall, type MapRead } from '../src/map.ts'
 import type { SectionCall } from '../src/sections.ts'
@@ -619,8 +620,56 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
     })
   })
 
+  test('a full node: its name in at most two lines, its summary one quiet line, both whole in the name’s tooltip; one footer row; every node as tall', async () => {
+    const long = 'A very long space name that goes on and on well past the two lines a node gives it'
+    const tree = { tree: [{ id: 'a', name: long, summary: 'What this space provides to the rest, in ten words', children: [] }, { id: 'b', name: 'B', children: [] }], finished: [] }
+    const read = () => mapOf(tree, { edges: [], off: null }, { states: [], root: { parent: null } })
+    await sized(1200, 800, async () => {
+      render(<Screen host={host()} spaces={fake(undefined, undefined, read)} />)
+      await waitFor(() => node('b'))
+      expect(step()).toBe('full')
+      const name = node('a').querySelector('[data-map-name]') as HTMLElement
+      expect(name.className).toContain('line-clamp-2')
+      expect(name.style.fontSize).toBe(`${TEXT.full.name}px`)
+      const summary = node('a').querySelector('[data-map-summary="a"]') as HTMLElement
+      expect(summary.textContent).toBe('What this space provides to the rest, in ten words')
+      expect(summary.className).toContain('truncate')
+      expect(summary.style.fontSize).toBe(`${TEXT.full.small}px`)
+      /* A node without one shows nothing in its place. */
+      expect(node('b').querySelector('[data-map-summary]')).toBeNull()
+      /* The badge, buttons and kehikko chip share one footer row that does not wrap. */
+      const footer = node('a').querySelector('[data-map-footer="a"]') as HTMLElement
+      expect(footer.querySelector('[data-map-action="open"]')).not.toBeNull()
+      expect(footer.querySelector('[data-map-action="start"]')).not.toBeNull()
+      expect(node('a').querySelector('.flex-wrap')).toBeNull()
+      /* Every node of the step is the same fixed size, whatever it says. */
+      const sizes = [...document.querySelectorAll('.react-flow__node-space')].map((one) => [(one as HTMLElement).style.width, (one as HTMLElement).style.height])
+      expect(new Set(sizes.map(String)).size).toBe(1)
+      expect(sizes[0]).toEqual([`${SIZE.full.width}px`, `${SIZE.full.height}px`])
+      act(() => (node('a').querySelector('[data-map-open-menu]') as HTMLElement).focus())
+      await waitFor(() => expect(document.querySelector('[data-map-node-tip="a"]')?.textContent).toBe(`${long}: What this space provides to the rest, in ten words`))
+    })
+  })
+
+  test('nothing frames the Map: the page fills the frame, and the first thing in it has no border, padding or background of its own', async () => {
+    for (const view of ['canvas', 'list'] as const) {
+      await sized(1200, 800, async () => {
+        render(<Screen host={host()} spaces={fake()} view={view} />)
+        await waitFor(() => node('ship'))
+        const page = document.querySelector('[data-map-page]') as HTMLElement
+        expect(page.className).toContain('h-full')
+        expect(page.className).not.toMatch(/(^|\s)(border|rounded|p-|px-|py-|bg-|shadow)/)
+        for (let at: HTMLElement | null = node('ship').parentElement; at && at !== page; at = at.parentElement) {
+          if (at.closest('[data-map-list]') && at.matches('[data-map-list], [data-map-list] *')) continue
+          expect(`${at.className}`).not.toMatch(/(^|\s)(border|border-dashed|rounded-(md|lg|xl)|bg-card|shadow)(\s|$)/)
+        }
+      })
+      cleanup()
+    }
+  })
+
   test('a smaller one: compact nodes — name, border, lock or Start, and what they hold as a count whose tooltip lists it', async () => {
-    await sized(460, 300, async () => {
+    await sized(600, 400, async () => {
       render(<Screen host={host()} spaces={fake()} />)
       await waitFor(() => node('ship'))
       expect(step()).toBe('compact')
@@ -708,7 +757,9 @@ describe('what each node holds of the trackers', () => {
     expect(chips[0]!.querySelectorAll('svg')).toHaveLength(3)
     expect(chips[0]!.querySelector('[data-pipeline="failed"]')).not.toBeNull()
     expect(chips[0]!.querySelector('[data-review="changes-requested"]')).not.toBeNull()
-    expect(chips[0]!.className).toContain('text-[10px]')
+    /* One row, never wrapped, in the node's small type (`TEXT.full.small`, 13 px in flow). */
+    expect(build.className).not.toContain('flex-wrap')
+    expect(node('build').style.fontSize).toBe('13px')
     /* "+1", its name and tooltip listing what it leaves out. */
     const more = build.querySelector('[data-map-held-more]') as HTMLElement
     expect(more.textContent).toBe('+1')

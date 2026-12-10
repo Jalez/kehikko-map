@@ -14,7 +14,7 @@ import { mapOf, type MapRead } from '../src/map.ts'
 export const TREE: Omit<SpacesTreeResult, 'root' | 'holds'> = {
   tree: [
     { id: 'design', name: 'Design', children: [{ id: 'wire', name: 'Wireframes', children: [] }, { id: 'copy', name: 'Copy', children: [] }] },
-    { id: 'build', name: 'Build', children: [{ id: 'api', name: 'API', children: [] }, { id: 'ui', name: 'UI', children: [] }] },
+    { id: 'build', name: 'Build', summary: 'The API and its pages, ready to ship', children: [{ id: 'api', name: 'API', children: [] }, { id: 'ui', name: 'UI', children: [] }] },
     { id: 'ship', name: 'Ship', children: [] },
     { id: 'old', name: 'Old', children: [] },
   ],

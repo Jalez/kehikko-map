@@ -124,7 +124,7 @@ export function Screen({
   }, [onView, shown])
 
   return (
-    <div className="flex h-screen min-w-0 flex-col text-sm">
+    <div className="flex h-full min-w-0 flex-col text-sm" data-map-page>
       {host.where === 'unhosted' ? (
         <header className="flex min-h-9 shrink-0 items-center gap-2 border-b px-2">
           <span className="text-xs font-medium">Map</span>
@@ -428,11 +428,11 @@ function SpacesMap({
         <Acts.Provider value={mapActs}>
           {canvas ? (
             <div ref={box} className="relative min-h-0 flex-1 overflow-hidden" data-map-box>
-              {/* Over the flow like a panel, but first in the page: read before the nodes. */}
+              {/* Over the flow, first in the page (read before the nodes), and no box: words on the flow's background. */}
               {fit ? (
                 <div
                   ref={notesBox}
-                  className="bg-background/90 absolute top-1 left-1 z-10 flex max-w-[min(20rem,calc(100%-4.75rem))] flex-col gap-1 rounded-md border p-1.5 empty:hidden"
+                  className="bg-background/90 absolute top-1 left-1 z-10 flex max-w-[min(20rem,calc(100%-4.75rem))] flex-col gap-1 px-1 py-0.5 empty:hidden"
                   data-map-notes
                 >
                   {notes}

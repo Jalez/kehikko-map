@@ -19,8 +19,11 @@ Root included.
   asks for you (an agent's link to keep). The legend, behind the "i" button,
   explains the lines drawn and the borders. A node's border says where it stands: green ready, blue with a moving
   sweep while work goes on, red with a lock while it waits (the lock's tooltip
-  names what for). It shows the kehikko its space works in, and how its own
-  sub-spaces stand. Nothing moves with reduced motion. Only spaces are drawn: a
+  names what for). A node shows its name (two lines at most) and its space's
+  summary (one line), both whole in the name's tooltip, how its own sub-spaces
+  stand, and one footer row with its buttons and the kehikko its space works
+  in. Every node is as tall as the next, and its words are never smaller on
+  screen than 14 px for a name, 11 px for the rest. Nothing moves with reduced motion. Only spaces are drawn: a
   plan's steps belong to the plan's module and refs to the tracker.
 - **Link by drawing.** Drag from one node to another and pick "waits for" or
   "share work"; or, from the keyboard, a node's menu. A line's own menu keeps

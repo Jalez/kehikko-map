@@ -4,7 +4,8 @@
 // an unlinked space, an empty one, and an error state (`CASES`); and the module at sizes from 1200×800 down to 80×80,
 // where the Map steps down from full nodes to compact, minimal and one button (`FITS`). Writes PNGs to visual/shots/
 // and fails when a page is wider than its window, the page threw, a line on the canvas is missing, a line's mark lies
-// on a node or on another mark, or a node is not wholly in view.
+// on a node or on another mark, a node is not wholly in view, words on a node are smaller on screen than their floor
+// (name 14 px full, 12 compact; the rest 11), the nodes of a step differ in height, or something frames the page.
 //
 //   node visual/shoot.mjs        (after `bunx vite build --config visual/vite.config.ts`; see .github/workflows/visual.yml)
 //
@@ -54,6 +55,7 @@ const THEMES = ['light', 'dark']
  */
 const CASES = [
   { name: 'fit', query: 'case=linked', wait: '[data-map-canvas] [data-map-node], [data-map-button]', sizes: FITS },
+  { name: 'fit-long', query: 'case=long', wait: '[data-map-canvas] [data-map-node], [data-map-button]', sizes: FITS.slice(0, 4) },
   { name: 'fit-sections', query: 'case=sections', wait: '[data-map-canvas] [data-map-node], [data-map-button]', sizes: FITS.slice(0, 4) },
   { name: 'legend', query: 'case=linked', press: '[data-map-legend-toggle]', wait: '[data-map-legend-panel]', lines: 3, sizes: [[600, 400], SIZES[0]] },
   { name: 'fit-button', query: 'case=linked', focus: '[data-map-button]', wait: '[data-slot="tooltip-content"]', sizes: [[80, 80]] },
@@ -160,6 +162,46 @@ try {
             .map(([key]) => key),
         )
         for (const key of out) wrong.push(`${shot.name} at ${width}×${height} ${theme}: ${key} is not wholly in view`)
+        /* Words big enough on screen: a full node's name 14 px or more, a compact one's 12, the smaller words 11; and
+           every node of a step as tall as the next. */
+        const small = await page.evaluate(() => {
+          const canvas = document.querySelector('[data-map-canvas]')
+          if (!canvas) return []
+          const floor = { full: [14, 11], compact: [12, 11], minimal: [11, 0] }[canvas.getAttribute('data-map-step')]
+          const zoom = Number(/scale\(([\d.]+)\)/.exec(document.querySelector('.react-flow__viewport')?.getAttribute('style') ?? '')?.[1] ?? 1)
+          const px = (one) => parseFloat(getComputedStyle(one).fontSize) * zoom
+          const said = []
+          for (const node of canvas.querySelectorAll('[data-map-node]')) {
+            const key = node.getAttribute('data-map-node')
+            const name = node.querySelector('[data-map-name], [data-map-initial]')
+            if (name && px(name) < floor[0] - 0.01) said.push(`${key}: its name ${px(name).toFixed(1)}px on screen`)
+            for (const words of node.querySelectorAll('[data-map-summary], [data-map-under], [data-map-held-item], [data-state-badge]')) {
+              if (px(words) < floor[1] - 0.01) said.push(`${key}: small words ${px(words).toFixed(1)}px on screen`)
+            }
+          }
+          const heights = new Set([...canvas.querySelectorAll('[data-map-node]')].map((node) => Math.round(node.getBoundingClientRect().height)))
+          if (heights.size > 1) said.push(`nodes of different heights: ${[...heights].join(', ')}`)
+          return said
+        })
+        for (const one of small) wrong.push(`${shot.name} at ${width}×${height} ${theme}: ${one}`)
+        /* Nothing frames the Map: the first thing in the body has no border, padding, radius or background of its own,
+           and fills the window. */
+        const framed = await page.evaluate(() => {
+          const first = document.getElementById('root')?.firstElementChild
+          if (!first) return 'no page'
+          const style = getComputedStyle(first)
+          const body = getComputedStyle(document.body)
+          const sides = ['Top', 'Right', 'Bottom', 'Left']
+          const said = []
+          if (parseFloat(body.marginTop) || parseFloat(body.marginLeft) || parseFloat(body.paddingTop) || parseFloat(body.paddingLeft)) said.push('the body has a margin or padding')
+          if (sides.some((side) => parseFloat(style[`border${side}Width`]))) said.push('a border')
+          if (sides.some((side) => parseFloat(style[`padding${side}`]))) said.push('padding')
+          if (parseFloat(style.borderTopLeftRadius)) said.push('rounded corners')
+          if (style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.backgroundColor !== body.backgroundColor) said.push(`a background ${style.backgroundColor}`)
+          if (Math.abs(first.getBoundingClientRect().height - window.innerHeight) > 1) said.push(`${first.getBoundingClientRect().height}px tall in a ${window.innerHeight}px window`)
+          return said.join(', ')
+        })
+        if (framed) wrong.push(`${shot.name} at ${width}×${height} ${theme}: the page is framed: ${framed}`)
         const wide = await page.evaluate(() => document.documentElement.scrollWidth)
         if (wide > width) wrong.push(`${shot.name} at ${width}px ${theme}: ${wide}px wide`)
         /* An open menu is portaled out of the page, so the page's width does not show it running off the side. */

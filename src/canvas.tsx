@@ -20,7 +20,7 @@ import { createContext, memo, useContext, useId, useMemo, useState, type ReactNo
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-protocol/client/ui'
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { COLUMNS, LEGIBLE_ZOOM, SIZE, columnAt, type Direction, type Fit, type Point, type Step } from '@/layout'
+import { COLUMNS, LEGIBLE_ZOOM, SIZE, TEXT, columnAt, type Direction, type Fit, type Point, type Step } from '@/layout'
 import { connectChoices, edgeFlow, edgeMark, edgeTold, nodeSaid, nodeTone, subStatesSaid, waitingFor, type EdgeFlow, type FlowEdge, type MapNode } from '@/map'
 import { EdgeMenuItems, HeldChips, HeldCount, MARK_ICON, NodeButtons, NodeMenuItems, StateBadge, stillMotion, toneClass, useActs } from '@/parts'
 import { AddSection, SectionHead } from '@/section-head'
@@ -285,12 +285,14 @@ function Controls({ adding, legend }: { adding: boolean; legend: { shown: boolea
 
 /**
  * A sub-space on the canvas, its border in its tone (`nodeTone`), as much of it as its step shows (`Step`):
- * - full: its name and labelled status (a button that opens its menu, or goes into it on a double click), what is
- *   under it, what it holds, and its buttons;
- * - compact: its name (the menu's button), what it holds as a count, and its lock or Start or Stop;
- * - minimal: a tile with its initial, the menu's button; its whole sentence is its tooltip.
- * Never what it waits for in words: its lines draw that and its lock's tooltip says it. Fixed in size, so the layout
- * needs no measuring. Its accessible name is whole at every step (`nodeSaid`).
+ * - full: its name (at most two lines) and its summary (one quiet line) — the button that opens its menu, or goes into
+ *   it on a double click — how its sub-spaces stand, what it holds (one row), and one footer row: its badge, its lock
+ *   or Start or Stop, and its kehikko chip;
+ * - compact: its name (one line), what it holds as a count, and its lock or Start or Stop;
+ * - minimal: a tile with its initial; its whole sentence is its tooltip.
+ * Whatever is cut is whole in the tooltip of the name. Never what it waits for in words: its lines draw that and its
+ * lock's tooltip says it. Fixed in size, so the layout needs no measuring; its type is `TEXT`'s, so `fitOf` keeps it at
+ * least `TEXT_FLOOR` on screen. Its accessible name is whole at every step (`nodeSaid`).
  */
 const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowNode>) {
   const acts = useActs()
@@ -301,10 +303,12 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
   const across = direction === 'LR'
   const tone = nodeTone(node, waiting)
   const said = nodeSaid(node, waiting)
+  const text = TEXT[step]
   const trigger = (
     <button
       type="button"
-      className={`nodrag nopan focus-visible:ring-ring flex min-w-0 rounded-sm text-left outline-none focus-visible:ring-2 ${step === 'minimal' ? 'size-full items-center justify-center text-sm font-medium' : 'flex-col items-start gap-1'}`}
+      className={`nodrag nopan focus-visible:ring-ring flex min-w-0 rounded-sm text-left outline-none focus-visible:ring-2 ${step === 'minimal' ? 'size-full items-center justify-center font-medium' : 'w-full flex-col items-start'}`}
+      style={step === 'minimal' ? { fontSize: text.name } : undefined}
       aria-label={`${said}. Opens its menu${node.children.length ? '; a double click shows its sub-spaces' : ''}.`}
       data-map-open-menu={node.key}
       /* A press opens the menu on click, not on pointer down, so a double click can go into the space instead. */
@@ -322,49 +326,53 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
         </span>
       ) : (
         <>
-          <span className={`w-full text-xs font-medium [overflow-wrap:anywhere] ${step === 'compact' ? 'truncate' : 'line-clamp-2'}`} title={node.name} data-map-name>
+          <span className={`w-full font-medium [overflow-wrap:anywhere] ${step === 'compact' ? 'truncate' : 'line-clamp-2'}`} style={{ fontSize: text.name, lineHeight: 1.25 }} data-map-name>
             {node.name}
           </span>
-          {step === 'full' ? <StateBadge node={node} waiting={waiting} /> : null}
+          {step === 'full' && node.summary ? (
+            <span className="text-muted-foreground w-full truncate" style={{ fontSize: text.small, lineHeight: 1.25 }} data-map-summary={node.key}>
+              {node.summary}
+            </span>
+          ) : null}
         </>
       )}
     </button>
   )
+  /* The tooltip of the name: at minimal the whole sentence; otherwise the name and summary, which the node may cut. */
+  const tipSaid = step === 'minimal' ? said : node.summary ? `${node.name}: ${node.summary}` : node.name
   return (
     /* `pointer-events-auto`: React Flow gives a node that is neither selectable nor draggable none, which left its
        buttons and menu unpressable with a pointer (the shots found it; a test DOM does no hit-testing). */
     <div
       className={`bg-card text-card-foreground pointer-events-auto flex size-full min-w-0 shadow-xs ${STEP_CLASS[step]} ${toneClass(tone, stillMotion())}`}
+      style={{ fontSize: text.small }}
       data-map-node={node.key}
       data-state={node.state}
       data-map-tone={tone ?? undefined}
     >
       <Handle type="target" position={across ? Position.Left : Position.Top} className={step === 'minimal' ? SMALL_HANDLE : HANDLE} />
       <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
-        {step === 'minimal' ? (
-          <Tooltip open={!open && tip} onOpenChange={setTip}>
-            <TooltipTrigger asChild>
-              <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-            </TooltipTrigger>
-            <TooltipContent className="max-w-64" data-map-node-tip={node.key}>
-              {said}
-            </TooltipContent>
-          </Tooltip>
-        ) : (
-          <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-        )}
+        <Tooltip open={!open && tip} onOpenChange={setTip}>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-64" data-map-node-tip={node.key}>
+            {tipSaid}
+          </TooltipContent>
+        </Tooltip>
         <DropdownMenuContent align="start" data-map-node-menu={node.key}>
           <NodeMenuItems node={node} siblings={siblings} waiting={waiting} />
         </DropdownMenuContent>
       </DropdownMenu>
       {step === 'full' && under ? (
-        <p className="text-muted-foreground line-clamp-2 text-[11px] leading-snug" title={`Sub-spaces: ${under}`} data-map-under={node.key}>
+        <p className="text-muted-foreground truncate leading-tight" title={`Sub-spaces: ${under}`} data-map-under={node.key}>
           {under}
         </p>
       ) : null}
       {step === 'full' ? <HeldChips node={node} /> : null}
       {step === 'full' ? (
-        <div className="mt-auto">
+        <div className="mt-auto flex min-w-0 items-center gap-1" data-map-footer={node.key}>
+          <StateBadge node={node} waiting={waiting} />
           <NodeButtons node={node} waiting={waiting} />
         </div>
       ) : null}
@@ -383,8 +391,8 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
 
 /** A node's box at each step: a card with room inside at full and compact, a small tile with a thicker border at minimal. */
 const STEP_CLASS: Record<Step, string> = {
-  full: 'flex-col gap-1 rounded-md border px-2 py-1.5',
-  compact: 'flex-col justify-between gap-0.5 rounded-md border px-1.5 py-1',
+  full: 'flex-col gap-1 overflow-hidden rounded-md border px-2.5 py-2',
+  compact: 'flex-col justify-between gap-0.5 overflow-hidden rounded-md border px-2 py-1',
   minimal: 'items-center justify-center rounded-sm border-2',
 }
 
@@ -490,11 +498,15 @@ const LinkEdgeView = memo(function LinkEdgeView({ id, data }: EdgeProps<LinkFlow
   )
 })
 
-/** An empty column's drop hint: its words where there is room for them; on a minimal Map, the dashed box alone. */
+/**
+ * An empty column's drop hint: plain words on the flow's background, no box around them (only nodes and the floating
+ * buttons are framed); on a minimal Map, no room for words, so nothing to see.
+ */
 function HintNodeView({ data }: NodeProps<HintFlowNode>) {
   return (
     <p
-      className="text-muted-foreground flex h-full items-center justify-center overflow-hidden rounded-md border border-dashed p-1 text-center text-[11px] leading-tight"
+      className="text-muted-foreground flex h-full items-center justify-center overflow-hidden p-1 text-center leading-tight"
+      style={{ fontSize: TEXT[data.step].small }}
       aria-label={HINT_SAID}
       data-map-column-hint={data.column}
     >

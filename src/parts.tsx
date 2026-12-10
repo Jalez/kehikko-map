@@ -127,7 +127,7 @@ function HeldRow({ said, className, children, ...data }: { said: string; classNa
           tabIndex={0}
           role="img"
           aria-label={said}
-          className={`focus-visible:ring-ring inline-flex h-4 items-center gap-0.5 rounded-sm px-0.5 text-[10px] leading-none tabular-nums outline-none focus-visible:ring-2 ${className ?? ''}`}
+          className={`focus-visible:ring-ring inline-flex h-[1.25em] items-center gap-0.5 rounded-sm px-0.5 leading-none tabular-nums outline-none focus-visible:ring-2 ${className ?? ''}`}
           {...data}
         >
           {children}
@@ -149,7 +149,7 @@ export function HeldChips({ node }: { node: MapNode }) {
   const held = useMemo(() => heldOf(rows ?? []), [rows])
   if (!held.shown.length) return null
   return (
-    <ul className="flex w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5" aria-label={`What ${node.name} holds`} data-map-held={node.key}>
+    <ul className="flex w-full min-w-0 items-center gap-x-1.5 overflow-hidden" aria-label={`What ${node.name} holds`} data-map-held={node.key}>
       {held.shown.map((row) => (
         <li key={`${row.repo} ${row.kind} ${row.number}`} className="min-w-0">
           <HeldItem row={row} />
@@ -219,7 +219,7 @@ export function StateBadge({ node, waiting }: { node: MapNode; waiting: readonly
   const shown: SpaceState = badge.label === 'Blocked' ? 'blocked' : node.state
   const Icon = ICONS[shown]
   return (
-    <Badge variant={BADGE_VARIANT[badge.tone]} title={badge.title} data-state-badge={shown} className={`max-w-full shrink ${badge.tone === 'quiet' && shown !== 'blocked' ? 'text-muted-foreground' : ''}`}>
+    <Badge variant={BADGE_VARIANT[badge.tone]} title={badge.title} data-state-badge={shown} className={`max-w-full min-w-0 shrink text-[length:inherit] ${badge.tone === 'quiet' && shown !== 'blocked' ? 'text-muted-foreground' : ''}`}>
       <Icon aria-hidden />
       <span className="truncate">{badge.label}</span>
     </Badge>
@@ -253,7 +253,8 @@ export function NodeButtons({ node, waiting, compact = false }: { node: MapNode;
   const actions = actionsOf(node.state, acts.started(node), locked).filter((action) => !compact || action !== 'open')
   const held = badgeOf(node, waiting).title
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-1">
+    /* One row, never wrapped: the chip, last, is what gives way (cut, whole in its tooltip). */
+    <div className="flex min-w-0 flex-1 items-center gap-1">
       {locked ? (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -304,7 +305,7 @@ function KehikkoChip({ node }: { node: MapNode }) {
         <Button
           size="sm"
           variant="ghost"
-          className="nodrag nopan text-muted-foreground h-6 max-w-full min-w-0 gap-1 px-1.5 text-[11px] font-normal"
+          className="nodrag nopan text-muted-foreground h-6 max-w-full min-w-0 shrink gap-1 px-1.5 text-[length:inherit] font-normal"
           aria-label={node.kehikko ? `${said}. ${kehikkoSaid(node.kehikko)}` : said}
           data-map-action="open"
           data-map-kehikko={node.kehikko?.key ?? ''}

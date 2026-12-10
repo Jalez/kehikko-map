@@ -189,6 +189,14 @@
   * {
     border-color: var(--border);
   }
+  /* The page is the Map and nothing around it: the flow fills the frame exactly, no margin, no frame of its own. */
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+  }
   html,
   body {
     background: var(--background);

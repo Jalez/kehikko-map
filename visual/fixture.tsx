@@ -20,6 +20,7 @@ import { HELD, LINKS, STATES, TREE, TREE_SECTIONED, catalog, trackerRow } from '
  *                    the rest waiting. `agent-menu` and `connect` are the same Map, for the shots that open a line's menu
  *                    and draw a link.
  *   ?case=unlinked   eight sub-spaces, none linked: the one line on how to link them, above the nodes.
+ *   ?case=long       long names and summaries, and spaces with neither: every node as tall, names cut at two lines.
  *   ?case=empty      a space with no sub-spaces: one line and the next step, nothing else.
  *   ?case=running    Build not started; the shot presses Start, and the work it started runs: Stop.
  *   ?case=blocked    inside Build: API needs you, UI waits for API.
@@ -43,6 +44,18 @@ document.documentElement.classList.toggle('light', !dark)
 function unlinkedMap(): MapRead {
   const tree = ['research', 'design', 'api', 'ui', 'tests', 'docs', 'beta', 'launch'].map((id) => ({ id, name: id[0]!.toUpperCase() + id.slice(1), children: [] }))
   const states = tree.map((one) => ({ space: [one.id], state: 'idle' as const, why: 'Nobody is on it, and it waits for nothing.', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' }))
+  return mapOf({ tree, finished: [] }, { edges: [], off: null }, { states, root: { parent: null } })
+}
+
+/** Spaces with long names and summaries, and one with neither: what made a node tall up to 0.1.9. */
+function longMap(): MapRead {
+  const tree = [
+    { id: 'research', name: 'Research into how people actually read long maps of their work', summary: 'What readers need from a map, from five interviews', children: [] },
+    { id: 'design', name: 'Design', summary: 'Wireframes and the copy for every screen', children: [] },
+    { id: 'build', name: 'Build the whole thing end to end, with its tests and its documentation', children: [] },
+    { id: 'ship', name: 'Ship', children: [] },
+  ]
+  const states = tree.map((one) => ({ space: [one.id], state: 'idle' as const, why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' }))
   return mapOf({ tree, finished: [] }, { edges: [], off: null }, { states, root: { parent: null } })
 }
 
@@ -79,7 +92,7 @@ function Fixture() {
       read: () =>
         busy
           ? Promise.reject(new HostRefused({ reason: 'silent', error: 'The host was asked spaces.tree and had not answered 12 seconds later.' }))
-          : Promise.resolve(which === 'unlinked' ? unlinkedMap() : CATALOG ? catalog('Needs the tool list') : SECTIONS ? mapOf(TREE_SECTIONED, LINKS, STATES) : withBuild(build)),
+          : Promise.resolve(which === 'unlinked' ? unlinkedMap() : which === 'long' ? longMap() : CATALOG ? catalog('Needs the tool list') : SECTIONS ? mapOf(TREE_SECTIONED, LINKS, STATES) : withBuild(build)),
       link: () => Promise.resolve({ outcome: 'unchanged', why: '', key: null }),
       sections: () => Promise.resolve({ outcome: 'unchanged', why: '', section: null, sections: [] }),
       open: () => Promise.resolve(null),

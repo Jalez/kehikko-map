@@ -7,6 +7,7 @@ import {
   mapSpaces,
   sectionOf,
   skillCommand,
+  summaryRead,
   type ContextAgent,
   type ParentMark,
   type ServicesCallResult,
@@ -55,6 +56,8 @@ export interface MapNode {
   /** Its path of ids, root first. */
   path: string[]
   name: string
+  /** What it provides, in at most ten words (protocol 2.159.0, `spaces.tree`); null for a space that has none. */
+  summary: string | null
   /** The one kehikko the space uses (its own, or the one above it); null when the host does not say. */
   kehikko: SpaceKehikko | null
   state: SpaceState
@@ -126,6 +129,7 @@ export function mapOf(
       key,
       path,
       name: node.name || node.id,
+      summary: summaryRead(node.summary),
       kehikko: node.kehikko ?? null,
       state: row.state as SpaceState,
       why: row.why,
@@ -493,7 +497,7 @@ export const kehikkoSaid = (kehikko: SpaceKehikko): string =>
  * longer shows), the host's why, its kehikko, and its sub-spaces.
  */
 export function nodeSaid(node: MapNode, waiting: readonly Pick<MapNode, 'name'>[] = []): string {
-  return [node.name, badgeOf(node, waiting).label, waiting.length ? blockedSaid(waiting) : '', node.why, node.kehikko ? kehikkoSaid(node.kehikko) : '', childrenSaid(node)].filter(Boolean).join(', ')
+  return [node.name, node.summary ?? '', badgeOf(node, waiting).label, waiting.length ? blockedSaid(waiting) : '', node.why, node.kehikko ? kehikkoSaid(node.kehikko) : '', childrenSaid(node)].filter(Boolean).join(', ')
 }
 
 /**
