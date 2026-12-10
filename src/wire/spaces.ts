@@ -4,15 +4,18 @@ import {
   serviceCalled,
   spacesLinkResult,
   spacesLinksResult,
+  spacesSectionsResult,
   spacesStatesResult,
   spacesTreeResult,
   trackerReadingResult,
   type ServicesCallResult,
   type SpacesLinkResult,
+  type SpacesSectionsResult,
   type TrackerRow,
 } from 'kehikot-module-protocol'
 
 import { gotoParams, mapOf, nodeKey, startBody, stopBody, type LinkCall, type MapNode, type MapRead } from '@/map'
+import type { SectionCall } from '@/sections'
 
 import type { Host } from './use-kehikot'
 
@@ -31,6 +34,8 @@ export interface Spaces {
    */
   read(space: readonly string[], stamp: string): Promise<MapRead>
   link(call: LinkCall): Promise<SpacesLinkResult>
+  /** One edit of a space's sections, or of which section a sub-space is in (`spaces.sections`, 2.158.0): the person's press. */
+  sections(call: SectionCall): Promise<SpacesSectionsResult>
   /** Go to a space on the canvas: null when moved, else the sentence why not. */
   open(path: readonly string[]): Promise<string | null>
   /** Start agent work in a space: Kehikot asks the person which agent, and whether, in its own dialog. */
@@ -61,6 +66,9 @@ export function spacesOf(request: Host['request']): Spaces {
     },
     async link(call) {
       return spacesLinkResult.parse(await request('spaces.link', { ...call }))
+    },
+    async sections(call) {
+      return spacesSectionsResult.parse(await request('spaces.sections', { ...call }))
     },
     async open(path) {
       const params = gotoParams(path)

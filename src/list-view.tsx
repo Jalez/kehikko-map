@@ -3,22 +3,49 @@ import { useMemo, useState } from 'react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { edgeSaid, flowOrder, neighboursOf, nodeSaid, subStatesSaid, type FlowEdge, type MapNode } from '@/map'
 import { EdgeMenuItems, EdgeTagWords, HeldChips, NodeButtons, NodeMenuItems, StateBadge, useActs } from '@/parts'
+import { AddSection, SectionHead } from '@/section-head'
+import { columnSaid, columnsOf } from '@/sections'
 
 /**
  * The same Map as an ordered list, first to last in the order of its chain: the view for a narrow container, the
  * keyboard and a screen reader. Each sub-space says in words what the canvas draws — what it waits for and what it
  * shares work with, each line a button to that line's menu — and offers the same name menu and buttons as its node.
+ * In a space with sections, one group per section, as the canvas has one column each, with the same header and menu.
  */
 export function ListView({ nodes, edges }: { nodes: readonly MapNode[]; edges: readonly FlowEdge[] }) {
+  const acts = useActs()
   const order = useMemo(() => flowOrder(nodes, edges).map((one) => one.node), [nodes, edges])
-  return (
-    <ol className="flex min-w-0 flex-col gap-1.5" aria-label="Sub-spaces, first to last" data-map-list>
-      {order.map((node) => (
+  const columns = useMemo(() => columnsOf(order, acts.sections), [order, acts.sections])
+  const list = (shown: readonly MapNode[], label: string) => (
+    <ol className="flex min-w-0 flex-col gap-1.5" aria-label={label} data-map-list>
+      {shown.map((node) => (
         <li key={node.key}>
           <ListItem node={node} nodes={nodes} edges={edges} siblings={order} />
         </li>
       ))}
     </ol>
+  )
+  if (!columns) {
+    return (
+      <div className="flex min-w-0 flex-col gap-2">
+        {list(order, 'Sub-spaces, first to last')}
+        <AddSection />
+      </div>
+    )
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-3" data-map-sections>
+      {columns.map((column) => (
+        <section key={column.key} className="flex min-w-0 flex-col gap-1.5" data-map-column={column.key}>
+          <SectionHead column={column} />
+          {column.nodes.length ? (
+            list(column.nodes, `${columnSaid(column.section)}, first to last`)
+          ) : (
+            <p className="text-muted-foreground text-[11px]">No sub-spaces yet. A sub-space’s menu moves it here.</p>
+          )}
+        </section>
+      ))}
+    </div>
   )
 }
 

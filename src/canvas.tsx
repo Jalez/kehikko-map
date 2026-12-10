@@ -21,9 +21,11 @@ import { createContext, memo, useContext, useId, useMemo, useState } from 'react
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-protocol/client/ui'
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { LABEL_MAX, NODE, labelSize, layoutOf, type Direction, type Point } from '@/layout'
+import { COLUMN, FIT_ROOM, LABEL_MAX, NODE, READABLE_ZOOM, columnAt, columnsLayoutOf, labelSize, layoutOf, type Direction, type Point } from '@/layout'
 import { connectChoices, edgeSaid, edgeTags, edgeTold, flowOrder, neighboursOf, nodeSaid, subStatesSaid, type FlowEdge, type MapNode } from '@/map'
 import { EdgeMenuItems, EdgeTagWords, HeldChips, NodeButtons, NodeMenuItems, StateBadge, useActs } from '@/parts'
+import { AddSection, SectionHead } from '@/section-head'
+import { columnsOf, sectionCall } from '@/sections'
 
 /**
  * One space's Map as a flow canvas (React Flow): its sub-spaces as nodes where `layout.ts` puts them, every line
@@ -34,12 +36,15 @@ import { EdgeMenuItems, EdgeTagWords, HeldChips, NodeButtons, NodeMenuItems, Sta
  * The person links two spaces by dragging from one node's handle to another's (or clicking one handle, then the
  * other), then picks the kind in a small menu; a line's own menu (a click on it or its label) keeps or takes back an
  * agent's line. A node's name opens its menu (Enter, or a click); a double click goes into it. Nodes are tabbed
- * through in the order of their chain. The canvas fits the whole Map once, when a space is shown, and never moves
+ * through in the order of their chain. In a space with sections, each is a column with its header (`SectionHead`), and
+ * dragging a node into another column puts it in that section (its menu does the same). The canvas fits the whole Map once, when a space is shown, and never moves
  * again on its own: zoom, pan and Fit are the person's.
  */
 
 type SpaceData = { node: MapNode; after: MapNode[]; siblings: MapNode[]; direction: Direction }
 type SpaceFlowNode = Node<SpaceData, 'space'>
+/** An empty section's drop hint: a node, so that a fit (the first one, and Fit) takes in every column. */
+type HintFlowNode = Node<{ column: string }, 'hint'>
 type LinkData = { edge: FlowEdge; path: string; label: Point }
 type LinkFlowEdge = Edge<LinkData, 'link'>
 
@@ -47,7 +52,7 @@ type LinkFlowEdge = Edge<LinkData, 'link'>
 const OpenLine = createContext<{ open: string | null; set(key: string | null): void }>({ open: null, set: () => {} })
 
 /** How far a fit leaves room around the Map, and how far it may zoom: never past 1, never so far out that a node cannot be read. */
-export const FIT = { padding: 0.12, maxZoom: 1, minZoom: 0.5 } as const
+export const FIT = { padding: FIT_ROOM / 2, maxZoom: 1, minZoom: READABLE_ZOOM } as const
 
 /** What the canvas's controls and handles say to a screen reader (React Flow's own words, made ours). */
 const ARIA = {
@@ -72,37 +77,56 @@ export function FlowCanvas({
   const [open, setOpen] = useState<string | null>(null)
   const [pending, setPending] = useState<{ from: MapNode; to: MapNode } | null>(null)
 
-  /* The chain's order is the tab order; the layout keeps it among equals. */
+  /* The chain's order is the tab order; the layout keeps it among equals. In a space with sections, one column each. */
   const order = useMemo(() => flowOrder(nodes, edges).map((one) => one.node), [nodes, edges])
-  const layout = useMemo(
+  const columns = useMemo(() => columnsOf(order, acts.sections), [order, acts.sections])
+  const flows: Direction = columns ? 'TB' : direction
+  const layout = useMemo(() => {
+    const lines = edges.map((edge) => ({ key: edge.key, from: edge.from, to: edge.to, kind: edge.kind, label: labelSize(edgeSaid(edge, acts.names), edgeTags(edge).length, edge.carried ? null : edge.why) }))
+    return columns ? columnsLayoutOf(columns, lines) : { ...layoutOf(order, lines, direction), columns: [] }
+  }, [order, columns, edges, direction, acts.names])
+  /* A node being dragged to another column: where the pointer has it, until it is let go and goes back to the layout. */
+  const [dragged, setDragged] = useState<{ key: string; at: Point } | null>(null)
+  const hints = useMemo<HintFlowNode[]>(
     () =>
-      layoutOf(
-        order,
-        edges.map((edge) => ({ key: edge.key, from: edge.from, to: edge.to, kind: edge.kind, label: labelSize(edgeSaid(edge, acts.names), edgeTags(edge).length, edge.carried ? null : edge.why) })),
-        direction,
+      layout.columns.flatMap((column) =>
+        columns?.find((one) => one.key === column.key)?.nodes.length === 0
+          ? [{ id: `hint:${column.key}`, type: 'hint' as const, position: { x: column.x, y: COLUMN.head }, width: column.width, height: NODE.height, draggable: false, connectable: false, selectable: false, focusable: false, data: { column: column.key } }]
+          : [],
       ),
-    [order, edges, direction, acts.names],
+    [layout, columns],
   )
-  const flowNodes = useMemo<SpaceFlowNode[]>(
-    () =>
-      order.map((node) => {
-        const at = layout.nodes.get(node.key)!
+  const flowNodes = useMemo<(SpaceFlowNode | HintFlowNode)[]>(
+    () => [
+      ...hints,
+      ...order.map((node): SpaceFlowNode => {
+        const at = dragged?.key === node.key ? dragged.at : layout.nodes.get(node.key)!
         return {
           id: node.key,
           type: 'space',
           position: at,
           width: NODE.width,
           height: NODE.height,
-          draggable: false,
+          draggable: columns !== null,
           selectable: false,
           focusable: false,
           /* Fixed handles, so the lines are drawn without measuring the nodes. */
-          handles: handlesFor(direction),
-          data: { node, after: neighboursOf(node, nodes, edges).after, siblings: order, direction },
+          handles: handlesFor(flows),
+          data: { node, after: neighboursOf(node, nodes, edges).after, siblings: order, direction: flows },
         }
       }),
-    [order, layout, direction, nodes, edges],
+    ],
+    [hints, order, layout, flows, columns, dragged, nodes, edges],
   )
+  const onNodeDrag = (_event: unknown, flowNode: SpaceFlowNode | HintFlowNode) => setDragged({ key: flowNode.id, at: flowNode.position })
+  /* Let go over another column: the sub-space is put in that section (`spaces.sections` place); the Map redraws from what the host says. */
+  const onNodeDragStop = (_event: unknown, flowNode: SpaceFlowNode | HintFlowNode) => {
+    setDragged(null)
+    if (flowNode.type !== 'space') return
+    const column = columns && columnAt(layout.columns, flowNode.position.x + NODE.width / 2)
+    const section = column ? (columns.find((one) => one.key === column)?.section?.id ?? null) : undefined
+    if (section !== undefined && section !== flowNode.data.node.section) acts.section(sectionCall.place(flowNode.data.node, section))
+  }
   const flowEdges = useMemo<LinkFlowEdge[]>(
     () =>
       edges.flatMap((edge) => {
@@ -123,7 +147,7 @@ export function FlowCanvas({
 
   return (
     <OpenLine.Provider value={{ open, set: setOpen }}>
-      <div className="relative h-full min-h-0 w-full" data-map-canvas data-map-direction={direction}>
+      <div className="relative h-full min-h-0 w-full" data-map-canvas data-map-direction={flows} data-map-columns={columns ? columns.length : undefined}>
         <ReactFlow
           nodes={flowNodes}
           edges={flowEdges}
@@ -136,7 +160,10 @@ export function FlowCanvas({
           autoPanOnNodeFocus={false}
           minZoom={0.25}
           maxZoom={2}
-          nodesDraggable={false}
+          /* Only in columns: dragging a node puts it in another section. Its buttons and name are `nodrag`. */
+          nodesDraggable={columns !== null}
+          onNodeDrag={onNodeDrag}
+          onNodeDragStop={onNodeDragStop}
           nodesFocusable={false}
           edgesFocusable={false}
           elementsSelectable={false}
@@ -149,7 +176,19 @@ export function FlowCanvas({
           onEdgeClick={(_event, edge) => setOpen(edge.id)}
           ariaLabelConfig={ARIA}
         >
-          <ZoomControls />
+          <ZoomControls adding={columns === null} />
+          {columns ? (
+            <ViewportPortal>
+              {layout.columns.map((column) => {
+                const one = columns.find((each) => each.key === column.key)!
+                return (
+                  <div key={column.key} className="pointer-events-auto absolute" style={{ transform: `translate(${column.x}px, 0px)`, width: column.width }} data-map-column={column.key}>
+                    <SectionHead column={one} />
+                  </div>
+                )
+              })}
+            </ViewportPortal>
+          ) : null}
           {pending && choices && at ? (
             <ViewportPortal>
               <div className="absolute" style={{ transform: `translate(${at.x}px, ${at.y}px)` }}>
@@ -185,8 +224,11 @@ function handlesFor(direction: Direction) {
   ]
 }
 
-/** Zoom in, zoom out and fit the whole Map: the person's own moves of the view, labelled, with a tooltip each. */
-function ZoomControls() {
+/**
+ * Zoom in, zoom out and fit the whole Map: the person's own moves of the view, labelled, with a tooltip each. In a
+ * space with no sections yet, Add a section under them (`adding`); once there are some, each column's menu adds more.
+ */
+function ZoomControls({ adding }: { adding: boolean }) {
   const flow = useReactFlow()
   const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
   const duration = still ? 0 : 200
@@ -207,6 +249,7 @@ function ZoomControls() {
           <TooltipContent side="left">{label}</TooltipContent>
         </Tooltip>
       ))}
+      {adding ? <AddSection icon /> : null}
     </Panel>
   )
 }
@@ -348,5 +391,13 @@ const LinkEdgeView = memo(function LinkEdgeView({ id, data }: EdgeProps<LinkFlow
   )
 })
 
-const NODE_TYPES: NodeTypes = { space: SpaceNodeView as NodeTypes[string] }
+function HintNodeView({ data }: NodeProps<HintFlowNode>) {
+  return (
+    <p className="text-muted-foreground flex h-full items-center justify-center rounded-md border border-dashed p-2 text-center text-[11px]" data-map-column-hint={data.column}>
+      Drag a sub-space here, or use its menu.
+    </p>
+  )
+}
+
+const NODE_TYPES: NodeTypes = { space: SpaceNodeView as NodeTypes[string], hint: HintNodeView as NodeTypes[string] }
 const EDGE_TYPES: EdgeTypes = { link: LinkEdgeView as EdgeTypes[string] }

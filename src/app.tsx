@@ -8,7 +8,7 @@ import { Button } from 'kehikot-module-protocol/client/ui'
 import { FlowCanvas, dashOf } from '@/canvas'
 import { HeaderMenus } from '@/components/header-menus'
 import { headerItems, placePressed, pressed, type Place, type Showing, type View } from '@/header'
-import { directionFor, type Direction } from '@/layout'
+import { columnsFit, directionFor, type Direction } from '@/layout'
 import { ListView } from '@/list-view'
 import {
   KIND_SAID,
@@ -33,6 +33,7 @@ import {
   type MapRead,
 } from '@/map'
 import { Acts, type MapActs } from '@/parts'
+import { columnsOf, type SectionCall } from '@/sections'
 import { spacesOf, type Spaces } from '@/wire/spaces'
 import { useKehikot, type Host } from '@/wire/use-kehikot'
 
@@ -49,7 +50,9 @@ type PlaceActs = { up(depth: number): void; open(): void }
  */
 export function App() {
   const [showing, setShowing] = useState<Showing>('all')
-  const [view, setView] = useState<View>('canvas')
+  /* The view the person picked, or null: the Map picks (the list when a space's columns do not fit); `drawn` is the one shown. */
+  const [view, setView] = useState<View | null>(null)
+  const [drawn, setDrawn] = useState<View>('canvas')
   /* The spaces above the Map's, only while it shows one the canvas is not in; the Map reports it, a press acts on it. */
   const [place, setPlace] = useState<Place>(null)
   const acts = useRef<PlaceActs | null>(null)
@@ -71,10 +74,10 @@ export function App() {
     [place],
   )
   const host = useKehikot({ onPress: press })
-  const items = useMemo(() => headerItems(showing, place, view), [showing, place, view])
+  const items = useMemo(() => headerItems(showing, place, drawn), [showing, place, drawn])
   const { header } = host
   useEffect(() => header(items), [header, items])
-  return <Screen host={host} items={items} showing={showing} view={view} onPress={press} onPlace={setPlace} acts={acts} />
+  return <Screen host={host} items={items} showing={showing} view={view} onView={setDrawn} onPress={press} onPlace={setPlace} acts={acts} />
 }
 
 /** Everything drawn, from a plain `Host`, so a test draws it with a made-up context and a fake `Spaces`. */
@@ -83,7 +86,8 @@ export function Screen({
   spaces,
   items = headerItems('all'),
   showing = 'all',
-  view = 'canvas',
+  view = null,
+  onView,
   onPress = () => {},
   onPlace,
   acts,
@@ -92,7 +96,10 @@ export function Screen({
   spaces?: Spaces
   items?: HeaderItem[]
   showing?: Showing
-  view?: View
+  /** The view the person picked; null lets the Map pick: the list where a space's columns would not fit, else the canvas. */
+  view?: View | null
+  /** Told the view shown whenever it changes, for the header's switch to say it. */
+  onView?: (view: View) => void
   onPress?: (press: Press) => void
   /** Told the spaces above the Map's whenever it shows a space the canvas is not in (null when it does not). */
   onPlace?: (place: Place) => void
@@ -104,6 +111,12 @@ export function Screen({
   const cover = coverFor({ ...host, server }, { project: true })
   const { request } = host
   const asks = useMemo(() => spaces ?? spacesOf(request), [spaces, request])
+  /* Columns too wide for the container at a readable zoom (the Map says so): the list, grouped by section, unless the person picked. */
+  const [narrow, setNarrow] = useState(false)
+  const shown: View = view ?? (narrow ? 'list' : 'canvas')
+  useEffect(() => {
+    onView?.(shown)
+  }, [onView, shown])
 
   return (
     <div className="flex h-screen min-w-0 flex-col text-sm">
@@ -117,7 +130,7 @@ export function Screen({
         {cover ? (
           <Cover state={cover} name="Map" onRetry={() => setAgain((n) => n + 1)} />
         ) : (
-          <SpacesMap key={`${host.projectPath}:${again}`} host={host} spaces={asks} showing={showing} view={view} onPlace={onPlace} acts={acts} />
+          <SpacesMap key={`${host.projectPath}:${again}`} host={host} spaces={asks} showing={showing} view={shown} onNarrow={setNarrow} onPlace={onPlace} acts={acts} />
         )}
       </main>
     </div>
@@ -140,6 +153,7 @@ function SpacesMap({
   spaces,
   showing,
   view,
+  onNarrow,
   onPlace,
   acts,
 }: {
@@ -147,6 +161,8 @@ function SpacesMap({
   spaces: Spaces
   showing: Showing
   view: View
+  /** Told whether the space shown has columns that do not fit its width at a readable zoom (`columnsFit`). */
+  onNarrow?: (narrow: boolean) => void
   onPlace?: ((place: Place) => void) | undefined
   acts?: MutableRefObject<PlaceActs | null> | undefined
 }) {
@@ -199,6 +215,30 @@ function SpacesMap({
   const lines = useMemo(() => drawnEdges(shown, flow.edges), [shown, flow])
 
   /*
+   * The Map's width, measured as it changes (0 before it is laid out, which decides nothing), and whether this space's
+   * columns fit it at a zoom where a node can be read. When they do not, the page shows the list unless the person picked.
+   */
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const at = region.current
+    if (!at) return
+    setWidth(at.clientWidth)
+    if (typeof ResizeObserver !== 'function') return
+    const watch = new ResizeObserver(() => setWidth(at.clientWidth))
+    watch.observe(at)
+    return () => watch.disconnect()
+  }, [])
+  const narrow = useMemo(() => {
+    const columns = columnsOf(shown, flow.sections)
+    /* A line's label adds height between ranks, never width: its size is left out. */
+    const ranked = lines.map((line) => ({ key: line.key, from: line.from, to: line.to, kind: line.kind, label: { width: 0, height: 0 } }))
+    return width > 0 && columns !== null && !columnsFit(columns, ranked, width)
+  }, [shown, lines, flow.sections, width])
+  useEffect(() => {
+    onNarrow?.(narrow)
+  }, [onNarrow, narrow])
+
+  /*
    * What each node shown holds of the trackers: asked for the nodes shown, again when the host's reading moves
    * (`trackerAt`), never on a timer. An answer for nodes no longer shown is dropped.
    */
@@ -244,6 +284,15 @@ function SpacesMap({
       setNote({ text: failureSaid('change the link', error), alert: true })
     }
   }
+  const editSections = async (call: SectionCall) => {
+    try {
+      const done = await spaces.sections(call)
+      setNote(done.outcome === 'declined' ? { text: declinedSaid(done.why), alert: true } : null)
+      if (done.outcome === 'changed') void load()
+    } catch (error) {
+      setNote({ text: failureSaid('change the sections', error), alert: true })
+    }
+  }
   const openHere = async () => {
     try {
       const why = await spaces.open(flow.at)
@@ -281,18 +330,21 @@ function SpacesMap({
     return () => { acts.current = null }
   })
   /* What a press on a node or a line does: the handlers as of this draw, read when pressed, so the canvas's nodes and lines are not drawn again for a new handler. */
-  const handlers = useRef({ onAction, go, edit })
-  handlers.current = { onAction, go, edit }
+  const handlers = useRef({ onAction, go, edit, editSections })
+  handlers.current = { onAction, go, edit, editSections }
   const mapActs = useMemo<MapActs>(
     () => ({
       action: (node, action) => void handlers.current.onAction(node, action),
       into: (node) => handlers.current.go(node.path),
       link: (call) => void handlers.current.edit(call),
+      section: (call) => void handlers.current.editSections(call),
       started: (node) => started.has(node.key),
       names,
       held,
+      at: flow.at,
+      sections: flow.sections,
     }),
-    [names, started, held],
+    [names, started, held, flow],
   )
   const empty = flow.nodes.length === 0 && flow.finished.length === 0
   /* A note said of a node is gone once that node's state moves on (the work it asked for began, or ended). */

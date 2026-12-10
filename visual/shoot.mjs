@@ -32,10 +32,13 @@ async function answer(route) {
 }
 
 const WIDTHS = [380, 280, 200]
+/* A wide container, for the shots of a space's columns: at the widths above they do not fit, and the Map shows the list. */
+const WIDE = 1100
 const THEMES = ['light', 'dark']
 /*
  * `press`: what the shot presses first (a selector), as the person would; `drag`: from one selector to another with
  * the mouse, as the person draws a link; then it waits for `wait`. `lines`: how many lines the canvas must draw.
+ * `widths`: the widths it is taken at, when not `WIDTHS`.
  */
 const CASES = [
   { name: 'linked', query: 'case=linked', wait: '[data-map-label]', lines: 3 },
@@ -51,6 +54,10 @@ const CASES = [
   { name: 'running', query: 'case=running', press: '[data-map-node="build"] [data-map-action="start"]', wait: '[data-map-node="build"] [data-map-action="stop"]', lines: 3 },
   { name: 'blocked', query: 'case=blocked', wait: '[data-map-node="build/ui"] [data-state-badge="blocked"]', lines: 1 },
   { name: 'list', query: 'case=linked&view=list', wait: '[data-map-list]' },
+  /* The Map picks the list grouped by section where the columns would be cut off: never a cut column. */
+  { name: 'sections-narrow', query: 'case=sections', wait: '[data-map-sections] [data-map-column="section:later"]' },
+  { name: 'sections', query: 'case=sections', wait: '[data-map-canvas] [data-map-column="section:later"]', lines: 3, widths: [WIDE] },
+  { name: 'section-menu', query: 'case=section-menu', press: '[data-map-column-menu="section:make"]', wait: '[data-map-column-items="section:make"]', lines: 3, widths: [WIDE] },
   { name: 'unlinked', query: 'case=unlinked&agent=1', wait: '[data-map-next-step="unlinked"]' },
   { name: 'empty', query: 'case=empty', wait: '[data-map-next-step="empty"]' },
   { name: 'error', query: 'case=error', press: '[data-map-node="build"] [data-map-action="start"]', wait: '[data-map-read-failed]' },
@@ -90,8 +97,9 @@ const browser = await chromium.launch()
 const wrong = []
 try {
   for (const theme of THEMES) {
-    for (const width of WIDTHS) {
+    for (const width of [...WIDTHS, WIDE]) {
       for (const shot of CASES) {
+        if (!(shot.widths ?? WIDTHS).includes(width)) continue
         const context = await browser.newContext({ viewport: { width, height: 640 }, deviceScaleFactor: 2, colorScheme: theme })
         await context.route(`${origin}**`, answer)
         const page = await context.newPage()

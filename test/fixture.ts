@@ -65,7 +65,24 @@ export const TREE_KEHIKOT: Omit<SpacesTreeResult, 'holds'> = {
       ? { ...node, kehikko: { key: 'wide', name: 'Wide', id: 3, own: true }, children: node.children.map((child) => ({ ...child, kehikko: { key: 'wide', name: 'Wide', id: 3, own: false } })) }
       : { ...node, kehikko: null },
   ),
-  root: { kehikko: { key: 'main', name: 'Main', id: 1, own: true } },
+  root: { kehikko: { key: 'main', name: 'Main', id: 1, own: true }, sections: [] },
+}
+
+/**
+ * 2.158.0: Root's sections, Make, Release and an empty Later: Design in none, Build in Make, Ship in Release, so both
+ * of Root's blocks lines run from one column to the next.
+ */
+export const TREE_SECTIONED: Omit<SpacesTreeResult, 'holds'> = {
+  ...TREE,
+  tree: TREE.tree.map((node) => (node.id === 'build' ? { ...node, section: 'make' } : node.id === 'ship' ? { ...node, section: 'release' } : node)),
+  root: {
+    kehikko: null,
+    sections: [
+      { id: 'make', name: 'Make' },
+      { id: 'release', name: 'Release' },
+      { id: 'later', name: 'Later' },
+    ],
+  },
 }
 
 /**
