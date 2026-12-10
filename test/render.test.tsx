@@ -588,7 +588,7 @@ describe('sections are columns', () => {
       expect(told.at(-1)).toBe('canvas')
     })
     cleanup()
-    await sized(1100, 700, async () => {
+    await sized(1200, 800, async () => {
       render(<Screen host={host()} spaces={fake(undefined, undefined, sectioned)} />)
       await waitFor(() => column('section:later'))
       expect(document.querySelector('[data-map-canvas]')!.getAttribute('data-map-step')).toBe('full')

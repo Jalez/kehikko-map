@@ -34,7 +34,8 @@ export const STEPS: readonly Step[] = ['full', 'compact', 'minimal']
  * their own that could wrap: tall for the worst case, and mostly empty.
  */
 export const SIZE: Record<Step, { width: number; height: number }> = {
-  full: { width: 208, height: 152 },
+  /* Wide enough for the footer at 13 px: "Not started", Start and the chip with a short kehikko name, uncut. */
+  full: { width: 248, height: 152 },
   compact: { width: 160, height: 64 },
   minimal: { width: 28, height: 28 },
 }

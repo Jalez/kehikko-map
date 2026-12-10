@@ -37,7 +37,7 @@ async function answer(route) {
 /* The sizes a container is drawn at: three widths, 640 tall. */
 const SIZES = [380, 280, 200].map((width) => [width, 640])
 /* A wide container, for the shots of a space's columns at full size. */
-const WIDE = [[1100, 700]]
+const WIDE = [[1200, 800]]
 /* The module at sizes from big to tiny: full nodes, compact, minimal, and the one button (`fitOf`). */
 const FITS = [
   [1200, 800],
