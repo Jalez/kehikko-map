@@ -47,8 +47,10 @@ import {
   edgeAbout,
   edgeSaid,
   edgeTags,
+  kehikkoName,
   kehikkoSaid,
   linkCall,
+  NO_KEHIKKO,
   lockedOf,
   needsSaid,
   TAG_SAID,
@@ -268,15 +270,15 @@ export const CONTROL_ICON = 'size-3.5 shrink-0'
 
 /**
  * A node's buttons, as icons with a tooltip each (their accessible name is the whole `actionSaid`): Start where nothing
- * runs and nothing holds it, Stop where work Map started runs, Open always. A held node (`lockedOf`) shows a lock in
+ * runs and nothing holds it, Stop where work Map started runs. A held node (`lockedOf`) shows a lock in
  * Start's place, whose tooltip says what it waits for (`blockedSaid`). A node that needs the person shows a question
  * sign first, whose tooltip says so (`needsSaid`) and whose press goes to the space, where its conversation asks (the
- * same `view.goto` as Open). A compact node shows no Open: its menu has it.
+ * same `view.goto` as Open). No Open: the kehikko chip (`KehikkoChip`) and the menu have it.
  */
-export function NodeButtons({ node, waiting, compact = false }: { node: MapNode; waiting: readonly MapNode[]; compact?: boolean }) {
+export function NodeButtons({ node, waiting }: { node: MapNode; waiting: readonly MapNode[] }) {
   const acts = useActs()
   const locked = lockedOf(node, waiting)
-  const actions = actionsOf(node.state, acts.started(node), locked).filter((action) => !compact || action !== 'open')
+  const actions = actionsOf(node.state, acts.started(node), locked).filter((action) => action !== 'open')
   const held = badgeOf(node, waiting).title
   const needs = needsSaid(node)
   return (
@@ -305,7 +307,6 @@ export function NodeButtons({ node, waiting, compact = false }: { node: MapNode;
         </Tooltip>
       ) : null}
       {actions.map((action) => {
-        if (action === 'open') return <KehikkoChip key={action} node={node} />
         const Icon = ACTION_ICON[action]
         return (
           <Tooltip key={action}>
@@ -330,31 +331,33 @@ export function NodeButtons({ node, waiting, compact = false }: { node: MapNode;
 }
 
 /**
- * Open, as the kehikko the space works in: a quiet chip with the kehikko's icon and name (cut to fit; whole in its
- * tooltip, which also says when it is the kehikko of the space above). A press goes there (`view.goto`, the same Open
- * as the menu's). "Open" where the host sent no kehikko for the space.
+ * The kehikko the space works in, under its summary (0.1.14): a small chip with the kehikko's icon and name ("Unnamed
+ * kehikko" for one with none; cut to fit, whole in its tooltip, which also says when it is the kehikko of the space
+ * above). A press opens the space on it: Open, the same `view.goto` as the menu's. A space the host sent no kehikko for
+ * says "No kehikko", muted and italic; a press still goes to the space, wherever the host opens it.
  */
-function KehikkoChip({ node }: { node: MapNode }) {
+export function KehikkoChip({ node }: { node: MapNode }) {
   const acts = useActs()
-  const name = node.kehikko ? node.kehikko.name || node.kehikko.key : null
-  const said = actionSaid('open', node.name)
+  const said = node.kehikko ? kehikkoSaid(node.kehikko) : `${NO_KEHIKKO} yet.`
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
           size="sm"
           variant="ghost"
-          className={`${CONTROL} h-6 w-auto max-w-full min-w-0 shrink px-1.5 text-[length:inherit]`}
-          aria-label={node.kehikko ? `${said}. ${kehikkoSaid(node.kehikko)}` : said}
+          className={`${CONTROL} -ml-1 h-[1.25em] w-auto max-w-full min-w-0 shrink justify-start self-start px-1 text-[length:inherit] ${node.kehikko ? '' : 'italic'}`}
+          aria-label={`${actionSaid('open', node.name)}. ${said}`}
           data-map-action="open"
           data-map-kehikko={node.kehikko?.key ?? ''}
           onClick={() => acts.action(node, 'open')}
         >
-          <LayoutGrid aria-hidden className={CONTROL_ICON} />
-          <span className="truncate">{name ?? ACTION_LABEL.open}</span>
+          <LayoutGrid aria-hidden className="size-3 shrink-0" />
+          <span className="truncate">{node.kehikko ? kehikkoName(node.kehikko) : NO_KEHIKKO}</span>
         </Button>
       </TooltipTrigger>
-      <TooltipContent className={TIP} collisionPadding={TIP_EDGE}>{node.kehikko ? kehikkoSaid(node.kehikko) : said}</TooltipContent>
+      <TooltipContent className={TIP} collisionPadding={TIP_EDGE} data-map-kehikko-tip={node.key}>
+        {said}
+      </TooltipContent>
     </Tooltip>
   )
 }

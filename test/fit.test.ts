@@ -107,7 +107,7 @@ describe('the Map always fits: every node in view, never smaller than legible, n
     /* Narrow and tall: one column of named tiles down the height (two would have to be drawn smaller). */
     expect(grid({ width: 280, height: 640 })).toMatchObject({ step: 'minimal', columns: 1, rows: 10, zoom: 1 })
     expect(grid({ width: 280, height: 400 })).toMatchObject({ step: 'minimal', columns: 2, rows: 5 })
-    expect(grid({ width: 1200, height: 800 })).toMatchObject({ step: 'full', columns: 3, rows: 4, zoom: 1 })
+    expect(grid({ width: 1200, height: 800 })).toMatchObject({ step: 'full', columns: 4, rows: 3, zoom: 1 })
     for (const area of [{ width: 380, height: 640 }, { width: 600, height: 400 }, { width: 280, height: 640 }]) expect(grid(area).zoom).toBeGreaterThanOrEqual(zoomFloorOf(grid(area).step))
     /* Too small for ten named tiles: the one button. One sub-space alone is a named tile down to a small module. */
     expect(fitOf(ten, [], null, { width: 120, height: 120 })).toBeNull()

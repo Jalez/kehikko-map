@@ -47,7 +47,10 @@ function unlinkedMap(): MapRead {
   return mapOf({ tree, finished: [] }, { edges: [], off: null }, { states, root: { parent: null } })
 }
 
-/** The ten unlinked sub-spaces the person met 0.1.10's letters on: one working, one needing them; half with no summary. */
+/**
+ * The ten unlinked sub-spaces the person met 0.1.10's letters on: one working, one needing them; half with no summary;
+ * kehikkos of their own, one unnamed, some of the space above, and some the host sent none for.
+ */
 function tenMap(): MapRead {
   const names = ['Host', 'Protocol', 'Desktop', 'Agent modules', 'Map', 'Queue', 'Journeys', 'Paper', 'Other modules', 'Issue intake']
   const SUMMARY: Record<string, string> = {
@@ -57,7 +60,15 @@ function tenMap(): MapRead {
     Journeys: 'What has to become true, step by step',
     'Issue intake': 'Turns new issues into placed work',
   }
-  const tree = names.map((name) => ({ id: name.toLowerCase().replace(' ', '-'), name, summary: SUMMARY[name] ?? null, children: [] }))
+  const KEHIKKO: Record<string, { key: string; name: string; id: number; own: boolean }> = {
+    Host: { key: 'host-wide', name: 'Host, wide', id: 2, own: true },
+    Protocol: { key: 'k-7f3a', name: '', id: 4, own: true },
+    Desktop: { key: 'main', name: 'Main', id: 1, own: false },
+    'Agent modules': { key: 'agents', name: 'Agents side by side', id: 5, own: true },
+    Map: { key: 'map-review', name: 'Map review', id: 6, own: true },
+    Journeys: { key: 'main', name: 'Main', id: 1, own: false },
+  }
+  const tree = names.map((name) => ({ id: name.toLowerCase().replace(' ', '-'), name, summary: SUMMARY[name] ?? null, kehikko: KEHIKKO[name] ?? null, children: [] }))
   const states = tree.map((one, index) => ({ space: [one.id], state: index === 1 ? ('working' as const) : index === 3 ? ('you' as const) : ('idle' as const), why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' }))
   return mapOf({ tree, finished: [] }, { edges: [], off: null }, { states, root: { parent: null } })
 }

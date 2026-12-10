@@ -4,7 +4,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { edgeSaid, flowOrder, neighboursOf, nodeSaid, nodeTone, subStatesSaid, waitingFor, type FlowEdge, type MapNode } from '@/map'
 import { NoSummary, NodeMenuContent } from '@/node-menu'
 import type { Page } from '@/tiles'
-import { EdgeMenuItems, EdgeTagWords, HeldChips, NodeButtons, StateBadge, stillMotion, toneClass, useActs } from '@/parts'
+import { EdgeMenuItems, EdgeTagWords, HeldChips, KehikkoChip, NodeButtons, StateBadge, stillMotion, toneClass, useActs } from '@/parts'
 import { AddSection, SectionHead } from '@/section-head'
 import { columnSaid, columnsOf } from '@/sections'
 
@@ -97,6 +97,7 @@ function ListItem({ node, nodes, edges, siblings }: { node: MapNode; nodes: read
           }}
         />
       )}
+      <KehikkoChip node={node} />
       {lines.length ? (
         <ul className="flex min-w-0 flex-col items-start gap-0.5" aria-label={`Links of ${node.name}`}>
           {lines.map((edge) => (
