@@ -289,7 +289,9 @@ describe('sections are columns', () => {
     expect(keys('[data-map-canvas] [data-map-column]', 'data-map-column')).toEqual(['none', 'section:make', 'section:release', 'section:later'])
     expect([...document.querySelectorAll('[data-map-canvas] [data-map-column-name]')].map((one) => one.textContent)).toEqual(['Not in a section', 'Make', 'Release', 'Later'])
     await waitFor(() => expect(document.querySelectorAll('path[data-map-line]')).toHaveLength(3))
-    expect(column('section:later').textContent).toContain('Drag a sub-space here')
+    /* An empty section's hint is a node of its own, so a fit takes in every column; only the empty one has it. */
+    expect(keys('[data-map-canvas] [data-map-column-hint]', 'data-map-column-hint')).toEqual(['section:later'])
+    expect(document.querySelector('[data-map-column-hint="section:later"]')!.textContent).toContain('Drag a sub-space here')
     /* With columns, the toolbar adds none: each column's menu does. */
     expect(document.querySelector('[data-map-add-section]')).toBeNull()
   })
