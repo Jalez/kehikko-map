@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { FIT_ROOM, LEGIBLE_ZOOM, SIZE, STEPS, TEXT, TEXT_FLOOR, columnsLayoutOf, fitOf, layoutOf, roomOf, zoomFloorOf, type Area, type Fit } from '../src/layout.ts'
+import { FIT_ROOM, LEGIBLE_ZOOM, SIZE, STEPS, TEXT, TEXT_FLOOR, columnsLayoutOf, fitOf, gridOf, layoutOf, roomOf, zoomFloorOf, type Area, type Fit } from '../src/layout.ts'
 import { drawnEdges, flowOf, flowOrder, mapOf } from '../src/map.ts'
 import { columnsOf } from '../src/sections.ts'
 import { LINKS, STATES, TREE, TREE_SECTIONED, catalog } from './fixture.ts'
@@ -19,7 +19,7 @@ function inside(fit: Fit, area: Area): string[] {
   const size = SIZE[fit.step]
   const boxes = [
     ...[...fit.layout.nodes].map(([key, at]) => [key, at.x, at.y, size.width, size.height] as const),
-    ...fit.layout.columns.map((column) => [`column ${column.key}`, column.x, 0, column.width, 1] as const),
+    ...fit.layout.columns.map((column) => [`column ${column.key}`, column.x, column.y, column.width, 1] as const),
   ]
   return boxes.flatMap(([key, left, top, width, height]) => {
     const [l, t, r, b] = [x + left * zoom, y + top * zoom, x + (left + width) * zoom, y + (top + height) * zoom]
@@ -85,10 +85,55 @@ describe('the Map always fits: every node in view, never smaller than legible, n
 
   test('a module too small for minimal nodes is the button; one not measured yet gets the full Map at 1', () => {
     const { nodes, lines, columns } = drawn('catalog')
-    expect(fitOf(nodes, lines, columns, { width: 120, height: 120 })!.step).toBe('minimal')
-    expect(fitOf(nodes, lines, columns, { width: 110, height: 110 })).toBeNull()
+    /* Minimal tiles carry their names now (0.1.11), so they need more room than the initials did. */
+    expect(fitOf(nodes, lines, columns, { width: 260, height: 260 })!.step).toBe('minimal')
+    expect(fitOf(nodes, lines, columns, { width: 230, height: 230 })).toBeNull()
     const unmeasured = fitOf(nodes, lines, columns, { width: 0, height: 0 })!
     expect([unmeasured.step, unmeasured.viewport.zoom]).toEqual(['full', 1])
+  })
+
+  test('ten unlinked sub-spaces fill the area as a grid of named nodes at the sizes the person has; the button only when tiny', () => {
+    const ten = ['Host', 'Protocol', 'Desktop', 'Agent modules', 'Map', 'Queue', 'Journeys', 'Paper', 'Other modules', 'Issue intake'].map((name) => ({ key: name }))
+    const grid = (area: Area) => {
+      const fit = fitOf(ten, [], null, area)!
+      const ys = new Set([...fit.layout.nodes.values()].map((at) => at.y))
+      const xs = new Set([...fit.layout.nodes.values()].map((at) => at.x))
+      expect(inside(fit, area)).toEqual([])
+      return { step: fit.step, columns: xs.size, rows: ys.size, zoom: fit.viewport.zoom }
+    }
+    /* Never one long row or column: several rows and columns, at a step whose words are at their floor or above. */
+    expect(grid({ width: 380, height: 640 })).toMatchObject({ step: 'compact', columns: 2, rows: 5 })
+    expect(grid({ width: 600, height: 400 })).toMatchObject({ step: 'compact', columns: 3, rows: 4 })
+    /* Narrow and tall: one column of named tiles down the height (two would have to be drawn smaller). */
+    expect(grid({ width: 280, height: 640 })).toMatchObject({ step: 'minimal', columns: 1, rows: 10, zoom: 1 })
+    expect(grid({ width: 280, height: 400 })).toMatchObject({ step: 'minimal', columns: 2, rows: 5 })
+    expect(grid({ width: 1200, height: 800 })).toMatchObject({ step: 'full', columns: 3, rows: 4, zoom: 1 })
+    for (const area of [{ width: 380, height: 640 }, { width: 600, height: 400 }, { width: 280, height: 640 }]) expect(grid(area).zoom).toBeGreaterThanOrEqual(zoomFloorOf(grid(area).step))
+    /* Too small for ten named tiles: the one button. One sub-space alone is a named tile down to a small module. */
+    expect(fitOf(ten, [], null, { width: 120, height: 120 })).toBeNull()
+    expect(fitOf(ten.slice(0, 1), [], null, { width: 140, height: 80 })!.step).toBe('minimal')
+    expect(fitOf(ten.slice(0, 1), [], null, { width: 100, height: 60 })).toBeNull()
+    /* A grid, row by row in the order given. */
+    expect([...gridOf(ten.slice(0, 5), 2, 'minimal').nodes.values()].map((at) => [at.x, at.y])).toEqual([
+      [4, 4],
+      [124, 4],
+      [4, 52],
+      [124, 52],
+      [4, 100],
+    ])
+  })
+
+  test('sections that do not fit side by side wrap into bands, so a narrow module still has named nodes, not the button', () => {
+    const { nodes, lines, columns } = drawn('sections')
+    const wide = fitOf(nodes, lines, columns, { width: 1200, height: 800 })!
+    expect(new Set(wide.layout.columns.map((column) => column.y)).size).toBe(1)
+    for (const area of [{ width: 380, height: 640 }, { width: 280, height: 640 }]) {
+      const fit = fitOf(nodes, lines, columns, area)!
+      expect(new Set(fit.layout.columns.map((column) => column.y)).size).toBeGreaterThan(1)
+      expect(inside(fit, area)).toEqual([])
+      /* Every line between two columns is still laid out. */
+      expect(fit.layout.lines.size).toBe(wide.layout.lines.size)
+    }
   })
 
   test('the Map stays below the band its notes and buttons float in', () => {
