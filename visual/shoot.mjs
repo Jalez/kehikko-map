@@ -49,7 +49,8 @@ const FITS = [
 ]
 const THEMES = ['light', 'dark']
 /*
- * `press`: what the shot presses first (a selector), as the person would; `focus`: what it moves keyboard focus to;
+ * `press`: what the shot presses first (a selector), as the person would; `into`: what it double-clicks to go into;
+ * `focus`: what it moves keyboard focus to;
  * `drag`: from one selector to another with the mouse, as the person draws a link; then it waits for `wait`.
  * `lines`: how many lines the canvas must draw. `sizes`: the [width, height]s it is taken at, when not `SIZES`.
  */
@@ -59,6 +60,9 @@ const CASES = [
   { name: 'fit-sections', query: 'case=sections', wait: '[data-map-canvas] [data-map-node], [data-map-button]', sizes: FITS.slice(0, 4) },
   { name: 'legend', query: 'case=linked', press: '[data-map-legend-toggle]', wait: '[data-map-legend-panel]', lines: 3, sizes: [[600, 400], SIZES[0]] },
   { name: 'fit-button', query: 'case=linked', focus: '[data-map-button]', wait: '[data-slot="tooltip-content"]', sizes: [[80, 80]] },
+  /* Gone into Build: the up button and the path, top left; at the minimal step the button alone, its tooltip saying the path. */
+  { name: 'drilled', query: 'case=linked', into: '[data-map-open-menu="build"]', wait: '[data-map-back-bar] [data-map-up]', sizes: [[1200, 800], [380, 640]] },
+  { name: 'drilled-narrow', query: 'case=linked', into: '[data-map-open-menu="build"]', focus: '[data-map-up]', wait: '[data-map-up-tip]', sizes: [[120, 120]] },
   { name: 'linked', query: 'case=linked', wait: '[data-map-mid]', lines: 3 },
   { name: 'branched', query: 'case=branched', wait: '[data-map-mid]', lines: 3 },
   { name: 'line-tip', query: 'case=linked', focus: '[data-map-edge]', wait: '[data-map-edge-tip]', lines: 3 },
@@ -134,6 +138,11 @@ try {
           const after = await stood()
           if (after !== before && after.split(' ').at(-1) === before.split(' ').at(-1)) wrong.push(`${shot.name} at ${width}×${height} ${theme}: the press moved the canvas`)
         }
+        if (shot.into) {
+          await page.waitForSelector(shot.into)
+          await page.dblclick(shot.into)
+          await page.waitForSelector('[data-map-back-bar]')
+        }
         if (shot.focus) {
           await page.waitForSelector(shot.focus)
           await page.focus(shot.focus)
@@ -187,12 +196,15 @@ try {
         /* A node's icon controls have one look (`CONTROL`): the lock, Start and Stop the same size and colour, with no
            fill and no border — away from the pointer, which a press leaves on one. */
         await page.mouse.move(0, 0)
+        /* Let the hover leave, and its 150 ms colour transition finish, before reading the colours. */
+        await page.waitForTimeout(250)
         const looks = await page.evaluate(() => {
           const look = (one) => {
             const style = getComputedStyle(one)
             const icon = getComputedStyle(one.querySelector('svg'))
             const box = one.getBoundingClientRect()
-            return [box.width, box.height, style.color, style.backgroundColor, style.borderTopWidth, icon.width, icon.strokeWidth].join(' ')
+            /* To a tenth of a pixel: a zoomed flow places the same box a few millionths apart. */
+            return [box.width.toFixed(1), box.height.toFixed(1), style.color, style.backgroundColor, style.borderTopWidth, icon.width, icon.strokeWidth].join(' ')
           }
           const all = [...document.querySelectorAll('[data-map-node] [data-map-lock], [data-map-node] [data-map-action="start"], [data-map-node] [data-map-action="stop"]')]
           const seen = new Set(all.map(look))

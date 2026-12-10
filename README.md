@@ -35,7 +35,9 @@ Root included.
   with their name in a tooltip. The kehikko's name on a node takes the kehikko
   there. No agent can press Start.
 - **Go in, come back up.** A double click, or "Show its 2 sub-spaces" in a
-  node's menu, shows its own Map; the header's Go menu goes back up and its
+  node's menu, shows its own Map. Its top left then says where you are, each
+  earlier part a button back to it, beside an up button ("Back to …");
+  Backspace or Alt+↑ goes up one level too, as does the header's Go menu. Its
   Open on the kehikko takes the kehikko there; nothing else moves your view.
 - **A list, too.** View › List is the same Map as an ordered list, each link in
   words. Tab and Enter reach every node and line.

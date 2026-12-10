@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { ServicesCallResult, SpacesLinkResult, SpacesSectionsResult } from 'kehikot-module-protocol'
 import { HostRefused } from 'kehikot-module-protocol/client'
 
-import { Screen } from '../src/app.tsx'
+import { Screen, pathOf, upKey } from '../src/app.tsx'
 import { FIXED } from '../src/canvas.tsx'
 import { SIZE, TEXT } from '../src/layout.ts'
 import { CONTROL, CONTROL_ICON } from '../src/parts.tsx'
@@ -423,6 +423,107 @@ describe('a node’s menu and going into it', () => {
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
     fireEvent.click(document.querySelector('[data-map-open-menu="build"]')!, { detail: 2 })
     await waitFor(() => node('build/api'))
+  })
+})
+
+describe('the way back up from a space gone into', () => {
+  /* Root › Support › Tool requests › Forms: three levels to go into and come back up from. */
+  const tree = {
+    tree: [{ id: 'support', name: 'Support', children: [{ id: 'tools', name: 'Tool requests', children: [{ id: 'forms', name: 'Forms', children: [] }] }] }, { id: 'docs', name: 'Docs', children: [] }],
+    finished: [],
+  }
+  const read = () => mapOf(tree, { edges: [], off: null }, { states: [], root: { parent: null } })
+  const into = async (key: string, next: string) => {
+    fireEvent.click(document.querySelector(`[data-map-open-menu="${key}"]`)!, { detail: 2 })
+    await waitFor(() => node(next))
+  }
+
+  test('going in shows “Back to <parent>” and the path; the button goes up one level, a part of the path straight to it; the header’s place follows', async () => {
+    const one = placed()
+    await sized(1200, 800, async () => {
+      render(<Screen host={host()} spaces={fake(undefined, undefined, read)} onPlace={(p) => one.seen.push(p)} acts={one.acts} />)
+      await waitFor(() => node('support'))
+      expect(document.querySelector('[data-map-back-bar]')).toBeNull()
+      await into('support', 'support/tools')
+      await into('support/tools', 'support/tools/forms')
+      const bar = await found('[data-map-back-bar]')
+      expect(bar.textContent).toBe('Root›Support›Tool requests')
+      expect(within(bar).getByRole('heading', { name: 'Tool requests' })).toBeDefined()
+      expect(one.last()).toEqual(['Root', 'Support'])
+      /* The up button, in the node controls' look. */
+      const up = within(bar).getByRole('button', { name: 'Back to Support' })
+      for (const token of CONTROL.split(/\s+/)) expect(up.className.split(/\s+/)).toContain(token)
+      fireEvent.click(up)
+      await waitFor(() => node('support/tools'))
+      expect(document.querySelector('[data-map-back-bar]')!.textContent).toBe('Root›Support')
+      expect(one.last()).toEqual(['Root'])
+      await into('support/tools', 'support/tools/forms')
+      /* Root, straight from two levels down: the bar is gone, the header has no place, and the canvas is still the view. */
+      fireEvent.click(document.querySelector('[data-map-crumb=""]')!)
+      await waitFor(() => node('docs'))
+      expect(document.querySelector('[data-map-back-bar]')).toBeNull()
+      expect(one.last()).toBeNull()
+      expect(document.querySelector('[data-map-canvas]')).not.toBeNull()
+    })
+  })
+
+  test('Backspace, or Alt+↑, in the Map goes up one level; not while typing, not with other modifiers, not at the level the container stands on', async () => {
+    await sized(1200, 800, async () => {
+      render(<Screen host={host()} spaces={fake(undefined, undefined, read)} />)
+      await waitFor(() => node('support'))
+      const map = document.querySelector('[data-map-at]') as HTMLElement
+      fireEvent.keyDown(map, { key: 'Backspace' })
+      expect(map.getAttribute('data-map-at')).toBe('')
+      await into('support', 'support/tools')
+      await into('support/tools', 'support/tools/forms')
+      expect(document.querySelector('[data-map-at]')!.getAttribute('aria-keyshortcuts')).toBe('Backspace Alt+ArrowUp')
+      fireEvent.keyDown(document.querySelector('[data-map-at]')!, { key: 'Backspace', ctrlKey: true })
+      fireEvent.keyDown(document.querySelector('[data-map-at]')!, { key: 'ArrowUp' })
+      expect(document.querySelector('[data-map-at]')!.getAttribute('data-map-at')).toBe('support/tools')
+      fireEvent.keyDown(document.querySelector('[data-map-at]')!, { key: 'Backspace' })
+      await waitFor(() => expect(document.querySelector('[data-map-at]')!.getAttribute('data-map-at')).toBe('support'))
+      fireEvent.keyDown(document.querySelector('[data-map-open-menu="support/tools"]')!, { key: 'ArrowUp', altKey: true })
+      await waitFor(() => expect(document.querySelector('[data-map-at]')!.getAttribute('data-map-at')).toBe(''))
+    })
+    expect(upKey({ key: 'Backspace', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, target: document.createElement('input') })).toBe(false)
+    expect(upKey({ key: 'ArrowUp', altKey: true, ctrlKey: false, metaKey: false, shiftKey: true, target: null })).toBe(false)
+    expect(upKey({ key: 'ArrowUp', altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, target: null })).toBe(true)
+  })
+
+  test('a container that stands below Root: the path starts there, and goes no higher than the header goes', async () => {
+    await sized(1200, 800, async () => {
+      render(<Screen host={host({ space: ['support'] })} spaces={fake(undefined, undefined, read)} />)
+      await waitFor(() => node('support/tools'))
+      expect(document.querySelector('[data-map-back-bar]')).toBeNull()
+      await into('support/tools', 'support/tools/forms')
+      expect((await found('[data-map-back-bar]')).textContent).toBe('Support›Tool requests')
+    })
+    expect(pathOf([{ path: [], name: 'Root' }, { path: ['a'], name: 'A' }, { path: ['a', 'b'], name: 'B' }], 'a').map((one) => one.name)).toEqual(['A', 'B'])
+    expect(pathOf([{ path: [], name: 'Root' }, { path: ['x'], name: 'X' }], 'a').map((one) => one.name)).toEqual(['Root', 'X'])
+  })
+
+  test('at the narrowest step only the up button shows, with the path in its tooltip', async () => {
+    await sized(140, 140, async () => {
+      render(<Screen host={host()} spaces={fake(undefined, undefined, read)} />)
+      await waitFor(() => node('support'))
+      await into('support', 'support/tools')
+      expect(document.querySelector('[data-map-canvas]')!.getAttribute('data-map-step')).toBe('minimal')
+      expect(document.querySelector('[data-map-path]')!.className).toContain('sr-only')
+      const up = await found('[data-map-up]')
+      act(() => up.focus())
+      await waitFor(() => expect(document.querySelector('[data-map-up-tip]')?.textContent).toBe('Back to Root. Here: Root › Support'))
+    })
+  })
+
+  test('the list view has the same bar', async () => {
+    render(<Screen host={host()} spaces={fake(undefined, undefined, read)} view="list" />)
+    await waitFor(() => node('support'))
+    enter(node('support').querySelector('[data-map-open-menu="support"]')!)
+    fireEvent.click(await found('[data-map-node-menu="support"] [data-map-into]'))
+    await waitFor(() => node('support/tools'))
+    expect((await found('[data-map-back-bar]')).textContent).toBe('Root›Support')
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Root' }))
+    await waitFor(() => node('docs'))
   })
 })
 

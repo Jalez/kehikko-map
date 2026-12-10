@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Lock, X, type LucideIcon } from 'lucide-react'
+import { ArrowUp, ChevronDown, ChevronRight, Lock, X, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 
 import type { HeaderItem, PressValue, SpaceState, TrackerRow } from 'kehikot-module-protocol'
@@ -10,7 +10,7 @@ import { HeaderMenus } from '@/components/header-menus'
 import { headerItems, placePressed, pressed, type Place, type Showing, type View } from '@/header'
 import { fitOf, type Area } from '@/layout'
 import { ListView } from '@/list-view'
-import { MARK_ICON, toneClass } from '@/parts'
+import { CONTROL, CONTROL_ICON, MARK_ICON, toneClass } from '@/parts'
 import {
   FLOW_SAID,
   KIND_SAID,
@@ -263,6 +263,8 @@ function SpacesMap({
   const drilled = map !== null && flow.at.join('/') !== followed
   const above = drilled ? flow.crumbs.slice(0, -1) : []
   const aboveKey = above.map((crumb) => crumb.name).join('\u0000')
+  /* Where the Map is, as its back bar says it: from the space the container stands in when the Map went below it, else from Root. */
+  const path = useMemo(() => pathOf(flow.crumbs, followed), [flow.crumbs, followed])
 
   const go = (path: readonly string[]) => {
     setAt([...path])
@@ -361,13 +363,10 @@ function SpacesMap({
    * came of a press, the next step, and what is finished. On the canvas they are a panel inside the flow (the module is
    * the flow, edge to edge); elsewhere, lines above what is shown.
    */
+  const canvas = map !== null && !empty && shown.length > 0 && view === 'canvas'
   const notes = (
     <>
-      {drilled ? (
-        <h2 className="min-w-0 break-words text-xs font-medium" data-map-title>
-          {hereName}
-        </h2>
-      ) : null}
+      {drilled ? <BackBar path={path} parent={flow.crumbs.at(-2)} onGo={go} narrow={canvas && fit?.step === 'minimal'} /> : null}
       {readFail ? <Failure text={readFail} quiet={map !== null} onRetry={() => void load()} /> : null}
       {updating && map !== null && !readFail ? (
         <p className="text-muted-foreground text-xs" role="status" data-map-updating>
@@ -398,14 +397,22 @@ function SpacesMap({
       {area.width === 0 || area.width >= FINISHED_FROM ? <FinishedLine nodes={flow.finished} open={finishedOpen} onOpen={setFinishedOpen} /> : null}
     </>
   )
-  const canvas = map !== null && !empty && shown.length > 0 && view === 'canvas'
 
   return (
     <section
       ref={region}
       tabIndex={-1}
       aria-label={`The Map of ${hereName}`}
+      aria-keyshortcuts={drilled && flow.at.length ? 'Backspace Alt+ArrowUp' : undefined}
       data-map-at={flow.at.join('/')}
+      onKeyDown={(event) => {
+        /* Up one level: only for keys pressed in the Map itself (not in a menu it portals out, nor while typing a name). */
+        if (!drilled || !upKey(event) || !region.current?.contains(event.target as Node)) return
+        const parent = flow.crumbs.at(-2)
+        if (!parent) return
+        event.preventDefault()
+        go(parent.path)
+      }}
       className={`flex min-h-0 min-w-0 flex-1 flex-col outline-none ${canvas ? '' : 'gap-2 p-2'}`}
     >
       {map === null ? (
@@ -469,6 +476,77 @@ function SpacesMap({
 }
 
 const NONE_HELD: ReadonlyMap<string, readonly TrackerRow[]> = new Map()
+
+type Crumb = { path: string[]; name: string }
+
+/**
+ * The path the back bar says: from the space the container stands in (`followed`) when the Map is below it, else from
+ * Root. Pure.
+ */
+export function pathOf(crumbs: readonly Crumb[], followed: string): Crumb[] {
+  const from = crumbs.findIndex((crumb) => crumb.path.join('/') === followed)
+  return crumbs.slice(Math.max(0, from))
+}
+
+/**
+ * Whether a key press asks the Map to go up one level: Backspace alone, or Alt+↑, never while typing (a section's name).
+ * Neither is taken by React Flow here (`deleteKeyCode` is off) nor by the host (its chord is Alt+Shift+N). Pure.
+ */
+export function upKey(event: { key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; target: EventTarget | null }): boolean {
+  const target = event.target as HTMLElement | null
+  if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return false
+  if (event.ctrlKey || event.metaKey || event.shiftKey) return false
+  return event.key === 'Backspace' ? !event.altKey : event.key === 'ArrowUp' && event.altKey
+}
+
+/**
+ * Where the Map is, once a double click (or a node's menu) went below where the container stands: an up button in the
+ * node controls' quiet look ("Back to <parent>"), then the path, each earlier part a button straight to it and the last
+ * the Map's heading. At the minimal step only the button shows; the path is in its tooltip. It moves the same one
+ * place the header's "Back up to" does (`go`), so the two never disagree.
+ */
+function BackBar({ path, parent, onGo, narrow }: { path: readonly Crumb[]; parent: Crumb | undefined; onGo: (path: readonly string[]) => void; narrow: boolean }) {
+  const here = path.at(-1)
+  const said = path.map((crumb) => crumb.name).join(' › ')
+  return (
+    <nav aria-label="Where the Map is" className="flex min-w-0 items-center gap-1 text-xs" data-map-back-bar>
+      {parent ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" className={CONTROL} aria-label={`Back to ${parent.name}`} data-map-up onClick={() => onGo(parent.path)}>
+              <ArrowUp aria-hidden className={CONTROL_ICON} />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-64" data-map-up-tip>
+            {narrow ? `Back to ${parent.name}. Here: ${said}` : `Back to ${parent.name}`}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
+      <ol className={narrow ? 'sr-only' : 'flex min-w-0 flex-wrap items-center gap-x-1'} data-map-path>
+        {path.slice(0, -1).map((crumb) => (
+          <li key={crumb.path.join('/')} className="flex min-w-0 items-center gap-x-1">
+            <button
+              type="button"
+              className="text-muted-foreground hover:text-foreground focus-visible:ring-ring min-w-0 truncate rounded-sm outline-none hover:underline focus-visible:ring-2"
+              data-map-crumb={crumb.path.join('/')}
+              onClick={() => onGo(crumb.path)}
+            >
+              {crumb.name}
+            </button>
+            <span aria-hidden className="text-muted-foreground">
+              ›
+            </span>
+          </li>
+        ))}
+        <li className="min-w-0">
+          <h2 aria-current="location" className="min-w-0 break-words font-medium" data-map-title>
+            {here?.name}
+          </h2>
+        </li>
+      </ol>
+    </nav>
+  )
+}
 
 /** The narrowest module, in CSS pixels, whose notes say "Finished (n)": below it the line does not fit beside the buttons. */
 const FINISHED_FROM = 200
