@@ -1325,7 +1325,8 @@ describe('runs at work and waiting, marked on the Map (spaces.runs, 2.161.0)', (
         /* No mark of its own for a run at work: its moving border says it already. */
         expect(node('build').querySelector('[data-map-queued]')).toBeNull()
         const mark = node('ship').querySelector('[data-map-queued="ship"]') as HTMLElement
-        expect(mark.textContent).toBe('Queued · 2nd')
+        /* A compact node's row has room for the place only; the words are its label and tooltip. */
+        expect(mark.textContent).toBe(at === 'full' ? 'Queued · 2nd' : '2nd')
         expect(mark.getAttribute('aria-label')).toBe(`Queued · 2nd. ${QUEUED}`)
         act(() => mark.focus())
         await waitFor(() => expect(document.querySelector('[data-map-queued-tip="ship"]')?.textContent).toBe(QUEUED))

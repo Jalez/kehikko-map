@@ -402,6 +402,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
       </DropdownMenu>
       {step !== 'minimal' && !node.summary ? <NoSummary node={node} onPress={describe} size={text.small} /> : null}
       {step === 'full' ? <KehikkoChip node={node} /> : null}
+      {step === 'full' ? <QueuedMark node={node} /> : null}
       {step === 'full' && under ? (
         <p className="text-muted-foreground truncate leading-tight" title={`Sub-spaces: ${under}`} data-map-under={node.key}>
           {under}
@@ -411,7 +412,6 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
       {step === 'full' ? (
         <div className="mt-auto flex min-w-0 items-center gap-1" data-map-footer={node.key}>
           <StateBadge node={node} waiting={waiting} />
-          <QueuedMark node={node} />
           <NodeButtons node={node} waiting={waiting} />
         </div>
       ) : null}
@@ -421,7 +421,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
         <div className="mt-auto flex min-h-6 min-w-0 items-center gap-1">
           <KehikkoChip node={node} />
           <HeldCount node={node} />
-          <QueuedMark node={node} />
+          <QueuedMark node={node} short />
           <div className="ml-auto shrink-0">
             <NodeButtons node={node} waiting={waiting} />
           </div>

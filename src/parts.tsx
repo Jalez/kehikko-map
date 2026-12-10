@@ -32,7 +32,7 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react'
 
 import type { SpaceSection, SpaceState, SpaceWaiting, TrackerRow } from 'kehikot-module-protocol'
 
-import { queuedMark, waitingSaid, type NodeRuns } from '@/runs'
+import { ordinal, queuedMark, waitingSaid, type NodeRuns } from '@/runs'
 import type { SectionCall } from '@/sections'
 import { countSaid, heldOf, heldSaid, moreSaid, numberOf, restSaid, standingOf, type Pipeline, type Review } from '@/held'
 
@@ -245,7 +245,7 @@ export function StateIcon({ node, waiting }: { node: MapNode; waiting: readonly 
  * colour alone; its tooltip says each waiting start's title, its place in whose queue, and why it waits (`waitingSaid`).
  * Focusable, so the keyboard reaches what it says. Nothing where nothing waits. Cancel is in the node's menu.
  */
-export function QueuedMark({ node }: { node: MapNode }) {
+export function QueuedMark({ node, short = false }: { node: MapNode; short?: boolean }) {
   const acts = useActs()
   const runs = acts.runs.get(node.key)
   const mark = queuedMark(runs)
@@ -254,9 +254,10 @@ export function QueuedMark({ node }: { node: MapNode }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Badge variant="outline" tabIndex={0} aria-label={`${mark}. ${said}`} className="text-muted-foreground focus-visible:ring-ring max-w-full min-w-0 shrink text-[length:inherit] outline-none focus-visible:ring-2" data-map-queued={node.key}>
+        <Badge variant="outline" tabIndex={0} aria-label={`${mark}. ${said}`} className="text-muted-foreground focus-visible:ring-ring w-fit max-w-full min-w-0 shrink text-[length:inherit] outline-none focus-visible:ring-2" data-map-queued={node.key}>
           <Hourglass aria-hidden />
-          <span className="truncate">{mark}</span>
+          {/* `short`: a compact node's crowded row has room for "2nd"; the whole mark stays its label and tooltip. */}
+          <span className="truncate">{short ? ordinal(runs.waiting[0]!.place) : mark}</span>
         </Badge>
       </TooltipTrigger>
       <TooltipContent className={TIP} collisionPadding={TIP_EDGE} data-map-queued-tip={node.key}>
