@@ -47,10 +47,17 @@ function unlinkedMap(): MapRead {
   return mapOf({ tree, finished: [] }, { edges: [], off: null }, { states, root: { parent: null } })
 }
 
-/** The ten unlinked sub-spaces the person met 0.1.10's letters on: one working, one needing them. */
+/** The ten unlinked sub-spaces the person met 0.1.10's letters on: one working, one needing them; half with no summary. */
 function tenMap(): MapRead {
   const names = ['Host', 'Protocol', 'Desktop', 'Agent modules', 'Map', 'Queue', 'Journeys', 'Paper', 'Other modules', 'Issue intake']
-  const tree = names.map((name) => ({ id: name.toLowerCase().replace(' ', '-'), name, children: [] }))
+  const SUMMARY: Record<string, string> = {
+    Host: 'Runs every module on one canvas per project',
+    Protocol: 'The messages modules and the host speak',
+    Map: 'Sub-spaces as a flow you can link',
+    Journeys: 'What has to become true, step by step',
+    'Issue intake': 'Turns new issues into placed work',
+  }
+  const tree = names.map((name) => ({ id: name.toLowerCase().replace(' ', '-'), name, summary: SUMMARY[name] ?? null, children: [] }))
   const states = tree.map((one, index) => ({ space: [one.id], state: index === 1 ? ('working' as const) : index === 3 ? ('you' as const) : ('idle' as const), why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' }))
   return mapOf({ tree, finished: [] }, { edges: [], off: null }, { states, root: { parent: null } })
 }

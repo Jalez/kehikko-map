@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   Ban,
   Box,
+  Check,
   Columns3,
   CornerRightDown,
   GitBranch,
@@ -41,6 +42,7 @@ const ICON: Record<string, LucideIcon> = {
   keep: Pin,
   unlink: Unlink,
   back: ArrowLeft,
+  save: Check,
 }
 const iconOf = (id: string): LucideIcon => ICON[id.split(':')[0]!] ?? Box
 
@@ -71,6 +73,28 @@ export function NodeMenuContent(props: MenuProps) {
   )
 }
 
+/** What a minimal tile's pen, and the tooltip on it, say of a space with no summary. */
+export const NO_SUMMARY_SAID = 'No summary yet'
+
+/**
+ * "No summary", where a node with room shows its summary: muted and italic, the same size, and a press that opens the
+ * node's menu at its Summary editor (`onPress`). A button, so the keyboard reaches it; `nodrag` so a press is not a drag.
+ */
+export function NoSummary({ node, onPress, size }: { node: MapNode; onPress: () => void; size: number }) {
+  return (
+    <button
+      type="button"
+      className="nodrag nopan text-muted-foreground focus-visible:ring-ring hover:text-foreground w-full truncate rounded-sm text-left italic outline-none focus-visible:ring-2"
+      style={{ fontSize: size, lineHeight: 1.25 }}
+      aria-label={`No summary. Say what ${node.name} provides`}
+      data-map-no-summary={node.key}
+      onClick={onPress}
+    >
+      No summary
+    </button>
+  )
+}
+
 const tilesIn = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('[data-map-tile]')]
 /** The first tile that can be pressed, past a page's Back; the first tile when none can. */
 const firstTile = (root: HTMLElement): HTMLElement | undefined => {
@@ -84,11 +108,13 @@ interface MenuProps {
   waiting: readonly MapNode[]
   /** Close the menu after a press that did something: the dropdown then gives focus back to the node. */
   onClose: () => void
+  /** The page it opens at (the node's "No summary" opens the Summary editor); its tiles when null or absent. */
+  start?: Page | null
 }
 
-function NodeMenu({ node, siblings, waiting, onClose }: MenuProps) {
+function NodeMenu({ node, siblings, waiting, onClose, start = null }: MenuProps) {
   const acts = useActs()
-  const [page, setPage] = useState<Page | null>(null)
+  const [page, setPage] = useState<Page | null>(start)
   const root = useRef<HTMLDivElement>(null)
   const of = { started: acts.started(node), waiting, siblings, sections: acts.sections, edges: acts.edges }
   /*
@@ -227,8 +253,11 @@ function TileButton({ tile, onPress, small = false }: { tile: Tile; onPress: () 
  */
 function SummaryForm({ node, onSave }: { node: MapNode; onSave: (summary: string) => void }) {
   const [text, setText] = useState(node.summary ?? '')
-  const { words, refused } = summaryState(text)
+  /* Typed in, or Save pressed: only then is an empty field an error. */
+  const [tried, setTried] = useState(false)
+  const { refused, said, wrong } = summaryState(text, tried)
   const save = () => {
+    setTried(true)
     if (!refused) onSave(text.trim())
   }
   return (
@@ -244,10 +273,13 @@ function SummaryForm({ node, onSave }: { node: MapNode; onSave: (summary: string
         rows={2}
         className="min-h-12 resize-none text-sm"
         aria-label={`What ${node.name} provides, in at most ${LIMITS.SPACE_SUMMARY_WORDS} words`}
-        aria-invalid={refused ? true : undefined}
+        aria-invalid={wrong ? true : undefined}
         aria-describedby={`map-summary-said-${node.key}`}
         data-map-summary-field={node.key}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          setTried(true)
+          setText(event.target.value)
+        }}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.shiftKey) {
             event.preventDefault()
@@ -255,11 +287,12 @@ function SummaryForm({ node, onSave }: { node: MapNode; onSave: (summary: string
           }
         }}
       />
-      <p id={`map-summary-said-${node.key}`} className={`text-xs ${refused ? 'text-destructive' : 'text-muted-foreground'}`} role="status" data-map-summary-said>
-        {refused ?? `${words} of ${LIMITS.SPACE_SUMMARY_WORDS} words`}
+      <p id={`map-summary-said-${node.key}`} className={`text-xs ${wrong ? 'text-destructive' : 'text-muted-foreground'}`} role="status" data-map-summary-said>
+        {said}
       </p>
       <div className={GRID}>
-        <TileButton tile={{ id: 'save', title: 'Save', said: `Save what ${node.name} provides`, off: refused }} onPress={save} />
+        {/* Pressable on an untouched empty field, so that a press can say why it is not taken. */}
+        <TileButton tile={{ id: 'save', title: 'Save', said: `Save what ${node.name} provides`, off: wrong ? refused : null }} onPress={save} />
       </div>
     </form>
   )

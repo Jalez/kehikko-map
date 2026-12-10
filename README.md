@@ -23,7 +23,9 @@ Root included.
   when it needs your answer (it wins over the rest; the sign goes to the space),
   green ready, blue with a moving sweep while work goes on, red with a lock
   while it waits (the lock's tooltip names what for). A node shows its name (two lines at most) and its space's
-  summary (one line), both whole in the name's tooltip, how its own sub-spaces
+  summary (one line, smaller and muted; "No summary" in italics when it has none,
+  a press that opens its Summary editor; a small pen beside the icon on the
+  smallest tiles), both whole in the name's tooltip, how its own sub-spaces
   stand, and one footer row with its buttons and the kehikko its space works
   in. Every node is as tall as the next, and its words are never smaller on
   screen than 14 px for a name, 11 px for the rest. Nothing moves with reduced motion. Only spaces are drawn: a

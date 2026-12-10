@@ -59,6 +59,10 @@ const CASES = [
   { name: 'fit-long', query: 'case=long', wait: '[data-map-canvas] [data-map-node], [data-map-button]', sizes: FITS.slice(0, 4) },
   { name: 'fit-sections', query: 'case=sections', wait: '[data-map-canvas] [data-map-node], [data-map-button]', sizes: [...FITS.slice(0, 4), [380, 640], [280, 640]] },
   /* Ten unlinked sub-spaces, as the person met them: a grid of named nodes filling the module; the button only when tiny. */
+  /* "No summary" pressed: the node's menu opens at its Summary editor, with the limit as a quiet hint and no error; then
+     Save pressed on the empty field, which says why it is not taken. */
+  { name: 'no-summary', query: 'case=ten', press: '[data-map-no-summary="desktop"]', wait: '[data-map-summary-field="desktop"]', sizes: [[1200, 800], [380, 640]] },
+  { name: 'no-summary-saved', query: 'case=ten', press: '[data-map-no-summary="desktop"]', then: '[data-map-node-menu="desktop"] [data-map-tile="save"]', wait: '[data-map-summary-field="desktop"][aria-invalid="true"]', sizes: [[380, 640]] },
   { name: 'fit-ten', query: 'case=ten', wait: '[data-map-canvas] [data-map-node], [data-map-button]', sizes: [[1200, 800], [600, 400], [380, 640], [280, 640], [280, 400], [120, 120]] },
   { name: 'legend', query: 'case=linked', press: '[data-map-legend-toggle]', wait: '[data-map-legend-panel]', lines: 3, sizes: [[600, 400], SIZES[0]] },
   { name: 'fit-button', query: 'case=linked', focus: '[data-map-button]', wait: '[data-slot="tooltip-content"]', sizes: [[80, 80]] },
@@ -196,7 +200,7 @@ try {
             /* Every node, at every step, shows its name: never an initial alone (0.1.10 drew ten letters). */
             if (!name || name.textContent.trim().length < 2) said.push(`${key}: no name on the node`)
             if (name && px(name) < floor[0] - 0.01) said.push(`${key}: its name ${px(name).toFixed(1)}px on screen`)
-            for (const words of node.querySelectorAll('[data-map-summary], [data-map-under], [data-map-held-item], [data-state-badge]')) {
+            for (const words of node.querySelectorAll('[data-map-summary], [data-map-no-summary], [data-map-under], [data-map-held-item], [data-state-badge]')) {
               if (px(words) < floor[1] - 0.01) said.push(`${key}: small words ${px(words).toFixed(1)}px on screen`)
             }
           }

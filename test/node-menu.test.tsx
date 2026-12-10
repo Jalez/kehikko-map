@@ -121,6 +121,41 @@ describe('the node menu, against the stand-in host', () => {
     await waitFor(() => node('design/wire'))
   })
 
+  test('Summary of a space with none: no error on opening, only the limit as a hint; the refusal after an empty Save, or after emptying what was typed', async () => {
+    const { stand } = mapped()
+    await waitFor(() => node('ship'))
+    const said = () => document.querySelector('[data-map-summary-said]') as HTMLElement
+    const field = async () => (await found('[data-map-summary-field="ship"]')) as HTMLTextAreaElement
+    const NEEDS = 'A space needs a summary: what the space provides, in at most 10 words.'
+    /* Opened empty: a quiet hint, nothing marked wrong, Save pressable. */
+    await opened('ship')
+    await press('ship', 'summary')
+    let at = await field()
+    expect(at.value).toBe('')
+    expect(said().textContent).toBe('Up to 10 words')
+    expect(said().className).toContain('text-muted-foreground')
+    expect(at.getAttribute('aria-invalid')).toBeNull()
+    expect(tile('ship', 'save').getAttribute('aria-disabled')).toBeNull()
+    /* Save pressed on it: now the refusal, and nothing sent. */
+    fireEvent.click(tile('ship', 'save'))
+    expect(said().textContent).toBe(NEEDS)
+    expect(said().className).toContain('text-destructive')
+    expect(at.getAttribute('aria-invalid')).toBe('true')
+    expect(stand.sent('spaces.describe')).toHaveLength(0)
+    /* Opened again: the hint again. Typed, then emptied: the refusal. */
+    fireEvent.keyDown(at, { key: 'Escape' })
+    await waitFor(() => gone('[data-map-node-menu]'))
+    await opened('ship')
+    await press('ship', 'summary')
+    at = await field()
+    expect(said().textContent).toBe('Up to 10 words')
+    fireEvent.change(at, { target: { value: 'Puts' } })
+    expect(said().textContent).toBe('1 of 10 words')
+    fireEvent.change(at, { target: { value: '' } })
+    expect(said().textContent).toBe(NEEDS)
+    expect(tile('ship', 'save').getAttribute('aria-disabled')).toBe('true')
+  })
+
   test('Summary: the field counts the words and says, in the protocol’s words, one that would not be taken; Enter sends it and the node shows it', async () => {
     const { stand } = mapped()
     await waitFor(() => node('build'))
@@ -282,8 +317,12 @@ describe('the node menu’s rules', () => {
   })
 
   test('the summary’s count and refusal are the protocol’s', () => {
-    expect(summaryState('Serves the API')).toEqual({ words: 3, refused: null })
+    expect(summaryState('Serves the API')).toEqual({ words: 3, refused: null, said: '3 of 10 words', wrong: false })
     expect(summaryState('  ').refused).toBe('A space needs a summary: what the space provides, in at most 10 words.')
+    /* Empty and untouched: the limit as a hint, not an error; tried (typed or Save pressed): the protocol's refusal. */
+    expect(summaryState('', false)).toMatchObject({ said: 'Up to 10 words', wrong: false })
+    expect(summaryState('', true)).toMatchObject({ said: 'A space needs a summary: what the space provides, in at most 10 words.', wrong: true })
+    expect(summaryState('Serves the API', false)).toMatchObject({ said: '3 of 10 words', wrong: false })
   })
 
   test('arrow keys in a grid that wraps: along a row, then the nearest tile in the row below or above; Home and End', () => {

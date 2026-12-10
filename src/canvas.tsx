@@ -14,7 +14,7 @@ import {
   type NodeProps,
   type NodeTypes,
 } from '@xyflow/react'
-import { Info, X } from 'lucide-react'
+import { Info, PenLine, X } from 'lucide-react'
 import { createContext, memo, useContext, useId, useMemo, useState, type ReactNode } from 'react'
 
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-protocol/client/ui'
@@ -22,7 +22,8 @@ import { Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { COLUMNS, LEGIBLE_ZOOM, SIZE, TEXT, columnAt, type Direction, type Fit, type Point, type Step } from '@/layout'
 import { connectChoices, edgeFlow, edgeMark, edgeTold, nodeSaid, nodeTone, subStatesSaid, waitingFor, type EdgeFlow, type FlowEdge, type MapNode } from '@/map'
-import { NodeMenuContent } from '@/node-menu'
+import { NO_SUMMARY_SAID, NoSummary, NodeMenuContent } from '@/node-menu'
+import type { Page } from '@/tiles'
 import { EdgeMenuItems, HeldChips, HeldCount, MARK_ICON, NodeButtons, StateBadge, StateIcon, TIP, TIP_EDGE, stillMotion, toneClass, useActs } from '@/parts'
 import { AddSection, SectionHead } from '@/section-head'
 import { sectionCall, type Column } from '@/sections'
@@ -291,7 +292,9 @@ function Controls({ adding, legend }: { adding: boolean; legend: { shown: boolea
  * - full: its name (at most two lines) and its summary (one quiet line) — the button that opens its menu, or goes into
  *   it on a double click — how its sub-spaces stand, what it holds (one row), and one footer row: its badge, its lock
  *   or Start or Stop, and its kehikko chip;
- * - compact: its name (one line), what it holds as a count, and its lock or Start or Stop;
+ * - compact: its name and its summary (one line each), what it holds as a count, and its lock or Start or Stop;
+ * A space with no summary says "No summary" in its place, muted and italic: a press that opens its menu at the Summary
+ * editor. A minimal tile has no room for it: a small pen beside its state's icon, and the tooltip says it.
  * - minimal: a small tile with its state's icon and its name, two lines at most, then cut; its whole sentence (name,
  *   summary, state) is its tooltip. Never an initial alone: up to 0.1.10 it was, and a letter told nobody anything.
  * Whatever is cut is whole in the tooltip of the name. Never what it waits for in words: its lines draw that and its
@@ -301,6 +304,8 @@ function Controls({ adding, legend }: { adding: boolean; legend: { shown: boolea
 const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowNode>) {
   const acts = useActs()
   const [open, setOpen] = useState(false)
+  /* The page the menu opens at: its tiles, or the Summary editor when "No summary" was pressed. */
+  const [start, setStart] = useState<Page | null>(null)
   const [tip, setTip] = useState(false)
   const { node, waiting, siblings, direction, step } = data
   const under = subStatesSaid(node)
@@ -313,7 +318,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
       type="button"
       className={`nodrag nopan focus-visible:ring-ring flex min-w-0 rounded-sm text-left outline-none focus-visible:ring-2 ${step === 'minimal' ? 'size-full items-center gap-1 px-1 font-medium' : 'w-full flex-col items-start'}`}
       style={step === 'minimal' ? { fontSize: text.name } : undefined}
-      aria-label={`${said}. Opens its menu${node.children.length ? '; a double click shows its sub-spaces' : ''}.`}
+      aria-label={`${said}${step === 'minimal' && !node.summary ? `. ${NO_SUMMARY_SAID}` : ''}. Opens its menu${node.children.length ? '; a double click shows its sub-spaces' : ''}.`}
       data-map-open-menu={node.key}
       /* A press opens the menu on click, not on pointer down, so a double click can go into the space instead. */
       onPointerDown={(event) => event.preventDefault()}
@@ -321,12 +326,16 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
         if (event.detail === 2 && node.children.length) {
           setOpen(false)
           acts.into(node)
-        } else setOpen(true)
+        } else {
+          setStart(null)
+          setOpen(true)
+        }
       }}
     >
       {step === 'minimal' ? (
         <>
           <StateIcon node={node} waiting={waiting} />
+          {node.summary ? null : <PenLine aria-hidden className="text-muted-foreground -ml-0.5 size-2.5 shrink-0" data-map-no-summary-mark={node.key} />}
           <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]" style={{ lineHeight: 1.15 }} data-map-name>
             {node.name}
           </span>
@@ -336,7 +345,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
           <span className={`w-full font-medium [overflow-wrap:anywhere] ${step === 'compact' ? 'truncate' : 'line-clamp-2'}`} style={{ fontSize: text.name, lineHeight: 1.25 }} data-map-name>
             {node.name}
           </span>
-          {step === 'full' && node.summary ? (
+          {node.summary ? (
             <span className="text-muted-foreground w-full truncate" style={{ fontSize: text.small, lineHeight: 1.25 }} data-map-summary={node.key}>
               {node.summary}
             </span>
@@ -345,8 +354,13 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
       )}
     </button>
   )
-  /* The tooltip of the name: at minimal the whole sentence; otherwise the name and summary, which the node may cut. */
-  const tipSaid = step === 'minimal' ? said : node.summary ? `${node.name}: ${node.summary}` : node.name
+  /* The tooltip of the name: at minimal the whole sentence and a missing summary; otherwise the name and summary, which the node may cut. */
+  const tipSaid = step === 'minimal' ? (node.summary ? said : `${said}. ${NO_SUMMARY_SAID}`) : node.summary ? `${node.name}: ${node.summary}` : node.name
+  /* "No summary": a press opens the menu at its Summary editor. */
+  const describe = () => {
+    setStart('summary')
+    setOpen(true)
+  }
   return (
     /* `pointer-events-auto`: React Flow gives a node that is neither selectable nor draggable none, which left its
        buttons and menu unpressable with a pointer (the shots found it; a test DOM does no hit-testing). */
@@ -358,7 +372,15 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
       data-map-tone={tone ?? undefined}
     >
       <Handle type="target" position={across ? Position.Left : Position.Top} className={step === 'minimal' ? SMALL_HANDLE : HANDLE} />
-      <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
+      <DropdownMenu
+        open={open}
+        onOpenChange={(now) => {
+          /* Opened from its name (a press or the keyboard): its tiles. Only "No summary" opens the editor. */
+          if (now) setStart(null)
+          setOpen(now)
+        }}
+        modal={false}
+      >
         <Tooltip open={!open && tip} onOpenChange={setTip}>
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
@@ -367,8 +389,9 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
             {tipSaid}
           </TooltipContent>
         </Tooltip>
-        <NodeMenuContent node={node} siblings={siblings} waiting={waiting} onClose={() => setOpen(false)} />
+        <NodeMenuContent node={node} siblings={siblings} waiting={waiting} start={start} onClose={() => setOpen(false)} />
       </DropdownMenu>
+      {step !== 'minimal' && !node.summary ? <NoSummary node={node} onPress={describe} size={text.small} /> : null}
       {step === 'full' && under ? (
         <p className="text-muted-foreground truncate leading-tight" title={`Sub-spaces: ${under}`} data-map-under={node.key}>
           {under}
@@ -382,7 +405,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
         </div>
       ) : null}
       {step === 'compact' ? (
-        <div className="flex min-w-0 items-center justify-between gap-1">
+        <div className="mt-auto flex min-w-0 items-center justify-between gap-1">
           <HeldCount node={node} />
           <div className="ml-auto">
             <NodeButtons node={node} waiting={waiting} compact />
@@ -397,7 +420,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
 /** A node's box at each step: a card with room inside at full and compact, a small tile with a thicker border at minimal. */
 const STEP_CLASS: Record<Step, string> = {
   full: 'flex-col gap-1 overflow-hidden rounded-md border px-2.5 py-2',
-  compact: 'flex-col justify-between gap-0.5 overflow-hidden rounded-md border px-2 py-1',
+  compact: 'flex-col overflow-hidden rounded-md border px-2 py-0.5',
   minimal: 'items-center overflow-hidden rounded-sm border-2',
 }
 
