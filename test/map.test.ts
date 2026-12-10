@@ -61,6 +61,16 @@ describe('the Map of a space is its direct children as a flow', () => {
     expect(map.edges.map((one) => `${one.from}>${one.to}`)).toContain('design/copy>build/ui')
   })
 
+  test('Jalez/kehikko#672: a parent at work does not make its sub-spaces working — each space is the state the host says of it', () => {
+    const tree = { tree: [{ id: 'p', name: 'P', children: ['a', 'b'].map((id) => ({ id, name: id.toUpperCase(), children: [] })) }], finished: [] }
+    const row = (space: string[], state: 'working' | 'idle') => ({ space, state, why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' })
+    const read = mapOf(tree, { edges: [], off: null }, { states: [row(['p'], 'working'), row(['p', 'a'], 'idle')], root: { parent: null } })
+    const flow = flowOf(read, ['p'])
+    expect(flow.here?.state).toBe('working')
+    expect(flow.nodes.map((one) => [one.name, one.state])).toEqual([['A', 'idle'], ['B', 'idle']])
+    expect(flow.nodes.map((one) => nodeTone(one, []))).toEqual(['ready', 'ready'])
+  })
+
   test('a space the host said nothing of is idle, and a nameless one is called by its id', () => {
     const bare = mapOf({ tree: [{ id: 'x', name: '', children: [] }], finished: [] }, { edges: [], off: null }, { states: [], root: { parent: null } })
     expect([bare.nodes[0]!.name, bare.nodes[0]!.state, bare.nodes[0]!.why]).toEqual(['x', 'idle', ''])

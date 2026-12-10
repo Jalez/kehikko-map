@@ -560,8 +560,21 @@ describe('sections are columns', () => {
   })
 })
 
+describe('Jalez/kehikko#672: a parent at work', () => {
+  test('in P’s Map, with only P’s conversation at work, A is not drawn working: no working border, and Start shows', async () => {
+    const tree = { tree: [{ id: 'p', name: 'P', children: [{ id: 'a', name: 'A', children: [] }] }], finished: [] }
+    const row = (space: string[], state: 'working' | 'idle') => ({ space, state, why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' })
+    const read = () => mapOf(tree, { edges: [], off: null }, { states: [row(['p'], 'working'), row(['p', 'a'], 'idle')], root: { parent: null } })
+    render(<Screen host={host({ space: ['p'] })} spaces={fake(undefined, undefined, read)} />)
+    await waitFor(() => node('p/a'))
+    expect(node('p/a').getAttribute('data-state')).toBe('idle')
+    expect(node('p/a').getAttribute('data-map-tone')).toBe('ready')
+    expect(node('p/a').querySelector('[data-map-action="start"]')).not.toBeNull()
+  })
+})
+
 describe('what each node holds of the trackers', () => {
-  test('each node shown is asked for with its space; its chips say number, state, CI and review in words, the most pressing first', async () => {
+  test('each node shown is asked for with its space; each item is one compact row of icons and its number, said whole in its name, the most pressing first', async () => {
     const spaces = fake()
     render(<Screen host={host()} spaces={spaces} />)
     await waitFor(() => expect(document.querySelector('[data-map-held="build"]')).not.toBeNull())
@@ -569,9 +582,22 @@ describe('what each node holds of the trackers', () => {
     const build = within(node('build')).getByRole('list', { name: 'What Build holds' })
     const chips = [...build.querySelectorAll('[data-map-held-item]')]
     expect(chips.map((chip) => chip.getAttribute('aria-label'))).toEqual(['Pull request #41, open, CI failed, changes requested: API: first endpoints', 'Issue #12, open: Build the API'])
-    expect(chips[0]!.textContent).toContain('CI failed')
-    expect(chips[0]!.textContent).toContain('changes requested')
-    expect(build.querySelector('[data-map-held-more]')?.textContent).toBe('+1 more')
+    /* No words on the node: the number, and icons for kind and state, CI and review. */
+    expect(chips.map((chip) => chip.textContent)).toEqual(['#41', '#12'])
+    expect(chips[0]!.querySelectorAll('svg')).toHaveLength(3)
+    expect(chips[0]!.querySelector('[data-pipeline="failed"]')).not.toBeNull()
+    expect(chips[0]!.querySelector('[data-review="changes-requested"]')).not.toBeNull()
+    expect(chips[0]!.className).toContain('text-[10px]')
+    /* "+1", its name and tooltip listing what it leaves out. */
+    const more = build.querySelector('[data-map-held-more]') as HTMLElement
+    expect(more.textContent).toBe('+1')
+    expect(more.getAttribute('aria-label')).toBe('And 1 more: Issue #9, closed: Pick the stack')
+    act(() => more.focus())
+    await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toContain('Issue #9, closed: Pick the stack'))
+    act(() => more.blur())
+    /* An item's tooltip says it whole. */
+    act(() => (chips[0] as HTMLElement).focus())
+    await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toContain('Pull request #41, open, CI failed, changes requested'))
     expect(within(node('ship')).getByLabelText('Merge request !56, draft, CI running: Release script')).toBeDefined()
   })
 
