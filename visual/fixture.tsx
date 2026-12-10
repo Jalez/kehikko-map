@@ -24,9 +24,10 @@ import { HELD, LINKS, STATES, TREE, TREE_SECTIONED, catalog, trackerRow } from '
  *   ?case=running    Build not started; the shot presses Start, and the work it started runs: Stop.
  *   ?case=blocked    inside Build: API needs you, UI waits for API.
  *   ?case=error      the Map read once, then Kehikot was too busy to answer; and a Start nothing could do.
- *   ?case=sections   Root in sections (2.157.0): Design in none, Build in Make, Ship in Release, Later empty — one
- *                    column each. `section-menu` is the same Map, for the shot that opens Make's menu.
- *   ?view=list       the ordered list view instead of the canvas.
+ *   ?case=sections   Root in sections (2.158.0): Design in none, Build in Make, Ship in Release, Later empty — one
+ *                    column each where they fit, the list grouped by section where they do not. `section-menu` is the
+ *                    same Map, for the shot that opens Make's menu.
+ *   ?view=list       the ordered list view, as the person picks it; `?view=canvas` the canvas. Neither: the Map picks.
  *   ?theme=dark      the `dark` class on <html>, set before the first draw, as `useHost` sets it from the host.
  *   ?agent=1         the host named the kehikko's agent and its spelling (`context.agent`).
  * Every case's spaces hold issues and changes (`ALL_HELD`), drawn on their nodes.
@@ -35,7 +36,7 @@ import { HELD, LINKS, STATES, TREE, TREE_SECTIONED, catalog, trackerRow } from '
 const params = new URLSearchParams(location.search)
 const dark = params.get('theme') === 'dark'
 const which = params.get('case') ?? 'linked'
-const view: View = params.get('view') === 'list' ? 'list' : 'canvas'
+const view: View | null = params.get('view') === 'list' ? 'list' : params.get('view') === 'canvas' ? 'canvas' : null
 document.documentElement.classList.toggle('dark', dark)
 document.documentElement.classList.toggle('light', !dark)
 

@@ -69,7 +69,7 @@ export const TREE_KEHIKOT: Omit<SpacesTreeResult, 'holds'> = {
 }
 
 /**
- * 2.157.0: Root's sections, Make, Release and an empty Later: Design in none, Build in Make, Ship in Release, so both
+ * 2.158.0: Root's sections, Make, Release and an empty Later: Design in none, Build in Make, Ship in Release, so both
  * of Root's blocks lines run from one column to the next.
  */
 export const TREE_SECTIONED: Omit<SpacesTreeResult, 'holds'> = {

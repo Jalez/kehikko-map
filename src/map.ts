@@ -66,7 +66,7 @@ export interface MapNode {
   /** The person finished it (or a space it is under). */
   finished: boolean
   children: MapNode[]
-  /** The sections it groups its children in, in order (protocol 2.157.0); [] when none. */
+  /** The sections it groups its children in, in order (protocol 2.158.0); [] when none. */
   sections: SpaceSection[]
   /** The section of its parent it is in, or null for none (`sectionOf`: a section its parent no longer has is none). */
   section: string | null

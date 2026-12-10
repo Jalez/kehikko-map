@@ -21,7 +21,7 @@ import { createContext, memo, useContext, useId, useMemo, useState } from 'react
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-protocol/client/ui'
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { LABEL_MAX, NODE, columnAt, columnsLayoutOf, labelSize, layoutOf, type Direction, type Point } from '@/layout'
+import { LABEL_MAX, NODE, READABLE_ZOOM, columnAt, columnsLayoutOf, labelSize, layoutOf, type Direction, type Point } from '@/layout'
 import { connectChoices, edgeSaid, edgeTags, edgeTold, flowOrder, neighboursOf, nodeSaid, subStatesSaid, type FlowEdge, type MapNode } from '@/map'
 import { EdgeMenuItems, EdgeTagWords, HeldChips, NodeButtons, NodeMenuItems, StateBadge, useActs } from '@/parts'
 import { AddSection, SectionHead } from '@/section-head'
@@ -50,7 +50,7 @@ type LinkFlowEdge = Edge<LinkData, 'link'>
 const OpenLine = createContext<{ open: string | null; set(key: string | null): void }>({ open: null, set: () => {} })
 
 /** How far a fit leaves room around the Map, and how far it may zoom: never past 1, never so far out that a node cannot be read. */
-export const FIT = { padding: 0.12, maxZoom: 1, minZoom: 0.5 } as const
+export const FIT = { padding: 0.12, maxZoom: 1, minZoom: READABLE_ZOOM } as const
 
 /** What the canvas's controls and handles say to a screen reader (React Flow's own words, made ours). */
 const ARIA = {

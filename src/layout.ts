@@ -166,7 +166,7 @@ export function layoutOf(nodes: readonly { key: string }[], lines: readonly Line
 }
 
 /* ------------------------------------------------------------------------ *
- * A space's Map in columns, one per section (protocol 2.157.0)
+ * A space's Map in columns, one per section (protocol 2.158.0)
  * ------------------------------------------------------------------------ */
 
 /**
@@ -238,6 +238,20 @@ export function columnsLayoutOf(columns: readonly { key: string; nodes: readonly
     }
   }
   return { direction: 'TB', nodes, lines: laid, width: Math.max(0, x - COLUMN.gap), height, columns: at }
+}
+
+/** The farthest out a node can still be read: the canvas never fits the Map smaller than this. */
+export const READABLE_ZOOM = 0.5
+
+/** The room the canvas keeps around a fit Map and its controls, in CSS pixels across. */
+const FIT_ROOM = 64
+
+/**
+ * Whether every column of a space's Map fits a container this wide at a zoom where its nodes can still be read. Below
+ * it, columns would be cut off at the sides, so the Map shows the list grouped by section instead (`app.tsx`).
+ */
+export function columnsFit(columns: readonly { key: string; nodes: readonly { key: string }[] }[], lines: readonly LineIn[], width: number): boolean {
+  return columnsLayoutOf(columns, lines).width * READABLE_ZOOM + FIT_ROOM <= width
 }
 
 /** The column a point across the canvas is in: the one it is over, or the nearest when it is in a gap. */

@@ -69,7 +69,7 @@ export const DECLARED: Manifest = manifestSchema.parse({
      *   Stop, on the person's press; Kehikot's own dialog asks them which agent, and whether, every time.
      * - trackers:read — `tracker.get` with a node's `space`: the issues and changes it holds, their state, CI and
      *   review, drawn on the node.
-     * - parts:set — `spaces.sections` (2.157.0): the person's edit of a space's sections, the Map's columns, and
+     * - parts:set — `spaces.sections` (2.158.0): the person's edit of a space's sections, the Map's columns, and
      *   dragging a sub-space into one. Sections have no owner; the host keeps them with the tree.
      */
     uses: ['spaces:read', 'spaces:links', 'view:navigate', 'services:call', 'trackers:read', 'parts:set'],

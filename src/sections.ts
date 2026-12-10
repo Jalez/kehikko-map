@@ -3,7 +3,7 @@ import { LIMITS, bySection, type SpaceSection, type SpacesSectionsParams } from 
 import type { MapNode } from '@/map'
 
 /**
- * A space's sections on the Map (protocol 2.157.0), as rules: the columns one space's Map is drawn in (`columnsOf`,
+ * A space's sections on the Map (protocol 2.158.0), as rules: the columns one space's Map is drawn in (`columnsOf`,
  * the protocol's `bySection`), the `spaces.sections` call each of the person's edits makes (`sectionCall`), where a
  * section can move to (`moveChoices`) and where a sub-space can go (`placeChoices`), and every word said of them. The
  * sections are the host's, kept with the tree; the Map keeps none and reads them again on spaces news. Pure.

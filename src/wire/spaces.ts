@@ -34,7 +34,7 @@ export interface Spaces {
    */
   read(space: readonly string[], stamp: string): Promise<MapRead>
   link(call: LinkCall): Promise<SpacesLinkResult>
-  /** One edit of a space's sections, or of which section a sub-space is in (`spaces.sections`, 2.157.0): the person's press. */
+  /** One edit of a space's sections, or of which section a sub-space is in (`spaces.sections`, 2.158.0): the person's press. */
   sections(call: SectionCall): Promise<SpacesSectionsResult>
   /** Go to a space on the canvas: null when moved, else the sentence why not. */
   open(path: readonly string[]): Promise<string | null>

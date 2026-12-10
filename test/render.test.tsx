@@ -278,7 +278,7 @@ describe('the ordered list view', () => {
   })
 })
 
-/** Root in sections (2.157.0): Design in none, Build in Make, Ship in Release, Later empty. */
+/** Root in sections (2.158.0): Design in none, Build in Make, Ship in Release, Later empty. */
 const sectioned = () => mapOf(TREE_SECTIONED, LINKS, STATES)
 const column = (key: string) => document.querySelector(`[data-map-canvas] [data-map-column="${key}"], [data-map-sections] [data-map-column="${key}"]`) as HTMLElement
 
@@ -368,6 +368,39 @@ describe('sections are columns', () => {
     await waitFor(() => document.querySelector('[data-map-place="make"]'))
     fireEvent.click(document.querySelector('[data-map-place="make"]')!)
     await waitFor(() => expect(said()?.textContent).toBe('Not changed. There is no section gone in Root.'))
+  })
+
+  test('where the columns would be cut off, the Map shows the list grouped by section, and says so to the header; a picked view stays', async () => {
+    const was = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+    let width = 380
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => width })
+    try {
+      const told: string[] = []
+      render(<Screen host={host()} spaces={fake(undefined, undefined, sectioned)} onView={(view) => told.push(view)} />)
+      await waitFor(() => expect(document.querySelector('[data-map-sections] [data-map-column="section:later"]')).not.toBeNull())
+      expect(document.querySelector('[data-map-canvas]')).toBeNull()
+      expect(told.at(-1)).toBe('list')
+      cleanup()
+      /* Picked: the canvas, cut or not, is the person's to pan. */
+      render(<Screen host={host()} spaces={fake(undefined, undefined, sectioned)} view="canvas" />)
+      await waitFor(() => column('section:later'))
+      expect(document.querySelector('[data-map-canvas]')).not.toBeNull()
+      cleanup()
+      /* Wide enough for every column at a readable zoom: the canvas. */
+      width = 1100
+      render(<Screen host={host()} spaces={fake(undefined, undefined, sectioned)} />)
+      await waitFor(() => column('section:later'))
+      expect(document.querySelector('[data-map-canvas]')).not.toBeNull()
+      cleanup()
+      /* A space with no sections is never switched: one flow, at any width. */
+      width = 200
+      render(<Screen host={host()} spaces={fake()} />)
+      await waitFor(() => node('design'))
+      expect(document.querySelector('[data-map-canvas]')).not.toBeNull()
+    } finally {
+      if (was) Object.defineProperty(HTMLElement.prototype, 'clientWidth', was)
+      else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth
+    }
   })
 
   test('the list groups by section, with the same headers and menus', async () => {
