@@ -8,8 +8,10 @@ Root included.
   stands in, first to last, left to right when wide and top down when tall. The
   Map is the whole module, edge to edge, and always shows all of it: nobody pans
   or zooms. As the module gets smaller, nodes get smaller (full, then compact,
-  then a small tile with an initial), never too small to read; a module too
-  small even for that is one button with how many are blocked, working and
+  then a small tile with its state's icon and its name, never a letter alone),
+  never too small to read. Sub-spaces no line joins fill the module as a grid,
+  and sections that do not fit side by side wrap into bands. A module too small
+  even for that is one button with how many need you, are blocked, working and
   ready, which shows the Map large.
   Lines carry no words: a solid line with an arrow says one waits for another,
   a dashed one says two share work, a dotted one was set between spaces inside.

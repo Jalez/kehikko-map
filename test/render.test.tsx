@@ -813,7 +813,7 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
       expect(node('build/ui').getAttribute('data-map-tone')).toBe('blocked')
     })
     cleanup()
-    await sized(120, 120, async () => {
+    await sized(170, 170, async () => {
       render(<Screen host={host({ space: ['build'] })} spaces={fake()} />)
       await waitFor(() => node('build/api'))
       expect(document.querySelector('[data-map-canvas]')!.getAttribute('data-map-step')).toBe('minimal')
@@ -855,13 +855,15 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
     })
   })
 
-  test('smaller still: minimal tiles with an initial, the whole sentence in the tooltip, still opening the menu', async () => {
-    await sized(200, 200, async () => {
+  test('smaller still: minimal tiles with their state’s icon and their name, never an initial; the whole sentence in the tooltip, still opening the menu', async () => {
+    await sized(240, 240, async () => {
       render(<Screen host={host()} spaces={fake()} />)
       await waitFor(() => node('ship'))
       expect(step()).toBe('minimal')
       const tile = node('ship').querySelector('[data-map-open-menu]') as HTMLElement
-      expect(tile.textContent).toBe('S')
+      expect(tile.textContent).toBe('Ship')
+      expect(tile.querySelector('[data-map-name]')!.className).toContain('line-clamp-2')
+      expect(tile.querySelector('[data-map-state-icon]')!.getAttribute('data-map-state-icon')).toBe('blocked')
       expect(tile.getAttribute('aria-label')).toContain('Ship, Blocked')
       expect(node('ship').getAttribute('data-map-tone')).toBe('blocked')
       act(() => tile.focus())
@@ -872,6 +874,32 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
       expect(document.querySelectorAll('[data-map-edge] svg')).toHaveLength(0)
       expect(edgeBy('Ship waits for Build')).toBeDefined()
     })
+  })
+
+  test('ten unlinked sub-spaces, as the person met them: a grid of named nodes at every size they have, never a letter', async () => {
+    const names = ['Host', 'Protocol', 'Desktop', 'Agent modules', 'Map', 'Queue', 'Journeys', 'Paper', 'Other modules', 'Issue intake']
+    const tree = names.map((name) => ({ id: name.toLowerCase().replace(' ', '-'), name, children: [] }))
+    const states = tree.map((one) => ({ space: [one.id], state: 'idle' as const, why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' }))
+    const ten = () => mapOf({ tree, finished: [] }, { edges: [], off: null }, { states, root: { parent: null } })
+    for (const [width, height] of [
+      [1200, 800],
+      [600, 400],
+      [380, 640],
+      [280, 640],
+      [280, 400],
+    ] as const) {
+      await sized(width, height, async () => {
+        render(<Screen host={host()} spaces={fake(undefined, undefined, ten)} />)
+        await waitFor(() => node('issue-intake'))
+        expect(document.querySelector('[data-map-button]')).toBeNull()
+        /* Every node says its whole name (cut only by its box, whole in its tooltip), never one letter. */
+        expect(tree.map((one) => node(one.id).querySelector('[data-map-name]')?.textContent)).toEqual(names)
+        /* Laid out as a grid: more than one row, and more than one column where two fit. */
+        const at = tree.map((one) => node(one.id).closest('.react-flow__node') as HTMLElement).map((one) => one.style.transform)
+        expect(new Set(at.map((one) => one.match(/,\s*([\d.]+)px/)?.[1])).size).toBeGreaterThan(1)
+      })
+      cleanup()
+    }
   })
 
   test('too small for even minimal tiles: one button with the counts, whose press asks Kehikot to show the Map large', async () => {

@@ -74,7 +74,7 @@ export function spacesOf(request: Host['request']): Spaces {
     },
     /*
      * An edit that changed something drops what was kept, so the next read asks for the tree and the links again: the
-     * host's news of it may come late or not at all, and until it came the Map drew the old line or section (0.1.11).
+     * host's news of it may come late or not at all, and until it came the Map drew the old line or section (0.1.12).
      */
     async link(call) {
       return changed(spacesLinkResult.parse(await request('spaces.link', { ...call })))

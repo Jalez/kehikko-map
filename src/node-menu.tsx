@@ -50,7 +50,7 @@ const PAGE_TITLE: Record<Page, string> = { section: 'Section', waits: 'Waits for
 const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-1'
 
 /**
- * A node's menu, as tiles (0.1.11): a square each, its icon above its one- or two-word title, grouped under Run, Space
+ * A node's menu, as tiles (0.1.12): a square each, its icon above its one- or two-word title, grouped under Run, Space
  * and Links; the longer words are its tooltip. A tile that cannot be pressed now is dimmed and its tooltip says why. A
  * switch (Early start) is filled when on and a ring when off, and flips with one press, the menu staying open. Arrow
  * keys move between tiles (`stepIn`), Enter or Space presses one, Escape closes the menu and focus goes back to the

@@ -47,6 +47,14 @@ function unlinkedMap(): MapRead {
   return mapOf({ tree, finished: [] }, { edges: [], off: null }, { states, root: { parent: null } })
 }
 
+/** The ten unlinked sub-spaces the person met 0.1.10's letters on: one working, one needing them. */
+function tenMap(): MapRead {
+  const names = ['Host', 'Protocol', 'Desktop', 'Agent modules', 'Map', 'Queue', 'Journeys', 'Paper', 'Other modules', 'Issue intake']
+  const tree = names.map((name) => ({ id: name.toLowerCase().replace(' ', '-'), name, children: [] }))
+  const states = tree.map((one, index) => ({ space: [one.id], state: index === 1 ? ('working' as const) : index === 3 ? ('you' as const) : ('idle' as const), why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' }))
+  return mapOf({ tree, finished: [] }, { edges: [], off: null }, { states, root: { parent: null } })
+}
+
 /** Spaces with long names and summaries, and one with neither: what made a node tall up to 0.1.9. */
 function longMap(): MapRead {
   const tree = [
@@ -92,7 +100,7 @@ function Fixture() {
       read: () =>
         busy
           ? Promise.reject(new HostRefused({ reason: 'silent', error: 'The host was asked spaces.tree and had not answered 12 seconds later.' }))
-          : Promise.resolve(which === 'unlinked' ? unlinkedMap() : which === 'long' ? longMap() : CATALOG ? catalog('Needs the tool list') : SECTIONS ? mapOf(TREE_SECTIONED, LINKS, STATES) : withBuild(build)),
+          : Promise.resolve(which === 'unlinked' ? unlinkedMap() : which === 'ten' ? tenMap() : which === 'long' ? longMap() : CATALOG ? catalog('Needs the tool list') : SECTIONS ? mapOf(TREE_SECTIONED, LINKS, STATES) : withBuild(build)),
       link: () => Promise.resolve({ outcome: 'unchanged', why: '', key: null }),
       sections: () => Promise.resolve({ outcome: 'unchanged', why: '', section: null, sections: [] }),
       describe: (_, summary) => Promise.resolve({ outcome: 'unchanged', why: '', summary }),

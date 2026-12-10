@@ -222,6 +222,16 @@ export function StateBadge({ node, waiting }: { node: MapNode; waiting: readonly
   )
 }
 
+/**
+ * A node's state as its icon alone, where its badge has no room (a minimal tile): the badge's icon, Activity where work
+ * goes on. Never alone: the tile's name, border and spoken name say the state too, and its word is in the tooltip.
+ */
+export function StateIcon({ node, waiting }: { node: MapNode; waiting: readonly MapNode[] }) {
+  const shown: SpaceState = node.state !== 'working' && badgeOf(node, waiting).label === 'Blocked' ? 'blocked' : node.state
+  const Icon = ICONS[shown]
+  return <Icon aria-hidden className="text-muted-foreground size-3 shrink-0" data-map-state-icon={shown} />
+}
+
 /** Whether the person asked for less motion: then nothing moves (a working border stands still, a cleared line has no stream). */
 export const stillMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 

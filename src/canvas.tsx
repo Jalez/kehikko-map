@@ -23,7 +23,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { COLUMNS, LEGIBLE_ZOOM, SIZE, TEXT, columnAt, type Direction, type Fit, type Point, type Step } from '@/layout'
 import { connectChoices, edgeFlow, edgeMark, edgeTold, nodeSaid, nodeTone, subStatesSaid, waitingFor, type EdgeFlow, type FlowEdge, type MapNode } from '@/map'
 import { NodeMenuContent } from '@/node-menu'
-import { EdgeMenuItems, HeldChips, HeldCount, MARK_ICON, NodeButtons, StateBadge, TIP, TIP_EDGE, stillMotion, toneClass, useActs } from '@/parts'
+import { EdgeMenuItems, HeldChips, HeldCount, MARK_ICON, NodeButtons, StateBadge, StateIcon, TIP, TIP_EDGE, stillMotion, toneClass, useActs } from '@/parts'
 import { AddSection, SectionHead } from '@/section-head'
 import { sectionCall, type Column } from '@/sections'
 
@@ -119,7 +119,7 @@ export function FlowCanvas({
     () =>
       layout.columns.flatMap((column) =>
         columns?.find((one) => one.key === column.key)?.nodes.length === 0
-          ? [{ id: `hint:${column.key}`, type: 'hint' as const, position: { x: column.x, y: COLUMNS[step].head }, width: column.width, height: size.height, draggable: false, connectable: false, selectable: false, focusable: false, data: { column: column.key, step } }]
+          ? [{ id: `hint:${column.key}`, type: 'hint' as const, position: { x: column.x, y: column.y + COLUMNS[step].head }, width: column.width, height: size.height, draggable: false, connectable: false, selectable: false, focusable: false, data: { column: column.key, step } }]
           : [],
       ),
     [layout, columns, step, size],
@@ -151,7 +151,7 @@ export function FlowCanvas({
   const onNodeDragStop = (_event: unknown, flowNode: SpaceFlowNode | HintFlowNode) => {
     setDragged(null)
     if (flowNode.type !== 'space') return
-    const column = columns && columnAt(layout.columns, flowNode.position.x + size.width / 2)
+    const column = columns && columnAt(layout.columns, flowNode.position.x + size.width / 2, flowNode.position.y + size.height / 2)
     const section = column ? (columns.find((one) => one.key === column)?.section?.id ?? null) : undefined
     if (section !== undefined && section !== flowNode.data.node.section) acts.section(sectionCall.place(flowNode.data.node, section))
   }
@@ -215,7 +215,7 @@ export function FlowCanvas({
               {layout.columns.map((column) => {
                 const one = columns.find((each) => each.key === column.key)!
                 return (
-                  <div key={column.key} className="pointer-events-auto absolute" style={{ transform: `translate(${column.x}px, 0px)`, width: column.width }} data-map-column={column.key}>
+                  <div key={column.key} className="pointer-events-auto absolute" style={{ transform: `translate(${column.x}px, ${column.y}px)`, width: column.width }} data-map-column={column.key}>
                     <SectionHead column={one} />
                   </div>
                 )
@@ -292,7 +292,8 @@ function Controls({ adding, legend }: { adding: boolean; legend: { shown: boolea
  *   it on a double click — how its sub-spaces stand, what it holds (one row), and one footer row: its badge, its lock
  *   or Start or Stop, and its kehikko chip;
  * - compact: its name (one line), what it holds as a count, and its lock or Start or Stop;
- * - minimal: a tile with its initial; its whole sentence is its tooltip.
+ * - minimal: a small tile with its state's icon and its name, two lines at most, then cut; its whole sentence (name,
+ *   summary, state) is its tooltip. Never an initial alone: up to 0.1.10 it was, and a letter told nobody anything.
  * Whatever is cut is whole in the tooltip of the name. Never what it waits for in words: its lines draw that and its
  * lock's tooltip says it. Fixed in size, so the layout needs no measuring; its type is `TEXT`'s, so `fitOf` keeps it at
  * least `TEXT_FLOOR` on screen. Its accessible name is whole at every step (`nodeSaid`).
@@ -310,7 +311,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
   const trigger = (
     <button
       type="button"
-      className={`nodrag nopan focus-visible:ring-ring flex min-w-0 rounded-sm text-left outline-none focus-visible:ring-2 ${step === 'minimal' ? 'size-full items-center justify-center font-medium' : 'w-full flex-col items-start'}`}
+      className={`nodrag nopan focus-visible:ring-ring flex min-w-0 rounded-sm text-left outline-none focus-visible:ring-2 ${step === 'minimal' ? 'size-full items-center gap-1 px-1 font-medium' : 'w-full flex-col items-start'}`}
       style={step === 'minimal' ? { fontSize: text.name } : undefined}
       aria-label={`${said}. Opens its menu${node.children.length ? '; a double click shows its sub-spaces' : ''}.`}
       data-map-open-menu={node.key}
@@ -324,9 +325,12 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
       }}
     >
       {step === 'minimal' ? (
-        <span aria-hidden data-map-initial>
-          {initialOf(node.name)}
-        </span>
+        <>
+          <StateIcon node={node} waiting={waiting} />
+          <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]" style={{ lineHeight: 1.15 }} data-map-name>
+            {node.name}
+          </span>
+        </>
       ) : (
         <>
           <span className={`w-full font-medium [overflow-wrap:anywhere] ${step === 'compact' ? 'truncate' : 'line-clamp-2'}`} style={{ fontSize: text.name, lineHeight: 1.25 }} data-map-name>
@@ -394,11 +398,8 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
 const STEP_CLASS: Record<Step, string> = {
   full: 'flex-col gap-1 overflow-hidden rounded-md border px-2.5 py-2',
   compact: 'flex-col justify-between gap-0.5 overflow-hidden rounded-md border px-2 py-1',
-  minimal: 'items-center justify-center rounded-sm border-2',
+  minimal: 'items-center overflow-hidden rounded-sm border-2',
 }
-
-/** A space's initial on a minimal tile: its name's first letter or digit, upper case. */
-export const initialOf = (name: string): string => (name.match(/[\p{L}\p{N}]/u)?.[0] ?? '·').toLocaleUpperCase()
 
 /**
  * A handle: a small dot on the node's edge, with a 24-pixel area around it to grab (WCAG 2.2, 2.5.8 Target Size), which
