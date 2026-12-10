@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "install": ["bun install --frozen-lockfile"],
+  "within": { "repo": "Jalez/kehikko", "ref": "main" },
+  "processes": [
+    {
+      "name": "module",
+      "start": "bunx vite --host 127.0.0.1",
+      "port": "PORT",
+      "env": { "KEHIKOT_ORIGINS": "{origin:within.web} http://localhost:{port:within.web}" }
+    }
+  ],
+  "views": [
+    { "name": "In Kehikot", "process": "within.web", "path": "/" },
+    { "name": "Map alone", "process": "module", "path": "/app" }
+  ]
+}
