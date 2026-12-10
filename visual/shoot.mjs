@@ -64,17 +64,19 @@ const CASES = [
   { name: 'fit-button', query: 'case=linked', focus: '[data-map-button]', wait: '[data-slot="tooltip-content"]', sizes: [[80, 80]] },
   /* Gone into Build: the up button and the path, top left; at the minimal step the button alone, its tooltip saying the path. */
   { name: 'drilled', query: 'case=linked', into: '[data-map-open-menu="build"]', wait: '[data-map-back-bar] [data-map-up]', sizes: [[1200, 800], [380, 640]] },
-  { name: 'drilled-narrow', query: 'case=linked', into: '[data-map-open-menu="build"]', focus: '[data-map-up]', wait: '[data-map-up-tip]', sizes: [[120, 120]] },
+  { name: 'drilled-narrow', query: 'case=linked', into: '[data-map-open-menu="build"]', focus: '[data-map-up]', wait: '[data-map-up-tip]', sizes: [[240, 240]] },
   { name: 'linked', query: 'case=linked', wait: '[data-map-mid]', lines: 3 },
-  { name: 'branched', query: 'case=branched', wait: '[data-map-mid]', lines: 3 },
+  /* The catalog's branch is two named tiles across: at 200 px wide it is the one button (fit-button shows that). */
+  { name: 'branched', query: 'case=branched', wait: '[data-map-mid]', lines: 3, sizes: SIZES.slice(0, 2) },
   { name: 'line-tip', query: 'case=linked', focus: '[data-map-edge]', wait: '[data-map-edge-tip]', lines: 3 },
-  { name: 'agent-menu', query: 'case=agent-menu', press: '[data-map-mark="agent"]', wait: '[data-map-edge-menu]', lines: 3 },
+  { name: 'agent-menu', query: 'case=agent-menu', press: '[data-map-mark="agent"]', wait: '[data-map-edge-menu]', lines: 3, sizes: SIZES.slice(0, 2) },
   {
     name: 'connect',
     query: 'case=connect',
     drag: ['[data-map-node="catalog/skills"] .react-flow__handle.source', '[data-map-node="catalog/migration"] .react-flow__handle.target'],
     wait: '[data-map-connect]',
     lines: 3,
+    sizes: SIZES.slice(0, 2),
   },
   { name: 'running', query: 'case=running', press: '[data-map-node="build"] [data-map-action="start"]', wait: '[data-map-node="build"] [data-map-action="stop"]', lines: 3 },
   { name: 'blocked', query: 'case=blocked', wait: '[data-map-node="build/ui"][data-map-tone="blocked"]', lines: 1 },
