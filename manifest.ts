@@ -71,8 +71,12 @@ export const DECLARED: Manifest = manifestSchema.parse({
      *   review, drawn on the node.
      * - parts:set — `spaces.sections` (2.158.0): the person's edit of a space's sections, the Map's columns, and
      *   dragging a sub-space into one. Sections have no owner; the host keeps them with the tree.
+     * - state:keep — `state.set` through the protocol's `useKept`: whether the person showed the legend, kept by the
+     *   host for this container. Nothing goes to browser storage.
+     * - view:expand — `view.expand`: in a module too small for the Map, its one button asks the host to show this
+     *   container large, where the Map fits; only on the person's press.
      */
-    uses: ['spaces:read', 'spaces:links', 'view:navigate', 'services:call', 'trackers:read', 'parts:set'],
+    uses: ['spaces:read', 'spaces:links', 'view:navigate', 'services:call', 'trackers:read', 'parts:set', 'state:keep', 'view:expand'],
     /* Framed on its real origin, so its page and scripts are same-origin and need no permissive CORS header. */
     storage: true,
     prompt: false,

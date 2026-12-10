@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { heldLine, heldOf, heldSaid, kindSaid, moreSaid, numberOf, standingOf } from '../src/held.ts'
+import { heldLine, heldOf, heldSaid, kindSaid, moreSaid, numberOf, restSaid, standingOf } from '../src/held.ts'
 import { HELD, trackerRow } from './fixture.ts'
 
 describe('what a node says it holds', () => {
@@ -30,14 +30,18 @@ describe('what a node says it holds', () => {
     const held = heldOf(HELD.get('build')!)
     expect(held.shown.map(numberOf)).toEqual(['#41', '#12'])
     expect(held.more).toBe(1)
-    expect(moreSaid(held.more)).toBe('+1 more')
+    /* "+1" on the node; its tooltip and accessible name list what it leaves out. */
+    expect(moreSaid(held.more)).toBe('+1')
+    expect(held.rest.map(numberOf)).toEqual(['#9'])
+    expect(restSaid(held.rest)).toBe('And 1 more: Issue #9, closed: Pick the stack')
+    expect(restSaid([])).toBe('')
     expect(heldLine(held)).toBe('Holds Pull request #41, open, CI failed, changes requested; Issue #12, open; and 1 more.')
   })
 
   test('two spellings of one item are one; nothing held says nothing', () => {
     const one = trackerRow({ number: 12 })
-    expect(heldOf([one, { ...one, ref: 'gh:jalez/thesis#12' }])).toEqual({ shown: [one], more: 0 })
-    expect(heldOf([])).toEqual({ shown: [], more: 0 })
+    expect(heldOf([one, { ...one, ref: 'gh:jalez/thesis#12' }])).toEqual({ shown: [one], more: 0, rest: [] })
+    expect(heldOf([])).toEqual({ shown: [], more: 0, rest: [] })
     expect(heldLine(heldOf([]))).toBe('')
     expect(moreSaid(0)).toBe('')
   })

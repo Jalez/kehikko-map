@@ -4,6 +4,7 @@ import {
   Circle,
   CircleCheck,
   CircleDashed,
+  CircleDot,
   CircleHelp,
   CirclePause,
   CircleSlash,
@@ -12,6 +13,10 @@ import {
   Clock,
   Eye,
   GitBranch,
+  GitMerge,
+  GitPullRequest,
+  GitPullRequestClosed,
+  GitPullRequestDraft,
   LayoutGrid,
   LoaderCircle,
   Lock,
@@ -21,12 +26,12 @@ import {
   ThumbsUp,
   type LucideIcon,
 } from 'lucide-react'
-import { createContext, useContext, useMemo } from 'react'
+import { createContext, useContext, useMemo, type ReactNode } from 'react'
 
 import type { SpaceSection, SpaceState, TrackerRow } from 'kehikot-module-protocol'
 
 import { placeChoices, sectionCall, type SectionCall } from '@/sections'
-import { PIPELINE_SAID, REVIEW_SAID, STANDING_SAID, heldOf, heldSaid, moreSaid, numberOf, standingOf, type Pipeline, type Review } from '@/held'
+import { countSaid, heldOf, heldSaid, moreSaid, numberOf, restSaid, standingOf, type Pipeline, type Review } from '@/held'
 
 import { Badge, Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-protocol/client/ui'
 
@@ -104,56 +109,91 @@ const PIPELINE_ICON: Record<Pipeline, LucideIcon> = {
 const REVIEW_ICON: Record<Review, LucideIcon> = { approved: ThumbsUp, 'changes-requested': MessageSquareWarning, required: Eye }
 
 /**
- * The issues and changes a node's space holds, as chips: the number as its tracker writes it, where it stands, and on
- * a change its CI and review, each an icon with its word. The CI and review words fold away when the list is narrow
- * (`@container`) and stay in the chip's label and tooltip. The most pressing first, then "+N more". Nothing while the
- * space holds nothing, or before the reading has answered.
+ * One icon for what an item is and where it stands, as GitHub and GitLab draw them: an issue open or closed, a change
+ * open, draft, merged or closed. Its words are the item's tooltip.
+ */
+function standingIcon(row: TrackerRow): LucideIcon {
+  const standing = standingOf(row)
+  if (row.kind === 'issue') return standing === 'closed' ? CircleCheck : CircleDot
+  return { open: GitPullRequest, draft: GitPullRequestDraft, merged: GitMerge, closed: GitPullRequestClosed }[standing]
+}
+
+/** One item, or the "+N": a small focusable row whose shadcn tooltip and accessible name say it whole. */
+function HeldRow({ said, className, children, ...data }: { said: string; className?: string; children: ReactNode } & Record<`data-${string}`, string>) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          tabIndex={0}
+          role="img"
+          aria-label={said}
+          className={`focus-visible:ring-ring inline-flex h-4 items-center gap-0.5 rounded-sm px-0.5 text-[10px] leading-none tabular-nums outline-none focus-visible:ring-2 ${className ?? ''}`}
+          {...data}
+        >
+          {children}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-64">{said}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/**
+ * The issues and changes a node's space holds, each one compact row: an icon for what it is and where it stands, its
+ * number as its tracker writes it, and on a change its CI and review as icons. No words on the node: each row's
+ * tooltip and accessible name say it whole (`heldSaid`). The most pressing first; past `HELD_SHOWN`, "+N", whose
+ * tooltip lists the rest. Nothing while the space holds nothing, or before the reading has answered.
  */
 export function HeldChips({ node }: { node: MapNode }) {
   const rows = useActs().held.get(node.key)
   const held = useMemo(() => heldOf(rows ?? []), [rows])
   if (!held.shown.length) return null
   return (
-    <ul className="@container flex w-full min-w-0 flex-wrap items-center gap-1" aria-label={`What ${node.name} holds`} data-map-held={node.key}>
+    <ul className="flex w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5" aria-label={`What ${node.name} holds`} data-map-held={node.key}>
       {held.shown.map((row) => (
-        <li key={`${row.repo} ${row.kind} ${row.number}`} className="max-w-full min-w-0">
-          <HeldChip row={row} />
+        <li key={`${row.repo} ${row.kind} ${row.number}`} className="min-w-0">
+          <HeldItem row={row} />
         </li>
       ))}
       {held.more ? (
-        <li className="text-muted-foreground text-[10px]" data-map-held-more>
-          {moreSaid(held.more)}
+        <li>
+          <HeldRow said={restSaid(held.rest)} className="text-muted-foreground" data-map-held-more="">
+            {moreSaid(held.more)}
+          </HeldRow>
         </li>
       ) : null}
     </ul>
   )
 }
 
-/** The CI and review words: shown where the chips have room, folded under 14rem; the icon and the chip's label stay. */
-const ROOMY = 'hidden @[14rem]:inline'
+/**
+ * What a compact node holds, as a count: a pull request icon and how many issues and changes. Its tooltip and name
+ * list every one (`countSaid`). Nothing while it holds nothing.
+ */
+export function HeldCount({ node }: { node: MapNode }) {
+  const rows = useActs().held.get(node.key)
+  const said = useMemo(() => countSaid(rows ?? []), [rows])
+  if (!said || !rows) return null
+  return (
+    <HeldRow said={said} className="text-muted-foreground" data-map-held-count={node.key}>
+      <GitPullRequest aria-hidden className="size-3 shrink-0" />
+      <span className="font-medium">{heldOf(rows, Infinity).shown.length}</span>
+    </HeldRow>
+  )
+}
 
-function HeldChip({ row }: { row: TrackerRow }) {
+function HeldItem({ row }: { row: TrackerRow }) {
   const standing = standingOf(row)
-  const said = heldSaid(row)
+  const Standing = standingIcon(row)
   const Pipe = row.kind === 'change' && row.pipeline ? PIPELINE_ICON[row.pipeline] : null
   const Seen = row.kind === 'change' && row.review && row.state === 'open' ? REVIEW_ICON[row.review] : null
   return (
-    <Badge variant={standing === 'open' ? 'secondary' : 'outline'} className="h-4 max-w-full gap-1 px-1 py-0 text-[10px] font-normal" title={said} aria-label={said} data-map-held-item={numberOf(row)} data-standing={standing}>
-      <span className="font-medium tabular-nums">{numberOf(row)}</span>
-      <span className={standing === 'open' ? undefined : 'text-muted-foreground'}>{STANDING_SAID[standing]}</span>
-      {Pipe && row.pipeline ? (
-        <span className="inline-flex items-center gap-0.5" data-pipeline={row.pipeline}>
-          <Pipe aria-hidden className={`size-3 shrink-0 ${row.pipeline === 'running' ? 'motion-safe:animate-spin' : ''}`} />
-          <span className={ROOMY}>{PIPELINE_SAID[row.pipeline]}</span>
-        </span>
-      ) : null}
-      {Seen && row.review ? (
-        <span className="inline-flex items-center gap-0.5" data-review={row.review}>
-          <Seen aria-hidden className="size-3 shrink-0" />
-          <span className={ROOMY}>{REVIEW_SAID[row.review]}</span>
-        </span>
-      ) : null}
-    </Badge>
+    <HeldRow said={heldSaid(row)} className={standing === 'open' || standing === 'draft' ? '' : 'text-muted-foreground'} data-map-held-item={numberOf(row)} data-standing={standing}>
+      <Standing aria-hidden className="size-3 shrink-0" />
+      <span className="font-medium">{numberOf(row)}</span>
+      {Pipe && row.pipeline ? <Pipe aria-hidden className={`size-3 shrink-0 ${row.pipeline === 'running' ? 'motion-safe:animate-spin' : ''}`} data-pipeline={row.pipeline} /> : null}
+      {Seen && row.review ? <Seen aria-hidden className="size-3 shrink-0" data-review={row.review} /> : null}
+    </HeldRow>
   )
 }
 
@@ -205,12 +245,12 @@ const ACTION_ICON: Record<Exclude<CardAction, 'open'>, LucideIcon> = { start: Pl
 /**
  * A node's buttons, as icons with a tooltip each (their accessible name is the whole `actionSaid`): Start where nothing
  * runs and nothing holds it, Stop where work Map started runs, Open always. A held node (`lockedOf`) shows a lock in
- * Start's place, whose tooltip says what it waits for (`blockedSaid`).
+ * Start's place, whose tooltip says what it waits for (`blockedSaid`). A compact node shows no Open: its menu has it.
  */
-export function NodeButtons({ node, waiting }: { node: MapNode; waiting: readonly MapNode[] }) {
+export function NodeButtons({ node, waiting, compact = false }: { node: MapNode; waiting: readonly MapNode[]; compact?: boolean }) {
   const acts = useActs()
   const locked = lockedOf(node, waiting)
-  const actions = actionsOf(node.state, acts.started(node), locked)
+  const actions = actionsOf(node.state, acts.started(node), locked).filter((action) => !compact || action !== 'open')
   const held = badgeOf(node, waiting).title
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1">

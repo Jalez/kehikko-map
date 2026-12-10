@@ -1,9 +1,10 @@
 // Photographs the Map fixture (visual/fixture.tsx, built into visual/out/) at the widths a container is drawn at,
 // 380, 280 and 200 px, light and dark: the flow canvas at Root and with a branch, a line's tooltip on keyboard focus,
 // an agent's line with its menu open, the menu a drawn link opens, a running sub-space, a blocked one, the list view,
-// an unlinked space, an empty one, and an error state (`CASES`). Writes PNGs to visual/shots/ and fails when a page is
-// wider than its window, the page threw, a line on the canvas is missing, or a line's mark lies on a node or on
-// another mark.
+// an unlinked space, an empty one, and an error state (`CASES`); and the module at sizes from 1200×800 down to 80×80,
+// where the Map steps down from full nodes to compact, minimal and one button (`FITS`). Writes PNGs to visual/shots/
+// and fails when a page is wider than its window, the page threw, a line on the canvas is missing, a line's mark lies
+// on a node or on another mark, or a node is not wholly in view.
 //
 //   node visual/shoot.mjs        (after `bunx vite build --config visual/vite.config.ts`; see .github/workflows/visual.yml)
 //
@@ -32,16 +33,30 @@ async function answer(route) {
   return route.fulfill({ path: file })
 }
 
-const WIDTHS = [380, 280, 200]
-/* A wide container, for the shots of a space's columns: at the widths above they do not fit, and the Map shows the list. */
-const WIDE = 1100
+/* The sizes a container is drawn at: three widths, 640 tall. */
+const SIZES = [380, 280, 200].map((width) => [width, 640])
+/* A wide container, for the shots of a space's columns at full size. */
+const WIDE = [[1100, 700]]
+/* The module at sizes from big to tiny: full nodes, compact, minimal, and the one button (`fitOf`). */
+const FITS = [
+  [1200, 800],
+  [600, 400],
+  [300, 600],
+  [200, 200],
+  [120, 120],
+  [80, 80],
+]
 const THEMES = ['light', 'dark']
 /*
  * `press`: what the shot presses first (a selector), as the person would; `focus`: what it moves keyboard focus to;
  * `drag`: from one selector to another with the mouse, as the person draws a link; then it waits for `wait`.
- * `lines`: how many lines the canvas must draw. `widths`: the widths it is taken at, when not `WIDTHS`.
+ * `lines`: how many lines the canvas must draw. `sizes`: the [width, height]s it is taken at, when not `SIZES`.
  */
 const CASES = [
+  { name: 'fit', query: 'case=linked', wait: '[data-map-canvas] [data-map-node], [data-map-button]', sizes: FITS },
+  { name: 'fit-sections', query: 'case=sections', wait: '[data-map-canvas] [data-map-node], [data-map-button]', sizes: FITS.slice(0, 4) },
+  { name: 'legend', query: 'case=linked', press: '[data-map-legend-toggle]', wait: '[data-map-legend-panel]', lines: 3, sizes: [[600, 400], SIZES[0]] },
+  { name: 'fit-button', query: 'case=linked', focus: '[data-map-button]', wait: '[data-slot="tooltip-content"]', sizes: [[80, 80]] },
   { name: 'linked', query: 'case=linked', wait: '[data-map-mid]', lines: 3 },
   { name: 'branched', query: 'case=branched', wait: '[data-map-mid]', lines: 3 },
   { name: 'line-tip', query: 'case=linked', focus: '[data-map-edge]', wait: '[data-map-edge-tip]', lines: 3 },
@@ -56,10 +71,10 @@ const CASES = [
   { name: 'running', query: 'case=running', press: '[data-map-node="build"] [data-map-action="start"]', wait: '[data-map-node="build"] [data-map-action="stop"]', lines: 3 },
   { name: 'blocked', query: 'case=blocked', wait: '[data-map-node="build/ui"] [data-state-badge="blocked"]', lines: 1 },
   { name: 'list', query: 'case=linked&view=list', wait: '[data-map-list]' },
-  /* The Map picks the list grouped by section where the columns would be cut off: never a cut column. */
-  { name: 'sections-narrow', query: 'case=sections', wait: '[data-map-sections] [data-map-column="section:later"]' },
-  { name: 'sections', query: 'case=sections', wait: '[data-map-canvas] [data-map-column="section:later"]', lines: 3, widths: [WIDE] },
-  { name: 'section-menu', query: 'case=section-menu', press: '[data-map-column-menu="section:make"]', wait: '[data-map-column-items="section:make"]', lines: 3, widths: [WIDE] },
+  /* Where full columns do not fit, they squeeze with their nodes: never a cut column, never the list unasked. */
+  { name: 'sections-narrow', query: 'case=sections', wait: '[data-map-canvas] [data-map-column="section:later"], [data-map-button]' },
+  { name: 'sections', query: 'case=sections', wait: '[data-map-canvas] [data-map-column="section:later"]', lines: 3, sizes: WIDE },
+  { name: 'section-menu', query: 'case=section-menu', press: '[data-map-column-menu="section:make"]', wait: '[data-map-column-items="section:make"]', lines: 3, sizes: WIDE },
   { name: 'unlinked', query: 'case=unlinked&agent=1', wait: '[data-map-next-step="unlinked"]' },
   { name: 'empty', query: 'case=empty', wait: '[data-map-next-step="empty"]' },
   { name: 'error', query: 'case=error', press: '[data-map-node="build"] [data-map-action="start"]', wait: '[data-map-read-failed]' },
@@ -95,10 +110,9 @@ const browser = await chromium.launch()
 const wrong = []
 try {
   for (const theme of THEMES) {
-    for (const width of [...WIDTHS, WIDE]) {
-      for (const shot of CASES) {
-        if (!(shot.widths ?? WIDTHS).includes(width)) continue
-        const context = await browser.newContext({ viewport: { width, height: 640 }, deviceScaleFactor: 2, colorScheme: theme })
+    for (const shot of CASES) {
+      for (const [width, height] of shot.sizes ?? SIZES) {
+        const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: theme })
         await context.route(`${origin}**`, answer)
         const page = await context.newPage()
         const errors = []
@@ -106,12 +120,17 @@ try {
         await page.goto(`${fixture}?${shot.query}&theme=${theme}`)
         if (shot.press) {
           await page.waitForSelector(shot.press)
-          /* A press never moves the canvas: where it stood before, it stands after. */
-          const stood = () => page.evaluate(() => document.querySelector('.react-flow__viewport')?.getAttribute('style') ?? '')
+          /*
+           * A press never moves the canvas: where it stood before, it stands after — unless what it said took more of
+           * the band at the top the Map is fitted below (a note under the notes), which is the Map making room.
+           */
+          const stood = () =>
+            page.evaluate(() => `${document.querySelector('.react-flow__viewport')?.getAttribute('style') ?? ''} ${document.querySelector('[data-map-notes]')?.clientHeight ?? 0}`)
           const before = await stood()
           await page.click(shot.press)
           await page.waitForTimeout(300)
-          if ((await stood()) !== before) wrong.push(`${shot.name} at ${width}px ${theme}: the press moved the canvas`)
+          const after = await stood()
+          if (after !== before && after.split(' ').at(-1) === before.split(' ').at(-1)) wrong.push(`${shot.name} at ${width}×${height} ${theme}: the press moved the canvas`)
         }
         if (shot.focus) {
           await page.waitForSelector(shot.focus)
@@ -133,6 +152,14 @@ try {
           if (seen.count !== shot.lines) wrong.push(`${shot.name} ${width} ${theme}: ${seen.count} lines drawn, ${shot.lines} expected`)
           for (const one of seen.wrong) wrong.push(`${shot.name} ${width} ${theme}: ${one}`)
         }
+        /* Nobody pans: every node, and every column's header, is wholly in the window, whatever its size. */
+        const out = await page.evaluate(() =>
+          [...document.querySelectorAll('[data-map-canvas] [data-map-node], [data-map-canvas] [data-map-column]')]
+            .map((one) => [one.getAttribute('data-map-node') ?? one.getAttribute('data-map-column'), one.getBoundingClientRect()])
+            .filter(([, box]) => box.left < -0.5 || box.top < -0.5 || box.right > window.innerWidth + 0.5 || box.bottom > window.innerHeight + 0.5)
+            .map(([key]) => key),
+        )
+        for (const key of out) wrong.push(`${shot.name} at ${width}×${height} ${theme}: ${key} is not wholly in view`)
         const wide = await page.evaluate(() => document.documentElement.scrollWidth)
         if (wide > width) wrong.push(`${shot.name} at ${width}px ${theme}: ${wide}px wide`)
         /* An open menu is portaled out of the page, so the page's width does not show it running off the side. */
@@ -140,7 +167,7 @@ try {
           [...document.querySelectorAll('[role="menu"]')].map((menu) => menu.getBoundingClientRect()).filter((box) => box.left < 0 || box.right > window.innerWidth).length,
         )
         if (menus) wrong.push(`${shot.name} at ${width}px ${theme}: ${menus} open menu(s) past the window's edge`)
-        const file = join(shots, `map-${shot.name}-${width}-${theme}.png`)
+        const file = join(shots, `map-${shot.name}-${width}x${height}-${theme}.png`)
         await page.screenshot({ path: file, fullPage: true })
         console.log(file)
         await context.close()

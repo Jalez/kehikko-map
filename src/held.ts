@@ -3,8 +3,9 @@ import type { TrackerRow } from 'kehikot-module-protocol'
 /**
  * What a node says about the issues and changes its space holds, at any depth below it: each one's number, where it
  * stands, its CI and its review, read from the host's shared tracker reading (`tracker.get` with the space,
- * `src/wire/spaces.ts`). The words are what is drawn; an icon beside a word is decoration and never the only sign.
- * Pure, so every rule is a line in `test/held.test.ts`.
+ * `src/wire/spaces.ts`). A node draws each as one compact row of icons and its number, and the words (`heldSaid`)
+ * are its tooltip and its accessible name, so nothing is said by an icon alone. Pure, so every rule is a line in
+ * `test/held.test.ts`.
  */
 
 /** A node shows this many of what its space holds, the most pressing first, and says how many more. */
@@ -15,10 +16,11 @@ export type Review = NonNullable<TrackerRow['review']>
 /** Where one item stands, in one word: an open change marked draft is `draft`. */
 export type Standing = 'open' | 'draft' | 'merged' | 'closed'
 
-/** What a node draws of what its space holds: the first few, and how many it leaves out. */
+/** What a node draws of what its space holds: the first few, and the rest (its "+N", whose tooltip lists them). */
 export interface Held {
   shown: TrackerRow[]
   more: number
+  rest: TrackerRow[]
 }
 
 export const STANDING_SAID: Record<Standing, string> = { open: 'open', draft: 'draft', merged: 'merged', closed: 'closed' }
@@ -72,7 +74,8 @@ export function heldOf(rows: readonly TrackerRow[], shown = HELD_SHOWN): Held {
     return true
   })
   const ordered = once.map((row, at) => ({ row, at })).sort((a, b) => pressing(a.row) - pressing(b.row) || a.at - b.at)
-  return { shown: ordered.slice(0, shown).map((one) => one.row), more: Math.max(0, ordered.length - shown) }
+  const rest = ordered.slice(shown).map((one) => one.row)
+  return { shown: ordered.slice(0, shown).map((one) => one.row), more: rest.length, rest }
 }
 
 /** Where one item stands, in words: "Pull request #12, open, CI failed, changes requested". A review is said only while it is open. */
@@ -88,9 +91,20 @@ export function heldSaid(row: TrackerRow): string {
   return `${heldStatus(row)}${row.title ? `: ${row.title}` : ''}`
 }
 
-/** The words after the chips when a node holds more than it shows. */
+/** What a node shows after its items when it holds more than it shows: "+3". Its tooltip and name list them (`restSaid`). */
 export function moreSaid(more: number): string {
-  return more ? `+${more} more` : ''
+  return more ? `+${more}` : ''
+}
+
+/** The items a node does not show, said whole: the accessible name and tooltip of its "+N". */
+export function restSaid(rest: readonly TrackerRow[]): string {
+  return rest.length ? `And ${rest.length} more: ${rest.map(heldSaid).join('; ')}` : ''
+}
+
+/** Everything a compact node holds, said whole for its count's name and tooltip: "Holds 2: Pull request #41, open, CI failed: API; Issue #9, closed". */
+export function countSaid(rows: readonly TrackerRow[]): string {
+  const all = heldOf(rows, Infinity).shown
+  return all.length ? `Holds ${all.length}: ${all.map(heldSaid).join('; ')}` : ''
 }
 
 /** Everything a node holds, in one line, for the node's own label: "Holds Pull request #12, open, CI failed; and 3 more." */
