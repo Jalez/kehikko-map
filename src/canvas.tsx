@@ -411,7 +411,8 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
       ) : null}
       {step === 'compact' ? (
         /* No room for a line of its own (`SIZE`): the kehikko chip leads the bottom row, and is what gives way. */
-        <div className="mt-auto flex min-w-0 items-center gap-1">
+        /* As tall as a button with none in it, so the row stands at the same height on every node. */
+        <div className="mt-auto flex min-h-6 min-w-0 items-center gap-1">
           <KehikkoChip node={node} />
           <HeldCount node={node} />
           <div className="ml-auto shrink-0">

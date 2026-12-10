@@ -345,7 +345,7 @@ export function KehikkoChip({ node }: { node: MapNode }) {
         <Button
           size="sm"
           variant="ghost"
-          className={`${CONTROL} -ml-1 h-[1.25em] w-auto max-w-full min-w-0 shrink justify-start self-start px-1 text-[length:inherit] ${node.kehikko ? '' : 'italic'}`}
+          className={`${CONTROL} -ml-1 h-[1.25em] w-auto max-w-full min-w-0 shrink justify-start self-start px-1 text-[length:inherit] has-[>svg]:px-1 ${node.kehikko ? '' : 'italic'}`}
           aria-label={`${actionSaid('open', node.name)}. ${said}`}
           data-map-action="open"
           data-map-kehikko={node.kehikko?.key ?? ''}
