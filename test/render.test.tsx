@@ -855,6 +855,55 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
     })
   })
 
+  test('a node with room shows its summary under its name, smaller and muted; one with none says “No summary”, a press that opens its Summary editor', async () => {
+    for (const [width, height, at] of [
+      [1200, 800, 'full'],
+      [300, 500, 'compact'],
+    ] as const) {
+      const spaces = fake()
+      await sized(width, height, async () => {
+        render(<Screen host={host()} spaces={spaces} />)
+        await waitFor(() => node('build'))
+        expect(step()).toBe(at)
+        const summary = node('build').querySelector('[data-map-summary="build"]') as HTMLElement
+        expect(summary.textContent).toBe('The API and its pages, ready to ship')
+        expect(summary.className).toContain('text-muted-foreground')
+        expect(summary.className).toContain('truncate')
+        expect(parseFloat(summary.style.fontSize)).toBeLessThan(parseFloat((node('build').querySelector('[data-map-name]') as HTMLElement).style.fontSize))
+        expect(node('build').querySelector('[data-map-no-summary]')).toBeNull()
+        /* Whole in the name's tooltip. */
+        act(() => (node('build').querySelector('[data-map-open-menu]') as HTMLElement).focus())
+        await waitFor(() => expect(document.querySelector('[data-map-node-tip="build"]')?.textContent).toBe('Build: The API and its pages, ready to ship'))
+        const none = node('ship').querySelector('[data-map-no-summary="ship"]') as HTMLButtonElement
+        expect(none.textContent).toBe('No summary')
+        expect(none.tagName).toBe('BUTTON')
+        expect(none.className).toContain('italic')
+        expect(none.className).toContain('text-muted-foreground')
+        expect(none.getAttribute('aria-label')).toBe('No summary. Say what Ship provides')
+        fireEvent.click(none)
+        const field = (await found('[data-map-node-menu="ship"] [data-map-summary-field="ship"]')) as HTMLTextAreaElement
+        await waitFor(() => expect(document.activeElement).toBe(field))
+        fireEvent.change(field, { target: { value: 'Puts the release out' } })
+        fireEvent.keyDown(field, { key: 'Enter' })
+        await waitFor(() => expect(spaces.calls.described).toEqual([['ship', 'Puts the release out']]))
+        /* Opened from its name again: the tiles, not the editor. */
+        await waitFor(() => gone('[data-map-node-menu]'))
+        enter(node('ship').querySelector('[data-map-open-menu]')!)
+        await found('[data-map-node-menu="ship"] [data-map-tile="open"]')
+        expect(document.querySelector('[data-map-summary-field]')).toBeNull()
+      })
+      cleanup()
+    }
+  })
+
+  test('the list view says “No summary” too, and its press opens the Summary editor', async () => {
+    render(<Screen host={host()} spaces={fake()} view="list" />)
+    await waitFor(() => node('ship'))
+    expect(node('build').querySelector('[data-map-no-summary]')).toBeNull()
+    fireEvent.click(node('ship').querySelector('[data-map-no-summary="ship"]')!)
+    await found('[data-map-node-menu="ship"] [data-map-summary-field="ship"]')
+  })
+
   test('smaller still: minimal tiles with their state’s icon and their name, never an initial; the whole sentence in the tooltip, still opening the menu', async () => {
     await sized(240, 240, async () => {
       render(<Screen host={host()} spaces={fake()} />)
@@ -866,8 +915,13 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
       expect(tile.querySelector('[data-map-state-icon]')!.getAttribute('data-map-state-icon')).toBe('blocked')
       expect(tile.getAttribute('aria-label')).toContain('Ship, Blocked')
       expect(node('ship').getAttribute('data-map-tone')).toBe('blocked')
+      /* Ship has no summary: a small pen beside its icon, said in its tooltip and its name; Build has one, and no pen. */
+      expect(tile.querySelector('[data-map-no-summary-mark="ship"]')).not.toBeNull()
+      expect(tile.getAttribute('aria-label')).toContain('No summary yet. Opens its menu')
+      expect(node('build').querySelector('[data-map-no-summary-mark]')).toBeNull()
+      expect(document.querySelector('[data-map-no-summary]')).toBeNull()
       act(() => tile.focus())
-      await waitFor(() => expect(document.querySelector('[data-map-node-tip="ship"]')?.textContent).toBe('Ship, Blocked, Waits for Build., no sub-spaces'))
+      await waitFor(() => expect(document.querySelector('[data-map-node-tip="ship"]')?.textContent).toBe('Ship, Blocked, Waits for Build., no sub-spaces. No summary yet'))
       enter(tile)
       await waitFor(() => document.querySelector('[data-map-node-menu="ship"]'))
       /* Lines keep their words in their names; no marks to crowd the tiles. */

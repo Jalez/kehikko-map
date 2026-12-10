@@ -38,7 +38,8 @@ export const STEPS: readonly Step[] = ['full', 'compact', 'minimal']
 export const SIZE: Record<Step, { width: number; height: number }> = {
   /* Wide enough for the footer at 13 px: "Not started", Start and the chip with a short kehikko name, uncut. */
   full: { width: 248, height: 152 },
-  compact: { width: 160, height: 64 },
+  /* Its name, its summary (or "No summary") and a row with what it holds and its lock or Start: a line each. */
+  compact: { width: 160, height: 80 },
   /* Room for its state's icon and two lines of about ten letters: "Agent / modules", "Issue / intake". */
   minimal: { width: 112, height: 40 },
 }

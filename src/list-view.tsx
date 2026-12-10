@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { edgeSaid, flowOrder, neighboursOf, nodeSaid, nodeTone, subStatesSaid, waitingFor, type FlowEdge, type MapNode } from '@/map'
-import { NodeMenuContent } from '@/node-menu'
+import { NoSummary, NodeMenuContent } from '@/node-menu'
+import type { Page } from '@/tiles'
 import { EdgeMenuItems, EdgeTagWords, HeldChips, NodeButtons, StateBadge, stillMotion, toneClass, useActs } from '@/parts'
 import { AddSection, SectionHead } from '@/section-head'
 import { columnSaid, columnsOf } from '@/sections'
@@ -56,9 +57,16 @@ function ListItem({ node, nodes, edges, siblings }: { node: MapNode; nodes: read
   const tone = nodeTone(node, waiting)
   const under = subStatesSaid(node)
   const [open, setOpen] = useState(false)
+  const [start, setStart] = useState<Page | null>(null)
   return (
     <div className={`bg-card text-card-foreground flex min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5 text-xs ${toneClass(tone, stillMotion())}`} data-map-node={node.key} data-state={node.state} data-map-tone={tone ?? undefined}>
-      <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenu
+        open={open}
+        onOpenChange={(now) => {
+          if (now) setStart(null)
+          setOpen(now)
+        }}
+      >
         <DropdownMenuTrigger asChild>
           <button
             type="button"
@@ -77,8 +85,18 @@ function ListItem({ node, nodes, edges, siblings }: { node: MapNode; nodes: read
             <StateBadge node={node} waiting={waiting} />
           </button>
         </DropdownMenuTrigger>
-        <NodeMenuContent node={node} siblings={siblings} waiting={waiting} onClose={() => setOpen(false)} />
+        <NodeMenuContent node={node} siblings={siblings} waiting={waiting} start={start} onClose={() => setOpen(false)} />
       </DropdownMenu>
+      {node.summary ? null : (
+        <NoSummary
+          node={node}
+          size={12}
+          onPress={() => {
+            setStart('summary')
+            setOpen(true)
+          }}
+        />
+      )}
       {lines.length ? (
         <ul className="flex min-w-0 flex-col items-start gap-0.5" aria-label={`Links of ${node.name}`}>
           {lines.map((edge) => (

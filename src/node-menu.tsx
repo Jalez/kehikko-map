@@ -71,6 +71,28 @@ export function NodeMenuContent(props: MenuProps) {
   )
 }
 
+/** What a minimal tile's pen, and the tooltip on it, say of a space with no summary. */
+export const NO_SUMMARY_SAID = 'No summary yet'
+
+/**
+ * "No summary", where a node with room shows its summary: muted and italic, the same size, and a press that opens the
+ * node's menu at its Summary editor (`onPress`). A button, so the keyboard reaches it; `nodrag` so a press is not a drag.
+ */
+export function NoSummary({ node, onPress, size }: { node: MapNode; onPress: () => void; size: number }) {
+  return (
+    <button
+      type="button"
+      className="nodrag nopan text-muted-foreground focus-visible:ring-ring hover:text-foreground w-full truncate rounded-sm text-left italic outline-none focus-visible:ring-2"
+      style={{ fontSize: size, lineHeight: 1.25 }}
+      aria-label={`No summary. Say what ${node.name} provides`}
+      data-map-no-summary={node.key}
+      onClick={onPress}
+    >
+      No summary
+    </button>
+  )
+}
+
 const tilesIn = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('[data-map-tile]')]
 /** The first tile that can be pressed, past a page's Back; the first tile when none can. */
 const firstTile = (root: HTMLElement): HTMLElement | undefined => {
@@ -84,11 +106,13 @@ interface MenuProps {
   waiting: readonly MapNode[]
   /** Close the menu after a press that did something: the dropdown then gives focus back to the node. */
   onClose: () => void
+  /** The page it opens at (the node's "No summary" opens the Summary editor); its tiles when null or absent. */
+  start?: Page | null
 }
 
-function NodeMenu({ node, siblings, waiting, onClose }: MenuProps) {
+function NodeMenu({ node, siblings, waiting, onClose, start = null }: MenuProps) {
   const acts = useActs()
-  const [page, setPage] = useState<Page | null>(null)
+  const [page, setPage] = useState<Page | null>(start)
   const root = useRef<HTMLDivElement>(null)
   const of = { started: acts.started(node), waiting, siblings, sections: acts.sections, edges: acts.edges }
   /*
