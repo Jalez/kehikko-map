@@ -1,4 +1,4 @@
-import { ArrowUp, ChevronDown, ChevronRight, Lock, X, type LucideIcon } from 'lucide-react'
+import { ArrowUp, ChevronDown, ChevronRight, Lock, MessageCircleQuestion, X, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 
 import type { HeaderItem, PressValue, SpaceState, TrackerRow } from 'kehikot-module-protocol'
@@ -30,6 +30,7 @@ import {
   readFailSaid,
   tonesOf,
   tonesSaid,
+  TONES,
   unlinked,
   type CardAction,
   type LegendEntry,
@@ -559,6 +560,7 @@ const UPDATING_AFTER_MS = 1500
 
 /** What each border on a node means, as the legend says it; the sign beside it on the node is drawn here too. */
 const BORDER_SAID: Record<NodeTone, string> = {
+  you: 'needs you: the question sign goes to it',
   ready: 'ready: nothing holds it, Start is there',
   working: 'a conversation works there',
   blocked: 'blocked: the lock says what it waits for',
@@ -566,18 +568,19 @@ const BORDER_SAID: Record<NodeTone, string> = {
 
 /**
  * What this Map's lines and borders look like and mean: only the kinds and words drawn for the lines, one short line
- * each, then the three borders. A drawn sample beside the words; the words alone carry the meaning. A panel in the
- * flow, shown on the person's press (`FlowCanvas`).
+ * each, then the four borders, most pressing first. A drawn sample beside the words; the words alone carry the meaning.
+ * A panel in the flow, shown on the person's press (`FlowCanvas`).
  */
 function Legend({ entries }: { entries: readonly LegendEntry[] }) {
   return (
     <div className="flex min-w-0 flex-col gap-1" data-map-legend>
       {entries.length ? <LineLegend entries={entries} /> : null}
       <ul className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" aria-label="What the borders mean">
-        {(['ready', 'working', 'blocked'] as const).map((tone) => (
+        {TONES.map((tone) => (
           <li key={tone} className="flex items-center gap-1" data-map-legend-border={tone}>
             <span aria-hidden className={`bg-card inline-block h-3 w-4 shrink-0 rounded-sm border-2 ${toneClass(tone, true)}`} />
             {tone === 'blocked' ? <Lock aria-hidden className="size-3 shrink-0" /> : null}
+            {tone === 'you' ? <MessageCircleQuestion aria-hidden className="size-3 shrink-0" /> : null}
             {BORDER_SAID[tone]}
           </li>
         ))}
@@ -662,11 +665,11 @@ function useArea(): [(element: HTMLElement | null) => void, Area] {
 }
 
 /** Each tone's dot on the Map's one button, in the colour of its border on the canvas. */
-const DOT: Record<NodeTone, string> = { blocked: 'bg-destructive', working: 'bg-info', ready: 'bg-success' }
+const DOT: Record<NodeTone, string> = { you: 'bg-warning', blocked: 'bg-destructive', working: 'bg-info', ready: 'bg-success' }
 
 /**
  * The whole Map as one button, in a module too small for even minimal nodes to be read: a dot and a count each for
- * blocked, working and ready, most pressing first, in their borders' colours; the words are its tooltip and its name.
+ * needs you, blocked, working and ready, most pressing first (`TONES`), in their borders' colours; the words are its tooltip and its name.
  * A press asks Kehikot to show this container large, where the Map fits (`view.expand`). `failed`: why it could not.
  */
 function MapButton({ name, counts, failed, onPress }: { name: string; counts: Record<NodeTone, number>; failed: string | null; onPress(): void }) {
@@ -676,7 +679,7 @@ function MapButton({ name, counts, failed, onPress }: { name: string; counts: Re
       <Tooltip>
         <TooltipTrigger asChild>
           <Button variant="outline" className="h-auto min-h-8 max-w-full flex-wrap gap-1 px-1.5 py-1" aria-label={`The Map of ${name}: ${said}. Shows it large.`} data-map-button onClick={onPress}>
-            {(['blocked', 'working', 'ready'] as const).map((tone) => (
+            {TONES.map((tone) => (
               <span key={tone} className="inline-flex items-center gap-0.5 text-xs tabular-nums" data-map-count={tone}>
                 <span aria-hidden className={`size-2 rounded-full ${DOT[tone]}`} />
                 {counts[tone]}

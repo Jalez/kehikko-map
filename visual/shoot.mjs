@@ -76,6 +76,8 @@ const CASES = [
   },
   { name: 'running', query: 'case=running', press: '[data-map-node="build"] [data-map-action="start"]', wait: '[data-map-node="build"] [data-map-action="stop"]', lines: 3 },
   { name: 'blocked', query: 'case=blocked', wait: '[data-map-node="build/ui"][data-map-tone="blocked"]', lines: 1 },
+  /* API needs the person: its yellow border, and its question sign's tooltip on keyboard focus. */
+  { name: 'needs', query: 'case=blocked', focus: '[data-map-needs="build/api"]', wait: '[data-map-needs-tip]', lines: 1, sizes: [[600, 400], [280, 640]] },
   { name: 'list', query: 'case=linked&view=list', wait: '[data-map-list]' },
   /* Where full columns do not fit, they squeeze with their nodes: never a cut column, never the list unasked. */
   { name: 'sections-narrow', query: 'case=sections', wait: '[data-map-canvas] [data-map-column="section:later"], [data-map-button]' },
@@ -206,7 +208,7 @@ try {
             /* To a tenth of a pixel: a zoomed flow places the same box a few millionths apart. */
             return [box.width.toFixed(1), box.height.toFixed(1), style.color, style.backgroundColor, style.borderTopWidth, icon.width, icon.strokeWidth].join(' ')
           }
-          const all = [...document.querySelectorAll('[data-map-node] [data-map-lock], [data-map-node] [data-map-action="start"], [data-map-node] [data-map-action="stop"]')]
+          const all = [...document.querySelectorAll('[data-map-node] [data-map-lock], [data-map-node] [data-map-needs], [data-map-node] [data-map-action="start"], [data-map-node] [data-map-action="stop"]')]
           const seen = new Set(all.map(look))
           const said = seen.size > 1 ? [`node controls differ: ${[...seen].join(' | ')}`] : []
           for (const one of all) {

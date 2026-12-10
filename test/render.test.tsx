@@ -351,7 +351,9 @@ describe('the Map is a flow canvas', () => {
     expect(kept).toEqual([true])
     expect(screen.getByRole('button', { name: 'Hide legend' }).getAttribute('aria-pressed')).toBe('true')
     expect(keys('[data-map-legend-entry]', 'data-map-legend-entry')).toEqual(['blocks', 'cleared', 'shares', 'inside', 'agent', 'early'])
-    expect(keys('[data-map-legend-border]', 'data-map-legend-border')).toEqual(['ready', 'working', 'blocked'])
+    expect(keys('[data-map-legend-border]', 'data-map-legend-border')).toEqual(['you', 'blocked', 'working', 'ready'])
+    expect(document.querySelector('[data-map-legend-border="you"]')!.textContent).toBe('needs you: the question sign goes to it')
+    expect(document.querySelector('[data-map-legend-border="you"] span')!.className).toContain('border-warning')
     act(() => screen.getByRole('button', { name: 'Hide legend' }).focus())
     await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toContain('Hide legend'))
     unmount()
@@ -363,7 +365,7 @@ describe('the Map is a flow canvas', () => {
     render(<Screen host={host({ legend: true })} spaces={fake(undefined, undefined, unlinkedRead)} />)
     await waitFor(() => node('h'))
     expect(document.querySelectorAll('[data-map-legend-entry]')).toHaveLength(0)
-    expect(document.querySelectorAll('[data-map-legend-border]')).toHaveLength(3)
+    expect(document.querySelectorAll('[data-map-legend-border]')).toHaveLength(4)
   })
 
   test('no developer words, no eye and no switch on the Map', async () => {
@@ -779,6 +781,33 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
     })
   })
 
+  test('a space that needs the person: a yellow border at every step, and a question sign whose tooltip says so and whose press goes there', async () => {
+    const spaces = fake()
+    await sized(1200, 800, async () => {
+      render(<Screen host={host({ space: ['build'] })} spaces={spaces} />)
+      await waitFor(() => node('build/api'))
+      expect(node('build/api').getAttribute('data-map-tone')).toBe('you')
+      expect(node('build/api').className).toContain('border-warning')
+      const sign = node('build/api').querySelector('[data-map-needs]') as HTMLElement
+      expect(sign.getAttribute('aria-label')).toBe('Needs your answer: Waits for your answer.. Goes to API.')
+      for (const token of CONTROL.split(/\s+/)) expect(sign.className.split(/\s+/)).toContain(token)
+      act(() => sign.focus())
+      await waitFor(() => expect(document.querySelector('[data-map-needs-tip="build/api"]')?.textContent).toBe('Needs your answer: Waits for your answer.'))
+      fireEvent.click(sign)
+      await waitFor(() => expect(spaces.calls.opened).toEqual([['build', 'api']]))
+      /* Only there: the blocked UI keeps its red border and its lock. */
+      expect(node('build/ui').querySelector('[data-map-needs]')).toBeNull()
+      expect(node('build/ui').getAttribute('data-map-tone')).toBe('blocked')
+    })
+    cleanup()
+    await sized(120, 120, async () => {
+      render(<Screen host={host({ space: ['build'] })} spaces={fake()} />)
+      await waitFor(() => node('build/api'))
+      expect(document.querySelector('[data-map-canvas]')!.getAttribute('data-map-step')).toBe('minimal')
+      expect(node('build/api').className).toContain('border-warning')
+    })
+  })
+
   test('nothing frames the Map: the page fills the frame, and the first thing in it has no border, padding or background of its own', async () => {
     for (const view of ['canvas', 'list'] as const) {
       await sized(1200, 800, async () => {
@@ -839,13 +868,21 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
       render(<Screen host={host({ request })} spaces={fake()} />)
       const press = await found('[data-map-button]')
       expect(document.querySelector('[data-map-canvas]')).toBeNull()
-      expect(keys('[data-map-count]', 'data-map-count')).toEqual(['blocked', 'working', 'ready'])
-      expect([...document.querySelectorAll('[data-map-count]')].map((one) => one.textContent)).toEqual(['1', '1', '0'])
-      expect(press.getAttribute('aria-label')).toBe('The Map of Root: 1 blocked, 1 working, 0 ready. Shows it large.')
+      expect(keys('[data-map-count]', 'data-map-count')).toEqual(['you', 'blocked', 'working', 'ready'])
+      expect([...document.querySelectorAll('[data-map-count]')].map((one) => one.textContent)).toEqual(['0', '1', '1', '0'])
+      expect(press.getAttribute('aria-label')).toBe('The Map of Root: 0 need you, 1 blocked, 1 working, 0 ready. Shows it large.')
       act(() => press.focus())
-      await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe('1 blocked, 1 working, 0 ready'))
+      await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe('0 need you, 1 blocked, 1 working, 0 ready'))
       fireEvent.click(press)
       await waitFor(() => expect(asked).toEqual([['view.expand', { expand: true }]]))
+    })
+    cleanup()
+    /* Inside Build, API needs the person: counted first, in the warning colour. (Its two tiles still fit 80 px.) */
+    await sized(48, 48, async () => {
+      render(<Screen host={host({ space: ['build'] })} spaces={fake()} />)
+      await found('[data-map-button]')
+      expect([...document.querySelectorAll('[data-map-count]')].map((one) => one.textContent)).toEqual(['1', '1', '0', '0'])
+      expect(document.querySelector('[data-map-count="you"] span')!.className).toContain('bg-warning')
     })
   })
 

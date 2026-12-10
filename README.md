@@ -17,9 +17,10 @@ Root included.
   green with a running dash once it is. Hovering a line, or Tab to it, says in a
   tooltip who waits for whom and why; a small icon at its middle marks only what
   asks for you (an agent's link to keep). The legend, behind the "i" button,
-  explains the lines drawn and the borders. A node's border says where it stands: green ready, blue with a moving
-  sweep while work goes on, red with a lock while it waits (the lock's tooltip
-  names what for). A node shows its name (two lines at most) and its space's
+  explains the lines drawn and the borders. A node's border says where it stands: yellow with a question sign
+  when it needs your answer (it wins over the rest; the sign goes to the space),
+  green ready, blue with a moving sweep while work goes on, red with a lock
+  while it waits (the lock's tooltip names what for). A node shows its name (two lines at most) and its space's
   summary (one line), both whole in the name's tooltip, how its own sub-spaces
   stand, and one footer row with its buttons and the kehikko its space works
   in. Every node is as tall as the next, and its words are never smaller on

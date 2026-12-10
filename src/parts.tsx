@@ -20,6 +20,7 @@ import {
   LayoutGrid,
   LoaderCircle,
   Lock,
+  MessageCircleQuestion,
   MessageSquareWarning,
   Play,
   Square,
@@ -57,6 +58,7 @@ import {
   kehikkoSaid,
   linkCall,
   lockedOf,
+  needsSaid,
   subSpacesSaid,
   TAG_SAID,
   type BadgeTone,
@@ -230,9 +232,10 @@ export const stillMotion = (): boolean => typeof matchMedia === 'function' && ma
 
 /**
  * A node's border classes for its tone (`nodeTone`), in the theme's tokens: green ready, blue working (with a sweep
- * running round it, `map-sweep` in index.css, unless `still`), red blocked; plain otherwise.
+ * running round it, `map-sweep` in index.css, unless `still`), red blocked, yellow needs you; plain otherwise.
  */
 export function toneClass(tone: NodeTone | null, still: boolean): string {
+  if (tone === 'you') return 'border-warning'
   if (tone === 'ready') return 'border-success'
   if (tone === 'blocked') return 'border-destructive'
   if (tone === 'working') return still ? 'border-info' : 'border-info map-sweep'
@@ -261,16 +264,31 @@ export const CONTROL_ICON = 'size-3.5 shrink-0'
 /**
  * A node's buttons, as icons with a tooltip each (their accessible name is the whole `actionSaid`): Start where nothing
  * runs and nothing holds it, Stop where work Map started runs, Open always. A held node (`lockedOf`) shows a lock in
- * Start's place, whose tooltip says what it waits for (`blockedSaid`). A compact node shows no Open: its menu has it.
+ * Start's place, whose tooltip says what it waits for (`blockedSaid`). A node that needs the person shows a question
+ * sign first, whose tooltip says so (`needsSaid`) and whose press goes to the space, where its conversation asks (the
+ * same `view.goto` as Open). A compact node shows no Open: its menu has it.
  */
 export function NodeButtons({ node, waiting, compact = false }: { node: MapNode; waiting: readonly MapNode[]; compact?: boolean }) {
   const acts = useActs()
   const locked = lockedOf(node, waiting)
   const actions = actionsOf(node.state, acts.started(node), locked).filter((action) => !compact || action !== 'open')
   const held = badgeOf(node, waiting).title
+  const needs = needsSaid(node)
   return (
     /* One row, never wrapped: the chip, last, is what gives way (cut, whole in its tooltip). */
     <div className="flex min-w-0 flex-1 items-center gap-1">
+      {node.state === 'you' ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" className={CONTROL} aria-label={`${needs}. Goes to ${node.name}.`} data-map-needs={node.key} onClick={() => acts.action(node, 'open')}>
+              <MessageCircleQuestion aria-hidden className={CONTROL_ICON} />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent className={TIP} collisionPadding={TIP_EDGE} data-map-needs-tip={node.key}>
+            {needs}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
       {locked ? (
         <Tooltip>
           <TooltipTrigger asChild>
