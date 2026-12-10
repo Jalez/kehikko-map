@@ -28,6 +28,7 @@ import { HELD, LINKS, STATES, TREE, TREE_SECTIONED, catalog, trackerRow } from '
  *   ?case=sections   Root in sections (2.158.0): Design in none, Build in Make, Ship in Release, Later empty — one
  *                    column each where they fit, the list grouped by section where they do not. `section-menu` is the
  *                    same Map, for the shot that opens Make's menu.
+ *   ?case=linked-space  Mobile's Map: its own Push notifications, and Sign in linked from Web (2.160.0).
  *   ?view=list       the ordered list view, as the person picks it; `?view=canvas` the canvas. Neither: the Map picks.
  *   ?theme=dark      the `dark` class on <html>, set before the first draw, as `useHost` sets it from the host.
  *   ?agent=1         the host named the kehikko's agent and its spelling (`context.agent`).
@@ -57,6 +58,19 @@ function longMap(): MapRead {
   ]
   const states = tree.map((one) => ({ space: [one.id], state: 'idle' as const, why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' }))
   return mapOf({ tree, finished: [] }, { edges: [], off: null }, { states, root: { parent: null } })
+}
+
+/**
+ * A parent with one own and one linked sub-space (2.160.0): Web › Sign in is also listed under Mobile, whose Map is
+ * shown — Push notifications its own, Sign in linked from Web (dashed, muted, the link icon), ready.
+ */
+function linkedSpaceMap(): MapRead {
+  const tree = [
+    { id: 'web', name: 'Web', children: [{ id: 'signin', name: 'Sign in', summary: 'One sign-in screen for the web and the apps', alsoUnder: ['mobile'], children: [] }, { id: 'checkout', name: 'Checkout', children: [] }] },
+    { id: 'mobile', name: 'Mobile', children: [{ id: 'push', name: 'Push notifications', summary: 'Tell people when their order ships', children: [] }] },
+  ]
+  const row = (space: string[], state: 'ready' | 'working' | 'idle') => ({ space, state, why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' })
+  return mapOf({ tree, finished: [] }, { edges: [], off: null }, { states: [row(['web', 'signin'], 'ready'), row(['web', 'checkout'], 'idle'), row(['mobile', 'push'], 'working')], root: { parent: null } })
 }
 
 /** The fixture's map with Build in the state given. */
@@ -92,7 +106,7 @@ function Fixture() {
       read: () =>
         busy
           ? Promise.reject(new HostRefused({ reason: 'silent', error: 'The host was asked spaces.tree and had not answered 12 seconds later.' }))
-          : Promise.resolve(which === 'unlinked' ? unlinkedMap() : which === 'long' ? longMap() : CATALOG ? catalog('Needs the tool list') : SECTIONS ? mapOf(TREE_SECTIONED, LINKS, STATES) : withBuild(build)),
+          : Promise.resolve(which === 'linked-space' ? linkedSpaceMap() : which === 'unlinked' ? unlinkedMap() : which === 'long' ? longMap() : CATALOG ? catalog('Needs the tool list') : SECTIONS ? mapOf(TREE_SECTIONED, LINKS, STATES) : withBuild(build)),
       link: () => Promise.resolve({ outcome: 'unchanged', why: '', key: null }),
       sections: () => Promise.resolve({ outcome: 'unchanged', why: '', section: null, sections: [] }),
       open: () => Promise.resolve(null),
@@ -114,7 +128,7 @@ function Fixture() {
     theme: dark ? 'dark' : 'light',
     header: () => {},
     request: () => Promise.reject(new Error('no host in the fixture')),
-    space: which === 'blocked' ? ['build'] : CATALOG ? ['catalog'] : which === 'empty' ? ['ship'] : null,
+    space: which === 'linked-space' ? ['mobile'] : which === 'blocked' ? ['build'] : CATALOG ? ['catalog'] : which === 'empty' ? ['ship'] : null,
     spacesStamp: stamp,
     agent: params.get('agent') === '1' ? { name: 'Claude', skillPrefix: '/' } : null,
     trackerAt: 't0',

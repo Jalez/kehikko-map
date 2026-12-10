@@ -80,6 +80,12 @@ const CASES = [
   { name: 'unlinked', query: 'case=unlinked&agent=1', wait: '[data-map-next-step="unlinked"]' },
   { name: 'empty', query: 'case=empty', wait: '[data-map-next-step="empty"]' },
   { name: 'error', query: 'case=error', press: '[data-map-node="build"] [data-map-action="start"]', wait: '[data-map-read-failed]' },
+  /* A parent with one own and one linked sub-space (2.160.0): dashed, muted, the link icon at every step, its tooltip, the legend. */
+  { name: 'linked-space', query: 'case=linked-space', wait: '[data-map-node="web/signin"] [data-map-linked]', sizes: [[600, 400], ...SIZES] },
+  { name: 'linked-space-fit', query: 'case=linked-space', wait: '[data-map-canvas] [data-map-node], [data-map-button]', sizes: FITS.slice(0, 5) },
+  { name: 'linked-space-tip', query: 'case=linked-space', focus: '[data-map-linked]', wait: '[data-map-linked-tip]', sizes: [[600, 400], SIZES[0]] },
+  { name: 'linked-space-legend', query: 'case=linked-space', press: '[data-map-legend-toggle]', wait: '[data-map-legend-linked]', sizes: [[600, 400], SIZES[0]] },
+  { name: 'linked-space-list', query: 'case=linked-space&view=list', wait: '[data-map-list] [data-map-linked]' },
 ]
 
 /**

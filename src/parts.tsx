@@ -18,6 +18,7 @@ import {
   GitPullRequestClosed,
   GitPullRequestDraft,
   LayoutGrid,
+  Link2,
   LoaderCircle,
   Lock,
   MessageSquareWarning,
@@ -56,6 +57,7 @@ import {
   edgeTags,
   kehikkoSaid,
   linkCall,
+  linkedSaid,
   lockedOf,
   primaryLoud,
   subSpacesSaid,
@@ -80,6 +82,8 @@ export interface MapActs {
   action(node: MapNode, action: CardAction): void
   /** Go into a node: its sub-spaces become the Map. */
   into(node: MapNode): void
+  /** A linked space's link icon: go to where it lives, its home parent's Map (`view.goto`; the Map's own Root for Root). */
+  home(node: MapNode): void
   /** One `spaces.link` call: the person's add, keep, take back, remove, or "may start before the merge". */
   link(call: LinkCall): void
   /** Whether this page started work in a node (so Stop is offered). */
@@ -240,6 +244,43 @@ export function toneClass(tone: NodeTone | null, still: boolean): string {
   return ''
 }
 
+/**
+ * A linked space's box (protocol 2.160.0, `MapNode.linked`): its border dashed, in its tone's colour still, so where it
+ * stands reads as on any node; its background the theme's muted one, its text full strength.
+ */
+export const LINKED_CLASS = 'border-dashed bg-muted text-foreground'
+
+/**
+ * The marker of a linked space: a link icon in the node's corner, the one marker that stays at every step. Its shadcn
+ * tooltip and accessible name say where it lives (`linkedSaid`); a press goes there (`MapActs.home`).
+ */
+export function LinkedMark({ node, className = '' }: { node: MapNode; className?: string }) {
+  const acts = useActs()
+  if (!node.linked) return null
+  const said = linkedSaid(node.linked)
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={said}
+          className={`nodrag nopan text-foreground bg-background hover:bg-accent focus-visible:ring-ring inline-flex items-center justify-center rounded-full border outline-none focus-visible:ring-2 ${className}`}
+          data-map-linked={node.key}
+          onClick={(event) => {
+            event.stopPropagation()
+            acts.home(node)
+          }}
+        >
+          <Link2 aria-hidden className="size-full" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-64" data-map-linked-tip={node.key}>
+        {said}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 const ACTION_ICON: Record<Exclude<CardAction, 'open'>, LucideIcon> = { start: Play, stop: Square }
 
 /**
@@ -329,8 +370,9 @@ export const MARK_ICON: Partial<Record<EdgeTag, LucideIcon>> = { agent: Bot, ear
  */
 export function NodeMenuItems({ node, siblings, waiting }: { node: MapNode; siblings: readonly MapNode[]; waiting: readonly MapNode[] }) {
   const acts = useActs()
-  const others = siblings.filter((one) => one.key !== node.key)
-  const places = placeChoices(node, acts.sections)
+  /* Links and sections are among a space's own sub-spaces: a linked one (`linked`) has its links and section at its home. */
+  const others = node.linked ? [] : siblings.filter((one) => one.key !== node.key && !one.linked)
+  const places = node.linked ? [] : placeChoices(node, acts.sections)
   return (
     <>
       <DropdownMenuLabel className="max-w-64 truncate">{node.name}</DropdownMenuLabel>

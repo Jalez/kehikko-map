@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { edgeSaid, flowOrder, neighboursOf, nodeSaid, nodeTone, subStatesSaid, waitingFor, type FlowEdge, type MapNode } from '@/map'
-import { EdgeMenuItems, EdgeTagWords, HeldChips, NodeButtons, NodeMenuItems, StateBadge, stillMotion, toneClass, useActs } from '@/parts'
+import { EdgeMenuItems, EdgeTagWords, HeldChips, LINKED_CLASS, LinkedMark, NodeButtons, NodeMenuItems, StateBadge, stillMotion, toneClass, useActs } from '@/parts'
 import { AddSection, SectionHead } from '@/section-head'
 import { columnSaid, columnsOf } from '@/sections'
 
@@ -56,7 +56,14 @@ function ListItem({ node, nodes, edges, siblings }: { node: MapNode; nodes: read
   const under = subStatesSaid(node)
   const [open, setOpen] = useState(false)
   return (
-    <div className={`bg-card text-card-foreground flex min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5 text-xs ${toneClass(tone, stillMotion())}`} data-map-node={node.key} data-state={node.state} data-map-tone={tone ?? undefined}>
+    <div
+      className={`${node.linked ? LINKED_CLASS : 'bg-card text-card-foreground'} relative flex min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5 text-xs ${node.linked ? 'pr-7' : ''} ${toneClass(tone, stillMotion())}`}
+      data-map-node={node.key}
+      data-state={node.state}
+      data-map-tone={tone ?? undefined}
+      data-map-linked-node={node.linked ? '' : undefined}
+    >
+      <LinkedMark node={node} className="absolute top-1.5 right-1.5 size-5 p-1" />
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
           <button

@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Lock, X, type LucideIcon } from 'lucide-react'
+import { ChevronDown, ChevronRight, Link2, Lock, X, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 
 import type { HeaderItem, PressValue, SpaceState, TrackerRow } from 'kehikot-module-protocol'
@@ -10,10 +10,11 @@ import { HeaderMenus } from '@/components/header-menus'
 import { headerItems, placePressed, pressed, type Place, type Showing, type View } from '@/header'
 import { fitOf, type Area } from '@/layout'
 import { ListView } from '@/list-view'
-import { MARK_ICON, toneClass } from '@/parts'
+import { LINKED_CLASS, MARK_ICON, toneClass } from '@/parts'
 import {
   FLOW_SAID,
   KIND_SAID,
+  LINKED_LEGEND,
   ROOT_NAME,
   TAG_SAID,
   callSaid,
@@ -23,6 +24,7 @@ import {
   failureSaid,
   flowOf,
   flowOrder,
+  homeSaid,
   legendOf,
   nextStepSaid,
   nodeKey,
@@ -315,6 +317,21 @@ function SpacesMap({
       setNote({ text: failureSaid(doing, error), alert: true, key: node.key, state: node.state })
     }
   }
+  /*
+   * A linked space's link icon: where it lives, its home parent's Map. The canvas goes there (`view.goto`) and the Map
+   * follows it; a space that lives at Root has no one space to go to, so the Map shows Root.
+   */
+  const home = async (node: MapNode) => {
+    if (!node.linked) return
+    setNote(null)
+    if (!node.linked.home.length) return go([])
+    try {
+      const why = await spaces.open(node.linked.home)
+      if (why) setNote({ text: `Could not go to ${homeSaid(node.linked)}. ${why}`, alert: true, key: node.key })
+    } catch (error) {
+      setNote({ text: failureSaid(`go to ${homeSaid(node.linked)}`, error), alert: true, key: node.key })
+    }
+  }
   /* The one button of a module too small for the Map: Kehikot shows this container large, where the Map fits (`view.expand`). */
   const expand = async () => {
     try {
@@ -335,12 +352,13 @@ function SpacesMap({
     return () => { acts.current = null }
   })
   /* What a press on a node or a line does: the handlers as of this draw, read when pressed, so the canvas's nodes and lines are not drawn again for a new handler. */
-  const handlers = useRef({ onAction, go, edit, editSections })
-  handlers.current = { onAction, go, edit, editSections }
+  const handlers = useRef({ onAction, go, edit, editSections, home })
+  handlers.current = { onAction, go, edit, editSections, home }
   const mapActs = useMemo<MapActs>(
     () => ({
       action: (node, action) => void handlers.current.onAction(node, action),
       into: (node) => handlers.current.go(node.path),
+      home: (node) => void handlers.current.home(node),
       link: (call) => void handlers.current.edit(call),
       section: (call) => void handlers.current.editSections(call),
       started: (node) => started.has(node.key),
@@ -446,7 +464,7 @@ function SpacesMap({
                   columns={columns}
                   fit={fit}
                   theme={host.theme === 'dark' ? 'dark' : 'light'}
-                  legend={<Legend entries={legendOf(lines, new Map(shown.map((one) => [one.key, one])))} />}
+                  legend={<Legend entries={legendOf(lines, new Map(shown.map((one) => [one.key, one])))} linked={shown.some((one) => one.linked)} />}
                   legendShown={legendShown}
                   onLegend={setLegend}
                 />
@@ -460,6 +478,7 @@ function SpacesMap({
               {shown.length ? <ListView nodes={shown} edges={lines} /> : null}
               {/* The list has no flow to float a legend in: what its lines' words mean stands under it. */}
               {lines.length ? <LineLegend entries={legendOf(lines, new Map(shown.map((one) => [one.key, one])))} /> : null}
+              {shown.some((one) => one.linked) ? <LinkedLegend /> : null}
             </>
           )}
         </Acts.Provider>
@@ -491,10 +510,11 @@ const BORDER_SAID: Record<NodeTone, string> = {
  * each, then the three borders. A drawn sample beside the words; the words alone carry the meaning. A panel in the
  * flow, shown on the person's press (`FlowCanvas`).
  */
-function Legend({ entries }: { entries: readonly LegendEntry[] }) {
+function Legend({ entries, linked }: { entries: readonly LegendEntry[]; linked: boolean }) {
   return (
     <div className="flex min-w-0 flex-col gap-1" data-map-legend>
       {entries.length ? <LineLegend entries={entries} /> : null}
+      {linked ? <LinkedLegend /> : null}
       <ul className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" aria-label="What the borders mean">
         {(['ready', 'working', 'blocked'] as const).map((tone) => (
           <li key={tone} className="flex items-center gap-1" data-map-legend-border={tone}>
@@ -505,6 +525,17 @@ function Legend({ entries }: { entries: readonly LegendEntry[] }) {
         ))}
       </ul>
     </div>
+  )
+}
+
+/** The linked-space marker as a node draws it (a dashed box, its link icon) and its one line, while one is on the Map. */
+function LinkedLegend() {
+  return (
+    <p className="text-muted-foreground flex min-w-0 items-center gap-1 text-[11px]" data-map-legend-linked>
+      <span aria-hidden className={`relative inline-block h-3 w-4 shrink-0 rounded-sm border-2 ${LINKED_CLASS}`} />
+      <Link2 aria-hidden className="size-3 shrink-0" />
+      {LINKED_LEGEND}
+    </p>
   )
 }
 
