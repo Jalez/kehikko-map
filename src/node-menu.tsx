@@ -253,8 +253,11 @@ function TileButton({ tile, onPress, small = false }: { tile: Tile; onPress: () 
  */
 function SummaryForm({ node, onSave }: { node: MapNode; onSave: (summary: string) => void }) {
   const [text, setText] = useState(node.summary ?? '')
-  const { words, refused } = summaryState(text)
+  /* Typed in, or Save pressed: only then is an empty field an error. */
+  const [tried, setTried] = useState(false)
+  const { refused, said, wrong } = summaryState(text, tried)
   const save = () => {
+    setTried(true)
     if (!refused) onSave(text.trim())
   }
   return (
@@ -270,10 +273,13 @@ function SummaryForm({ node, onSave }: { node: MapNode; onSave: (summary: string
         rows={2}
         className="min-h-12 resize-none text-sm"
         aria-label={`What ${node.name} provides, in at most ${LIMITS.SPACE_SUMMARY_WORDS} words`}
-        aria-invalid={refused ? true : undefined}
+        aria-invalid={wrong ? true : undefined}
         aria-describedby={`map-summary-said-${node.key}`}
         data-map-summary-field={node.key}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          setTried(true)
+          setText(event.target.value)
+        }}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.shiftKey) {
             event.preventDefault()
@@ -281,11 +287,12 @@ function SummaryForm({ node, onSave }: { node: MapNode; onSave: (summary: string
           }
         }}
       />
-      <p id={`map-summary-said-${node.key}`} className={`text-xs ${refused ? 'text-destructive' : 'text-muted-foreground'}`} role="status" data-map-summary-said>
-        {refused ?? `${words} of ${LIMITS.SPACE_SUMMARY_WORDS} words`}
+      <p id={`map-summary-said-${node.key}`} className={`text-xs ${wrong ? 'text-destructive' : 'text-muted-foreground'}`} role="status" data-map-summary-said>
+        {said}
       </p>
       <div className={GRID}>
-        <TileButton tile={{ id: 'save', title: 'Save', said: `Save what ${node.name} provides`, off: refused }} onPress={save} />
+        {/* Pressable on an untouched empty field, so that a press can say why it is not taken. */}
+        <TileButton tile={{ id: 'save', title: 'Save', said: `Save what ${node.name} provides`, off: wrong ? refused : null }} onPress={save} />
       </div>
     </form>
   )

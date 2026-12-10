@@ -163,9 +163,16 @@ export function linkRowsOf(node: Pick<MapNode, 'key'>, edges: readonly FlowEdge[
   })
 }
 
-/** What the summary form says under its field: how many words of the ten, or why it would not be taken. */
-export function summaryState(text: string): { words: number; refused: string | null } {
-  return { words: summaryWords(text).length, refused: summaryRefusal(text) }
+/**
+ * What the summary form says under its field: how many words of the ten, or why it would not be taken (`wrong`). An
+ * empty field the person has not touched (`tried`: typed in it or pressed Save) is not wrong yet: it says the limit as
+ * a quiet hint, so an editor opened on a space with no summary does not open on an error.
+ */
+export function summaryState(text: string, tried = true): { words: number; refused: string | null; said: string; wrong: boolean } {
+  const words = summaryWords(text).length
+  const refused = summaryRefusal(text)
+  if (!words && !tried) return { words, refused, said: `Up to ${LIMITS.SPACE_SUMMARY_WORDS} words`, wrong: false }
+  return { words, refused, said: refused ?? `${words} of ${LIMITS.SPACE_SUMMARY_WORDS} words`, wrong: refused !== null }
 }
 
 /** A tile's box, as the grid lays it out: where arrow keys go is worked out from these. */
