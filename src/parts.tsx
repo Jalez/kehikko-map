@@ -57,7 +57,6 @@ import {
   kehikkoSaid,
   linkCall,
   lockedOf,
-  primaryLoud,
   subSpacesSaid,
   TAG_SAID,
   type BadgeTone,
@@ -243,6 +242,16 @@ export function toneClass(tone: NodeTone | null, still: boolean): string {
 const ACTION_ICON: Record<Exclude<CardAction, 'open'>, LucideIcon> = { start: Play, stop: Square }
 
 /**
+ * The one look of a node's controls — lock, Start, Stop and the kehikko chip — so they cannot drift apart: muted icons
+ * on the node itself, no fill and no border; a press or focus shows only a faint accent behind it and the focus ring.
+ * `CONTROL` is the box (24 px square; the chip widens it to its name), `CONTROL_ICON` the icon in it. Pass `CONTROL`
+ * last to a shadcn `Button` (ghost), so its own sizes and colours give way.
+ */
+export const CONTROL =
+  'nodrag nopan text-muted-foreground hover:text-muted-foreground hover:bg-accent/50 dark:hover:bg-accent/50 focus-visible:ring-ring inline-flex size-6 shrink-0 items-center justify-center gap-1 rounded-md border-0 bg-transparent p-0 font-normal shadow-none outline-none focus-visible:ring-2'
+export const CONTROL_ICON = 'size-3.5 shrink-0'
+
+/**
  * A node's buttons, as icons with a tooltip each (their accessible name is the whole `actionSaid`): Start where nothing
  * runs and nothing holds it, Stop where work Map started runs, Open always. A held node (`lockedOf`) shows a lock in
  * Start's place, whose tooltip says what it waits for (`blockedSaid`). A compact node shows no Open: its menu has it.
@@ -258,14 +267,14 @@ export function NodeButtons({ node, waiting, compact = false }: { node: MapNode;
       {locked ? (
         <Tooltip>
           <TooltipTrigger asChild>
-            <span role="img" tabIndex={0} aria-label={held} className="nodrag nopan text-muted-foreground focus-visible:ring-ring inline-flex size-6 items-center justify-center rounded-md border outline-none focus-visible:ring-2" data-map-lock={node.key}>
-              <Lock aria-hidden className="size-3.5" />
+            <span role="img" tabIndex={0} aria-label={held} className={CONTROL} data-map-lock={node.key}>
+              <Lock aria-hidden className={CONTROL_ICON} />
             </span>
           </TooltipTrigger>
           <TooltipContent className="max-w-64">{held}</TooltipContent>
         </Tooltip>
       ) : null}
-      {actions.map((action, index) => {
+      {actions.map((action) => {
         if (action === 'open') return <KehikkoChip key={action} node={node} />
         const Icon = ACTION_ICON[action]
         return (
@@ -273,13 +282,13 @@ export function NodeButtons({ node, waiting, compact = false }: { node: MapNode;
             <TooltipTrigger asChild>
               <Button
                 size="icon"
-                variant={index === 0 && primaryLoud(node.state) ? 'default' : 'outline'}
-                className="nodrag nopan size-6"
+                variant="ghost"
+                className={CONTROL}
                 aria-label={actionSaid(action, node.name)}
                 data-map-action={action}
                 onClick={() => acts.action(node, action)}
               >
-                <Icon aria-hidden className="size-3.5" />
+                <Icon aria-hidden className={CONTROL_ICON} />
               </Button>
             </TooltipTrigger>
             <TooltipContent>{ACTION_LABEL[action]}</TooltipContent>
@@ -305,13 +314,13 @@ function KehikkoChip({ node }: { node: MapNode }) {
         <Button
           size="sm"
           variant="ghost"
-          className="nodrag nopan text-muted-foreground h-6 max-w-full min-w-0 shrink gap-1 px-1.5 text-[length:inherit] font-normal"
+          className={`${CONTROL} h-6 w-auto max-w-full min-w-0 shrink px-1.5 text-[length:inherit]`}
           aria-label={node.kehikko ? `${said}. ${kehikkoSaid(node.kehikko)}` : said}
           data-map-action="open"
           data-map-kehikko={node.kehikko?.key ?? ''}
           onClick={() => acts.action(node, 'open')}
         >
-          <LayoutGrid aria-hidden className="size-3.5 shrink-0" />
+          <LayoutGrid aria-hidden className={CONTROL_ICON} />
           <span className="truncate">{name ?? ACTION_LABEL.open}</span>
         </Button>
       </TooltipTrigger>

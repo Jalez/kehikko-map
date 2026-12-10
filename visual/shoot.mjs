@@ -184,6 +184,26 @@ try {
           return said
         })
         for (const one of small) wrong.push(`${shot.name} at ${width}×${height} ${theme}: ${one}`)
+        /* A node's icon controls have one look (`CONTROL`): the lock, Start and Stop the same size and colour, with no
+           fill and no border — away from the pointer, which a press leaves on one. */
+        await page.mouse.move(0, 0)
+        const looks = await page.evaluate(() => {
+          const look = (one) => {
+            const style = getComputedStyle(one)
+            const icon = getComputedStyle(one.querySelector('svg'))
+            const box = one.getBoundingClientRect()
+            return [box.width, box.height, style.color, style.backgroundColor, style.borderTopWidth, icon.width, icon.strokeWidth].join(' ')
+          }
+          const all = [...document.querySelectorAll('[data-map-node] [data-map-lock], [data-map-node] [data-map-action="start"], [data-map-node] [data-map-action="stop"]')]
+          const seen = new Set(all.map(look))
+          const said = seen.size > 1 ? [`node controls differ: ${[...seen].join(' | ')}`] : []
+          for (const one of all) {
+            const style = getComputedStyle(one)
+            if (style.backgroundColor !== 'rgba(0, 0, 0, 0)' || parseFloat(style.borderTopWidth)) said.push(`a control is filled or bordered: ${look(one)}`)
+          }
+          return said
+        })
+        for (const one of looks) wrong.push(`${shot.name} at ${width}×${height} ${theme}: ${one}`)
         /* Nothing frames the Map: the first thing in the body has no border, padding, radius or background of its own,
            and fills the window. */
         const framed = await page.evaluate(() => {

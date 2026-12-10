@@ -8,6 +8,7 @@ import { HostRefused } from 'kehikot-module-protocol/client'
 import { Screen } from '../src/app.tsx'
 import { FIXED } from '../src/canvas.tsx'
 import { SIZE, TEXT } from '../src/layout.ts'
+import { CONTROL, CONTROL_ICON } from '../src/parts.tsx'
 import { headerItems, placePressed, type Place } from '../src/header.ts'
 import { mapOf, type LinkCall, type MapRead } from '../src/map.ts'
 import type { SectionCall } from '../src/sections.ts'
@@ -648,6 +649,32 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
       expect(sizes[0]).toEqual([`${SIZE.full.width}px`, `${SIZE.full.height}px`])
       act(() => (node('a').querySelector('[data-map-open-menu]') as HTMLElement).focus())
       await waitFor(() => expect(document.querySelector('[data-map-node-tip="a"]')?.textContent).toBe(`${long}: What this space provides to the rest, in ten words`))
+    })
+  })
+
+  test('the lock, Start and Stop have one look: muted icons with no fill and no border, Start and Stop still buttons', async () => {
+    const classes = (one: Element) => new Set(one.className.split(/\s+/))
+    const plain = (one: Element) => {
+      for (const token of CONTROL.split(/\s+/)) expect(classes(one).has(token)).toBe(true)
+      expect(one.querySelector('svg')!.getAttribute('class')).toContain(CONTROL_ICON)
+      for (const loud of ['border', 'border-input', 'bg-primary', 'bg-background', 'shadow-xs']) expect(classes(one).has(loud)).toBe(false)
+    }
+    await sized(1200, 800, async () => {
+      render(<Screen host={host()} spaces={fake()} />)
+      await waitFor(() => node('ship'))
+      const lock = node('ship').querySelector('[data-map-lock]')!
+      plain(lock)
+      expect(lock.tagName).toBe('SPAN')
+    })
+    cleanup()
+    const tree = { tree: [{ id: 'a', name: 'A', children: [] }], finished: [] }
+    const read = () => mapOf(tree, { edges: [], off: null }, { states: [], root: { parent: null } })
+    await sized(1200, 800, async () => {
+      render(<Screen host={host()} spaces={fake(undefined, undefined, read)} />)
+      const start = await found('[data-map-node="a"] [data-map-action="start"]')
+      plain(start)
+      expect(start.tagName).toBe('BUTTON')
+      expect(start.getAttribute('aria-label')).toContain('A')
     })
   })
 

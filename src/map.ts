@@ -413,9 +413,6 @@ export function actionsOf(state: SpaceState, startedHere: boolean, locked = fals
   return ['open']
 }
 
-/** Whether a card's first button is drawn as its primary one: not on a space that is done or waits. */
-export const primaryLoud = (state: SpaceState): boolean => state !== 'done' && state !== 'blocked'
-
 /** What each card button is called: its tooltip's word (the button is an icon; its accessible name is `actionSaid`). */
 export const ACTION_LABEL: Record<CardAction, string> = { start: 'Start', stop: 'Stop', open: 'Open' }
 

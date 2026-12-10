@@ -36,7 +36,6 @@ import {
   nextStepSaid,
   nodeSaid,
   offSaid,
-  primaryLoud,
   readFailSaid,
   startBody,
   stopBody,
@@ -221,7 +220,6 @@ describe('a node in words: a labelled badge, never an icon alone', () => {
     /* Held by a space not done: the lock shows, not Start. Work Map started there can still be stopped. */
     expect(actionsOf('idle', false, true)).toEqual(['open'])
     expect(actionsOf('working', true, true)).toEqual(['stop', 'open'])
-    expect([primaryLoud('done'), primaryLoud('blocked'), primaryLoud('idle')]).toEqual([false, false, true])
   })
 
   test('Start asks for a conversation in that space, the same words at every depth; Stop names the space', () => {
