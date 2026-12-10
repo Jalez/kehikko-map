@@ -3,6 +3,7 @@ import {
   Ban,
   Box,
   Check,
+  CircleX,
   Columns3,
   CornerRightDown,
   GitBranch,
@@ -32,6 +33,7 @@ const ICON: Record<string, LucideIcon> = {
   open: LayoutGrid,
   start: Play,
   stop: Square,
+  cancel: CircleX,
   into: CornerRightDown,
   summary: PencilLine,
   section: Columns3,
@@ -116,7 +118,8 @@ function NodeMenu({ node, siblings, waiting, onClose, start = null }: MenuProps)
   const acts = useActs()
   const [page, setPage] = useState<Page | null>(start)
   const root = useRef<HTMLDivElement>(null)
-  const of = { started: acts.started(node), waiting, siblings, sections: acts.sections, edges: acts.edges }
+  const queued = acts.runs.get(node.key)?.waiting ?? []
+  const of = { started: acts.started(node), waiting, siblings, sections: acts.sections, edges: acts.edges, queued }
   /*
    * The menu opened, or a page of it: the first tile that can be pressed has focus (the summary's field on its page).
    * Before the dropdown's own focus, which leaves focus where it is when it is already inside.
@@ -159,6 +162,7 @@ function NodeMenu({ node, siblings, waiting, onClose, start = null }: MenuProps)
               onPress={() => {
                 if (tile.page) return turn(tile.page)
                 if (tile.id === 'into') return done(() => acts.into(node))
+                if (tile.id === 'cancel' && queued[0]) return done(() => acts.unqueue(node, queued[0]!))
                 if (tile.id === 'open' || tile.id === 'start' || tile.id === 'stop') done(() => acts.action(node, tile.id as 'open' | 'start' | 'stop'))
               }}
             />

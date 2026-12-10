@@ -32,6 +32,14 @@ Root included.
   footer row with its buttons. Every node is as tall as the next, and its words are never smaller on
   screen than 14 px for a name, 11 px for the rest. Nothing moves with reduced motion. Only spaces are drawn: a
   plan's steps belong to the plan's module and refs to the tracker.
+- **Runs at work and waiting.** From the host's `spaces.runs` (protocol
+  2.161.0), read on its news of the spaces and never on a timer: the name's
+  tooltip says which conversation works in a space and for how long; a space
+  whose start waits shows "Queued · 2nd", its tooltip saying the title and why
+  it waits (an hourglass beside the icon on the smallest tiles); the node's
+  menu has Cancel (`spaces.unqueue`, only on the person's press); each
+  section's heading counts what runs and waits in it. A host without
+  `spaces.runs` marks nothing.
 - **Link by drawing.** Drag from one node to another and pick "waits for" or
   "share work"; or, from the keyboard, a node's menu. A line's own menu keeps
   or takes back an agent's link, removes yours, or lets the waiting space start

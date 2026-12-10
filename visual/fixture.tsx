@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 
+import type { SpacesRunsResult } from 'kehikot-module-protocol'
 import { HostRefused } from 'kehikot-module-protocol/client'
 
 import '../src/index.css'
@@ -31,7 +32,8 @@ import { HELD, LINKS, STATES, TREE, TREE_SECTIONED, catalog, trackerRow } from '
  *   ?view=list       the ordered list view, as the person picks it; `?view=canvas` the canvas. Neither: the Map picks.
  *   ?theme=dark      the `dark` class on <html>, set before the first draw, as `useHost` sets it from the host.
  *   ?agent=1         the host named the kehikko's agent and its spelling (`context.agent`).
- * Every case's spaces hold issues and changes (`ALL_HELD`), drawn on their nodes.
+ * Every case's spaces hold issues and changes (`ALL_HELD`), drawn on their nodes. `ten` and `sections` have runs at
+ * work and waiting too (`runsOf`, 2.161.0).
  */
 
 const params = new URLSearchParams(location.search)
@@ -89,6 +91,20 @@ function longMap(): MapRead {
 const withBuild = (state: 'idle' | 'working'): MapRead =>
   mapOf(TREE, LINKS, { ...STATES, states: STATES.states.map((row) => (row.space.join('/') === 'build' ? { ...row, state, why: state === 'working' ? 'A conversation is working.' : '' } : row)) })
 
+/**
+ * The runs at work and waiting (`spaces.runs`, 2.161.0). Ten: Protocol's conversation works, Host waits 2nd and Map 1st
+ * in Root's queue for room. Sections: Build works, Ship waits. Since: twelve minutes ago, so the words stay the same.
+ */
+function runsOf(): SpacesRunsResult | null {
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const run = (space: string, title: string) => ({ id: `run-${space}`, space: [space], title, module: 'kehikot.claude', session: '4f2a91c0d3e5', since: ago(12), by: { module: null, session: null, space: null, name: '' } })
+  const wait = (space: string, title: string, place: number) => ({ id: `wait-${space}`, space: [space], title, queue: [], place, since: ago(5), waits: { limit: 'at-work' as const, count: 3, of: 3 }, by: { module: null, session: null, space: null, name: '' } })
+  const limits = { atWork: 3, startsAnHour: 10, depth: 3, queued: 2 }
+  if (which === 'ten') return { runs: [run('protocol', 'Version the wire')], waiting: [wait('map', 'Mark queued spaces', 1), wait('host', 'Answer spaces.runs', 2)], limits }
+  if (SECTIONS) return { runs: [run('build', 'Build the API')], waiting: [wait('ship', 'Ship the beta', 1)], limits }
+  return null
+}
+
 const CATALOG = ['branched', 'agent-menu', 'connect'].includes(which)
 const SECTIONS = ['sections', 'section-menu'].includes(which)
 
@@ -131,6 +147,8 @@ function Fixture() {
       },
       stop: () => Promise.resolve({ outcome: 'asked', why: '', answer: null }),
       held: (paths) => Promise.resolve(new Map(paths.map((path) => [path.join('/'), ALL_HELD.get(path.join('/')) ?? []]))),
+      runs: () => Promise.resolve(runsOf()),
+      unqueue: () => Promise.resolve({ outcome: 'unchanged', why: '' }),
     }),
     [build, busy],
   )

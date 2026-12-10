@@ -4,7 +4,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { edgeSaid, flowOrder, neighboursOf, nodeSaid, nodeTone, subStatesSaid, waitingFor, type FlowEdge, type MapNode } from '@/map'
 import { NoSummary, NodeMenuContent } from '@/node-menu'
 import type { Page } from '@/tiles'
-import { EdgeMenuItems, EdgeTagWords, HeldChips, KehikkoChip, NodeButtons, StateBadge, stillMotion, toneClass, useActs } from '@/parts'
+import { runsSaid } from '@/runs'
+import { EdgeMenuItems, EdgeTagWords, HeldChips, KehikkoChip, NodeButtons, QueuedMark, StateBadge, stillMotion, toneClass, useActs } from '@/parts'
 import { AddSection, SectionHead } from '@/section-head'
 import { columnSaid, columnsOf } from '@/sections'
 
@@ -58,6 +59,8 @@ function ListItem({ node, nodes, edges, siblings }: { node: MapNode; nodes: read
   const under = subStatesSaid(node)
   const [open, setOpen] = useState(false)
   const [start, setStart] = useState<Page | null>(null)
+  const acts = useActs()
+  const ran = runsSaid(acts.runs.get(node.key), acts.names, Date.now())
   return (
     <div className={`bg-card text-card-foreground flex min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5 text-xs ${toneClass(tone, stillMotion())}`} data-map-node={node.key} data-state={node.state} data-map-tone={tone ?? undefined}>
       <DropdownMenu
@@ -71,7 +74,7 @@ function ListItem({ node, nodes, edges, siblings }: { node: MapNode; nodes: read
           <button
             type="button"
             className="focus-visible:ring-ring flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-sm text-left outline-none focus-visible:ring-2"
-            aria-label={`${nodeSaid(node, waiting)}. Opens its menu.`}
+            aria-label={`${[nodeSaid(node, waiting), ...ran].join('. ')}. Opens its menu.`}
             data-map-open-menu={node.key}
           >
             <span className="min-w-0 grow basis-auto break-words text-sm font-medium" data-map-name>
@@ -98,6 +101,7 @@ function ListItem({ node, nodes, edges, siblings }: { node: MapNode; nodes: read
         />
       )}
       <KehikkoChip node={node} />
+      <QueuedMark node={node} />
       {lines.length ? (
         <ul className="flex min-w-0 flex-col items-start gap-0.5" aria-label={`Links of ${node.name}`}>
           {lines.map((edge) => (

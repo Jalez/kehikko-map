@@ -1,4 +1,6 @@
-import { LIMITS, summaryRefusal, summaryWords, type SpaceLinkAct, type SpaceSection } from 'kehikot-module-protocol'
+import { LIMITS, summaryRefusal, summaryWords, type SpaceLinkAct, type SpaceSection, type SpaceWaiting } from 'kehikot-module-protocol'
+
+import { ordinal } from '@/runs'
 
 import { actSaid, actionSaid, actionsOf, actsOn, addCall, blockedSaid, edgeSaid, linkCall, lockedOf, subSpacesSaid, type FlowEdge, type LinkCall, type MapNode } from '@/map'
 import { placeChoices, sectionCall, type SectionCall } from '@/sections'
@@ -7,11 +9,11 @@ import { placeChoices, sectionCall, type SectionCall } from '@/sections'
  * A node's menu as tiles, worked out here and drawn by `NodeMenu` (node-menu.tsx). Pure, so every rule is a test: which
  * tiles there are, what each sends, when one is off and why, and which way an arrow key goes in the grid. Every tile
  * is a method the protocol already has for a space or a link (`view.goto`, `services.call`, `spaces.link`,
- * `spaces.sections`, `spaces.describe`) or a move of the Map itself (going in); nothing here is new to the host.
+ * `spaces.sections`, `spaces.describe`, `spaces.unqueue`) or a move of the Map itself (going in); nothing here is new to the host.
  */
 
 /** Each tile of the first page. */
-export type TileId = 'open' | 'start' | 'stop' | 'into' | 'summary' | 'section' | 'waits' | 'shares' | 'links'
+export type TileId = 'open' | 'start' | 'stop' | 'cancel' | 'into' | 'summary' | 'section' | 'waits' | 'shares' | 'links'
 
 /** The pages a tile opens: a pick of where, the summary's form, and the node's own links. */
 export type Page = 'section' | 'waits' | 'shares' | 'links' | 'summary'
@@ -47,6 +49,8 @@ export interface MenuOf {
   sections: readonly SpaceSection[]
   /** The lines drawn on the Map shown. */
   edges: readonly FlowEdge[]
+  /** The node's own starts waiting in a queue, next first (`spaces.runs`, 2.161.0): what Cancel takes back. */
+  queued: readonly SpaceWaiting[]
 }
 
 /** The node's own links that the person can change here: drawn by a person or an agent, not carried up, not a plan's. */
@@ -62,8 +66,15 @@ function startOff(node: MapNode, of: MenuOf): string | null {
   return of.waiting.length ? `${blockedSaid(of.waiting)}.` : node.why || `${node.name} is blocked.`
 }
 
+/** What Cancel takes back: the node's next waiting start (the one its "Queued" mark names), by its title and place. */
+function cancelSaid(node: MapNode, queued: readonly SpaceWaiting[]): string {
+  const next = queued[0]
+  if (!next) return `Cancel a start waiting to work in ${node.name}`
+  return `Cancel “${next.title || 'Untitled'}”, ${ordinal(next.place)} in line to start in ${node.name}`
+}
+
 /**
- * The first page: Run (Open, Start, Stop, Go in), Space (Summary, Section) and Links (Waits for, Shares, Links). Every
+ * The first page: Run (Open, Start, Stop, Cancel, Go in), Space (Summary, Section) and Links (Waits for, Shares, Links). Every
  * tile is always there, in the same place; one that cannot be pressed now is dimmed and says why.
  */
 export function menuOf(node: MapNode, of: MenuOf): Group[] {
@@ -79,6 +90,7 @@ export function menuOf(node: MapNode, of: MenuOf): Group[] {
         { id: 'open', title: 'Open', said: actionSaid('open', node.name), off: null },
         { id: 'start', title: 'Start', said: actionSaid('start', node.name), off: startOff(node, of) },
         { id: 'stop', title: 'Stop', said: actionSaid('stop', node.name), off: canStop ? null : 'Map stops only work it started there, and none of it is running.' },
+        { id: 'cancel', title: 'Cancel', said: cancelSaid(node, of.queued), off: of.queued.length ? null : `Nothing waits to start in ${node.name}.` },
         { id: 'into', title: 'Go in', said: `Show its ${subSpacesSaid(node)} on the Map`, off: node.children.length ? null : `${node.name} has no sub-spaces.` },
       ],
     },

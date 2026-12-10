@@ -1,7 +1,7 @@
 import { ArrowUp, ChevronDown, ChevronRight, Lock, MessageCircleQuestion, X, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 
-import type { HeaderItem, PressValue, SpaceState, TrackerRow } from 'kehikot-module-protocol'
+import type { HeaderItem, PressValue, SpaceState, SpaceWaiting, TrackerRow } from 'kehikot-module-protocol'
 import { Cover, coverFor, useServerStanding } from 'kehikot-module-protocol/client/react'
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-protocol/client/ui'
 
@@ -40,6 +40,7 @@ import {
   type NodeTone,
 } from '@/map'
 import { Acts, type MapActs } from '@/parts'
+import { runsByKey, type NodeRuns } from '@/runs'
 import { columnsOf, type SectionCall } from '@/sections'
 import { spacesOf, type Spaces } from '@/wire/spaces'
 import { useKehikot, type Host } from '@/wire/use-kehikot'
@@ -259,6 +260,24 @@ function SpacesMap({
       live = false
     }
   }, [spaces, shownKeys, host.trackerAt])
+
+  /*
+   * The runs at work and waiting in the whole project (`spaces.runs`, 2.161.0): read on start and on the host's news of
+   * the spaces (`CONTENT_SPACES`), never on a timer, and again after the person's Cancel changed something. An older
+   * host, or an answer that does not read, marks nothing (`runsByKey(null)`).
+   */
+  const [runsRead, setRunsRead] = useState(0)
+  const [runs, setRuns] = useState<ReadonlyMap<string, NodeRuns>>(NONE_RUNS)
+  useEffect(() => {
+    let live = true
+    spaces
+      .runs()
+      .then((read) => live && setRuns(runsByKey(read)))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [spaces, host.spacesStamp, runsRead])
   const hereName = flow.here?.name ?? ROOT_NAME
   /* The host's bar already says where the canvas is. Only a Map gone INTO a node shows a space the bar does not. */
   const drilled = map !== null && flow.at.join('/') !== followed
@@ -299,6 +318,16 @@ function SpacesMap({
       if (done.outcome === 'changed') void load()
     } catch (error) {
       setNote({ text: failureSaid(`change the summary of ${node.name}`, error), alert: true, key: node.key })
+    }
+  }
+  /* The person's Cancel of a start waiting to work in a space: `spaces.unqueue`, right after their press. */
+  const unqueue = async (node: MapNode, wait: SpaceWaiting) => {
+    try {
+      const done = await spaces.unqueue(wait.id)
+      setNote(done.outcome === 'declined' ? { text: declinedSaid(done.why), alert: true, key: node.key } : null)
+      if (done.outcome !== 'declined') setRunsRead((was) => was + 1)
+    } catch (error) {
+      setNote({ text: failureSaid(`cancel the start waiting in ${node.name}`, error), alert: true, key: node.key })
     }
   }
   const openHere = async () => {
@@ -347,8 +376,8 @@ function SpacesMap({
     return () => { acts.current = null }
   })
   /* What a press on a node or a line does: the handlers as of this draw, read when pressed, so the canvas's nodes and lines are not drawn again for a new handler. */
-  const handlers = useRef({ onAction, go, edit, editSections, describe })
-  handlers.current = { onAction, go, edit, editSections, describe }
+  const handlers = useRef({ onAction, go, edit, editSections, describe, unqueue })
+  handlers.current = { onAction, go, edit, editSections, describe, unqueue }
   const mapActs = useMemo<MapActs>(
     () => ({
       action: (node, action) => void handlers.current.onAction(node, action),
@@ -356,14 +385,16 @@ function SpacesMap({
       link: (call) => void handlers.current.edit(call),
       section: (call) => void handlers.current.editSections(call),
       describe: (node, summary) => void handlers.current.describe(node, summary),
+      unqueue: (node, wait) => void handlers.current.unqueue(node, wait),
       started: (node) => started.has(node.key),
       names,
       held,
+      runs,
       at: flow.at,
       sections: flow.sections,
       edges: flow.edges,
     }),
-    [names, started, held, flow],
+    [names, started, held, runs, flow],
   )
   const empty = flow.nodes.length === 0 && flow.finished.length === 0
   /* A note said of a node is gone once that node's state moves on (the work it asked for began, or ended). */
@@ -488,6 +519,7 @@ function SpacesMap({
 }
 
 const NONE_HELD: ReadonlyMap<string, readonly TrackerRow[]> = new Map()
+const NONE_RUNS: ReadonlyMap<string, NodeRuns> = new Map()
 
 type Crumb = { path: string[]; name: string }
 

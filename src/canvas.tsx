@@ -14,7 +14,7 @@ import {
   type NodeProps,
   type NodeTypes,
 } from '@xyflow/react'
-import { Info, PenLine, X } from 'lucide-react'
+import { Hourglass, Info, PenLine, X } from 'lucide-react'
 import { createContext, memo, useContext, useId, useMemo, useState, type ReactNode } from 'react'
 
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-protocol/client/ui'
@@ -24,7 +24,8 @@ import { COLUMNS, LEGIBLE_ZOOM, SIZE, TEXT, columnAt, type Direction, type Fit, 
 import { NO_KEHIKKO, connectChoices, edgeFlow, edgeMark, edgeTold, nodeSaid, nodeTone, subStatesSaid, waitingFor, type EdgeFlow, type FlowEdge, type MapNode } from '@/map'
 import { NO_SUMMARY_SAID, NoSummary, NodeMenuContent } from '@/node-menu'
 import type { Page } from '@/tiles'
-import { EdgeMenuItems, HeldChips, HeldCount, KehikkoChip, MARK_ICON, NodeButtons, StateBadge, StateIcon, TIP, TIP_EDGE, stillMotion, toneClass, useActs } from '@/parts'
+import { runsSaid } from '@/runs'
+import { EdgeMenuItems, HeldChips, HeldCount, KehikkoChip, MARK_ICON, NodeButtons, QueuedMark, StateBadge, StateIcon, TIP, TIP_EDGE, stillMotion, toneClass, useActs } from '@/parts'
 import { AddSection, SectionHead } from '@/section-head'
 import { sectionCall, type Column } from '@/sections'
 
@@ -313,8 +314,11 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
   const under = subStatesSaid(node)
   const across = direction === 'LR'
   const tone = nodeTone(node, waiting)
-  const said = nodeSaid(node, waiting)
-  /* A minimal tile has no room for a summary or a kehikko chip: its sentence says what it lacks of them. */
+  /* Which conversation works in it and since when, and each start of it that waits (`runsSaid`): tooltip words only. */
+  const runs = acts.runs.get(node.key)
+  const ran = runsSaid(runs, acts.names, Date.now())
+  const said = [nodeSaid(node, waiting), ...ran].join('. ')
+  /* A minimal tile has no room for a summary, a kehikko chip or a queued mark: its sentence says what it lacks of them. */
   const minimalSaid = [said, node.summary ? '' : NO_SUMMARY_SAID, node.kehikko ? '' : NO_KEHIKKO].filter(Boolean).join('. ')
   const text = TEXT[step]
   const trigger = (
@@ -340,6 +344,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
         <>
           <StateIcon node={node} waiting={waiting} />
           {node.summary ? null : <PenLine aria-hidden className="text-muted-foreground -ml-0.5 size-2.5 shrink-0" data-map-no-summary-mark={node.key} />}
+          {runs?.waiting.length ? <Hourglass aria-hidden className="text-muted-foreground -ml-0.5 size-2.5 shrink-0" data-map-queued-mark={node.key} /> : null}
           <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]" style={{ lineHeight: 1.15 }} data-map-name>
             {node.name}
           </span>
@@ -359,7 +364,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
     </button>
   )
   /* The tooltip of the name: at minimal the whole sentence (its kehikko's name among it) and what it lacks; otherwise the name and summary, which the node may cut. */
-  const tipSaid = step === 'minimal' ? minimalSaid : node.summary ? `${node.name}: ${node.summary}` : node.name
+  const tipSaid = step === 'minimal' ? minimalSaid : [node.summary ? `${node.name}: ${node.summary}` : node.name, ...ran].join('. ')
   /* "No summary": a press opens the menu at its Summary editor. */
   const describe = () => {
     setStart('summary')
@@ -397,6 +402,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
       </DropdownMenu>
       {step !== 'minimal' && !node.summary ? <NoSummary node={node} onPress={describe} size={text.small} /> : null}
       {step === 'full' ? <KehikkoChip node={node} /> : null}
+      {step === 'full' ? <QueuedMark node={node} /> : null}
       {step === 'full' && under ? (
         <p className="text-muted-foreground truncate leading-tight" title={`Sub-spaces: ${under}`} data-map-under={node.key}>
           {under}
@@ -415,6 +421,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
         <div className="mt-auto flex min-h-6 min-w-0 items-center gap-1">
           <KehikkoChip node={node} />
           <HeldCount node={node} />
+          <QueuedMark node={node} short />
           <div className="ml-auto shrink-0">
             <NodeButtons node={node} waiting={waiting} />
           </div>
