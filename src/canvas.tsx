@@ -21,10 +21,10 @@ import { Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { COLUMNS, LEGIBLE_ZOOM, SIZE, TEXT, columnAt, type Direction, type Fit, type Point, type Step } from '@/layout'
-import { connectChoices, edgeFlow, edgeMark, edgeTold, nodeSaid, nodeTone, subStatesSaid, waitingFor, type EdgeFlow, type FlowEdge, type MapNode } from '@/map'
+import { NO_KEHIKKO, connectChoices, edgeFlow, edgeMark, edgeTold, nodeSaid, nodeTone, subStatesSaid, waitingFor, type EdgeFlow, type FlowEdge, type MapNode } from '@/map'
 import { NO_SUMMARY_SAID, NoSummary, NodeMenuContent } from '@/node-menu'
 import type { Page } from '@/tiles'
-import { EdgeMenuItems, HeldChips, HeldCount, MARK_ICON, NodeButtons, StateBadge, StateIcon, TIP, TIP_EDGE, stillMotion, toneClass, useActs } from '@/parts'
+import { EdgeMenuItems, HeldChips, HeldCount, KehikkoChip, MARK_ICON, NodeButtons, StateBadge, StateIcon, TIP, TIP_EDGE, stillMotion, toneClass, useActs } from '@/parts'
 import { AddSection, SectionHead } from '@/section-head'
 import { sectionCall, type Column } from '@/sections'
 
@@ -290,13 +290,15 @@ function Controls({ adding, legend }: { adding: boolean; legend: { shown: boolea
 /**
  * A sub-space on the canvas, its border in its tone (`nodeTone`), as much of it as its step shows (`Step`):
  * - full: its name (at most two lines) and its summary (one quiet line) — the button that opens its menu, or goes into
- *   it on a double click — how its sub-spaces stand, what it holds (one row), and one footer row: its badge, its lock
- *   or Start or Stop, and its kehikko chip;
- * - compact: its name and its summary (one line each), what it holds as a count, and its lock or Start or Stop;
+ *   it on a double click — its kehikko chip (`KehikkoChip`), how its sub-spaces stand, what it holds (one row), and one
+ *   footer row: its badge and its lock or Start or Stop;
+ * - compact: its name and its summary (one line each), then one row: its kehikko chip, what it holds as a count, and
+ *   its lock or Start or Stop;
  * A space with no summary says "No summary" in its place, muted and italic: a press that opens its menu at the Summary
  * editor. A minimal tile has no room for it: a small pen beside its state's icon, and the tooltip says it.
  * - minimal: a small tile with its state's icon and its name, two lines at most, then cut; its whole sentence (name,
- *   summary, state) is its tooltip. Never an initial alone: up to 0.1.10 it was, and a letter told nobody anything.
+ *   summary, state, its kehikko's name, or that it has none) is its tooltip. Never an initial alone: up to 0.1.10 it
+ *   was, and a letter told nobody anything.
  * Whatever is cut is whole in the tooltip of the name. Never what it waits for in words: its lines draw that and its
  * lock's tooltip says it. Fixed in size, so the layout needs no measuring; its type is `TEXT`'s, so `fitOf` keeps it at
  * least `TEXT_FLOOR` on screen. Its accessible name is whole at every step (`nodeSaid`).
@@ -312,13 +314,15 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
   const across = direction === 'LR'
   const tone = nodeTone(node, waiting)
   const said = nodeSaid(node, waiting)
+  /* A minimal tile has no room for a summary or a kehikko chip: its sentence says what it lacks of them. */
+  const minimalSaid = [said, node.summary ? '' : NO_SUMMARY_SAID, node.kehikko ? '' : NO_KEHIKKO].filter(Boolean).join('. ')
   const text = TEXT[step]
   const trigger = (
     <button
       type="button"
       className={`nodrag nopan focus-visible:ring-ring flex min-w-0 rounded-sm text-left outline-none focus-visible:ring-2 ${step === 'minimal' ? 'size-full items-center gap-1 px-1 font-medium' : 'w-full flex-col items-start'}`}
       style={step === 'minimal' ? { fontSize: text.name } : undefined}
-      aria-label={`${said}${step === 'minimal' && !node.summary ? `. ${NO_SUMMARY_SAID}` : ''}. Opens its menu${node.children.length ? '; a double click shows its sub-spaces' : ''}.`}
+      aria-label={`${step === 'minimal' ? minimalSaid : said}. Opens its menu${node.children.length ? '; a double click shows its sub-spaces' : ''}.`}
       data-map-open-menu={node.key}
       /* A press opens the menu on click, not on pointer down, so a double click can go into the space instead. */
       onPointerDown={(event) => event.preventDefault()}
@@ -354,8 +358,8 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
       )}
     </button>
   )
-  /* The tooltip of the name: at minimal the whole sentence and a missing summary; otherwise the name and summary, which the node may cut. */
-  const tipSaid = step === 'minimal' ? (node.summary ? said : `${said}. ${NO_SUMMARY_SAID}`) : node.summary ? `${node.name}: ${node.summary}` : node.name
+  /* The tooltip of the name: at minimal the whole sentence (its kehikko's name among it) and what it lacks; otherwise the name and summary, which the node may cut. */
+  const tipSaid = step === 'minimal' ? minimalSaid : node.summary ? `${node.name}: ${node.summary}` : node.name
   /* "No summary": a press opens the menu at its Summary editor. */
   const describe = () => {
     setStart('summary')
@@ -392,6 +396,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
         <NodeMenuContent node={node} siblings={siblings} waiting={waiting} start={start} onClose={() => setOpen(false)} />
       </DropdownMenu>
       {step !== 'minimal' && !node.summary ? <NoSummary node={node} onPress={describe} size={text.small} /> : null}
+      {step === 'full' ? <KehikkoChip node={node} /> : null}
       {step === 'full' && under ? (
         <p className="text-muted-foreground truncate leading-tight" title={`Sub-spaces: ${under}`} data-map-under={node.key}>
           {under}
@@ -405,10 +410,13 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
         </div>
       ) : null}
       {step === 'compact' ? (
-        <div className="mt-auto flex min-w-0 items-center justify-between gap-1">
+        /* No room for a line of its own (`SIZE`): the kehikko chip leads the bottom row, and is what gives way. */
+        /* As tall as a button with none in it, so the row stands at the same height on every node. */
+        <div className="mt-auto flex min-h-6 min-w-0 items-center gap-1">
+          <KehikkoChip node={node} />
           <HeldCount node={node} />
-          <div className="ml-auto">
-            <NodeButtons node={node} waiting={waiting} compact />
+          <div className="ml-auto shrink-0">
+            <NodeButtons node={node} waiting={waiting} />
           </div>
         </div>
       ) : null}

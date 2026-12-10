@@ -25,9 +25,11 @@ Root included.
   while it waits (the lock's tooltip names what for). A node shows its name (two lines at most) and its space's
   summary (one line, smaller and muted; "No summary" in italics when it has none,
   a press that opens its Summary editor; a small pen beside the icon on the
-  smallest tiles), both whole in the name's tooltip, how its own sub-spaces
-  stand, and one footer row with its buttons and the kehikko its space works
-  in. Every node is as tall as the next, and its words are never smaller on
+  smallest tiles), both whole in the name's tooltip, the kehikko its space
+  works in as a small chip under them (a press opens the space there; "No
+  kehikko" when the host sent none, "Unnamed kehikko" for one without a name;
+  in the tooltip on the smallest tiles), how its own sub-spaces stand, and one
+  footer row with its buttons. Every node is as tall as the next, and its words are never smaller on
   screen than 14 px for a name, 11 px for the rest. Nothing moves with reduced motion. Only spaces are drawn: a
   plan's steps belong to the plan's module and refs to the tracker.
 - **Link by drawing.** Drag from one node to another and pick "waits for" or

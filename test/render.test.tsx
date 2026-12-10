@@ -328,19 +328,36 @@ describe('the Map is a flow canvas', () => {
     expect(node('build').querySelector('[data-map-action="stop"]')).toBeNull()
   })
 
-  test('a node shows the kehikko its space works in; the whole name is its tooltip; a press goes there', async () => {
+  test('a node shows the kehikko its space works in under its summary, a small chip; the whole name is its tooltip; a press opens the space there', async () => {
     const spaces = fake(undefined, undefined, () => mapOf(TREE_KEHIKOT, LINKS, STATES))
     render(<Screen host={host()} spaces={spaces} />)
     await waitFor(() => node('build'))
     const chip = node('build').querySelector('[data-map-kehikko="wide"]') as HTMLElement
     expect(chip.textContent).toBe('Wide')
     expect(chip.getAttribute('aria-label')).toBe('Open Build on its kehikko. Its kehikko: Wide.')
+    expect(chip.className).not.toContain('italic')
+    /* Under the summary, not in the footer. */
+    expect(node('build').querySelector('[data-map-summary="build"]')!.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(node('build').querySelector('[data-map-footer] [data-map-kehikko]')).toBeNull()
     act(() => chip.focus())
-    await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toContain('Its kehikko: Wide.'))
+    await waitFor(() => expect(document.querySelector('[data-map-kehikko-tip="build"]')?.textContent).toBe('Its kehikko: Wide.'))
     fireEvent.click(chip)
     await waitFor(() => expect(spaces.calls.opened).toEqual([['build']]))
-    /* A space the host sent no kehikko for: the same chip, saying Open. */
-    expect(node('ship').querySelector('[data-map-action="open"]')!.textContent).toBe('Open')
+    /* A space the host sent no kehikko for: "No kehikko", muted and italic, still opening the space. */
+    const none = node('ship').querySelector('[data-map-kehikko=""]') as HTMLElement
+    expect(none.textContent).toBe('No kehikko')
+    expect(none.className).toContain('italic')
+    expect(none.className).toContain('text-muted-foreground')
+    expect(none.getAttribute('aria-label')).toBe('Open Ship on its kehikko. No kehikko yet.')
+  })
+
+  test('a kehikko with no name is “Unnamed kehikko”, never its key; the one of the space above says so', async () => {
+    const unnamed = { tree: [{ id: 'a', name: 'A', kehikko: { key: 'k-7f3a', name: '', id: 7, own: true }, children: [] }, { id: 'b', name: 'B', kehikko: { key: 'wide', name: 'Wide', id: 3, own: false }, children: [] }], finished: [] }
+    render(<Screen host={host()} spaces={fake(undefined, undefined, () => mapOf(unnamed, { edges: [], off: null }, { states: [], root: { parent: null } }))} />)
+    await waitFor(() => node('b'))
+    expect(node('a').querySelector('[data-map-kehikko="k-7f3a"]')!.textContent).toBe('Unnamed kehikko')
+    expect(node('a').querySelector('[data-map-kehikko]')!.getAttribute('aria-label')).toBe('Open A on its kehikko. Its kehikko: Unnamed kehikko.')
+    expect(node('b').querySelector('[data-map-kehikko]')!.getAttribute('aria-label')).toBe('Open B on its kehikko. Its kehikko: Wide, the one of the space above it.')
   })
 
   test('the legend is a panel in the flow, hidden until its button is pressed; it explains only the lines drawn, and the borders', async () => {
@@ -754,10 +771,11 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
       expect(summary.style.fontSize).toBe(`${TEXT.full.small}px`)
       /* A node without one shows nothing in its place. */
       expect(node('b').querySelector('[data-map-summary]')).toBeNull()
-      /* The badge, buttons and kehikko chip share one footer row that does not wrap. */
+      /* The badge and buttons share one footer row that does not wrap; the kehikko chip is above it, under the summary. */
       const footer = node('a').querySelector('[data-map-footer="a"]') as HTMLElement
-      expect(footer.querySelector('[data-map-action="open"]')).not.toBeNull()
+      expect(footer.querySelector('[data-map-action="open"]')).toBeNull()
       expect(footer.querySelector('[data-map-action="start"]')).not.toBeNull()
+      expect(node('a').querySelector('[data-map-action="open"]')!.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
       expect(node('a').querySelector('.flex-wrap')).toBeNull()
       /* Every node of the step is the same fixed size, whatever it says. */
       const sizes = [...document.querySelectorAll('.react-flow__node-space')].map((one) => [(one as HTMLElement).style.width, (one as HTMLElement).style.height])
@@ -844,7 +862,9 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
       await waitFor(() => node('ship'))
       expect(step()).toBe('compact')
       expect(node('ship').querySelector('[data-map-lock]')).not.toBeNull()
-      expect(node('ship').querySelector('[data-map-under], [data-state-badge], [data-map-action="open"]')).toBeNull()
+      expect(node('ship').querySelector('[data-map-under], [data-state-badge]')).toBeNull()
+      /* Its kehikko chip leads the bottom row: "No kehikko" where the host sent none. */
+      expect(node('ship').querySelector('[data-map-kehikko]')!.textContent).toBe('No kehikko')
       const count = await found('[data-map-node="build"] [data-map-held-count]')
       expect(count.textContent).toBe('3')
       expect(count.getAttribute('aria-label')).toBe('Holds 3: Pull request #41, open, CI failed, changes requested: API: first endpoints; Issue #12, open: Build the API; Issue #9, closed: Pick the stack')
@@ -917,11 +937,12 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
       expect(node('ship').getAttribute('data-map-tone')).toBe('blocked')
       /* Ship has no summary: a small pen beside its icon, said in its tooltip and its name; Build has one, and no pen. */
       expect(tile.querySelector('[data-map-no-summary-mark="ship"]')).not.toBeNull()
-      expect(tile.getAttribute('aria-label')).toContain('No summary yet. Opens its menu')
+      expect(tile.getAttribute('aria-label')).toContain('No summary yet. No kehikko. Opens its menu')
       expect(node('build').querySelector('[data-map-no-summary-mark]')).toBeNull()
-      expect(document.querySelector('[data-map-no-summary]')).toBeNull()
+      /* No summary line and no kehikko chip on a tile: its tooltip says both. */
+      expect(document.querySelector('[data-map-no-summary], [data-map-kehikko]')).toBeNull()
       act(() => tile.focus())
-      await waitFor(() => expect(document.querySelector('[data-map-node-tip="ship"]')?.textContent).toBe('Ship, Blocked, Waits for Build., no sub-spaces. No summary yet'))
+      await waitFor(() => expect(document.querySelector('[data-map-node-tip="ship"]')?.textContent).toBe('Ship, Blocked, Waits for Build., no sub-spaces. No summary yet. No kehikko'))
       enter(tile)
       await waitFor(() => document.querySelector('[data-map-node-menu="ship"]'))
       /* Lines keep their words in their names; no marks to crowd the tiles. */
@@ -1114,7 +1135,7 @@ describe('run from the Map', () => {
     const spaces = fake()
     render(<Screen host={host()} spaces={spaces} />)
     await waitFor(() => node('ship'))
-    fireEvent.click(button('ship', 'Open Ship on its kehikko'))
+    fireEvent.click(button('ship', 'Open Ship on its kehikko. No kehikko yet.'))
     await waitFor(() => expect(spaces.calls.opened).toEqual([['ship']]))
   })
 })

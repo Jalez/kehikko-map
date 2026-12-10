@@ -494,9 +494,15 @@ export function subStatesSaid(node: Pick<MapNode, 'children'>): string | null {
     .join(' · ')
 }
 
+/** A kehikko's name as a node shows it: never its key, which means nothing to the person. */
+export const kehikkoName = (kehikko: SpaceKehikko): string => kehikko.name || 'Unnamed kehikko'
+
+/** What a node says of a space the host sent no kehikko for (its chip, and a minimal tile's tooltip). */
+export const NO_KEHIKKO = 'No kehikko'
+
 /** Which kehikko a space uses, in words: its own, or the one above it. */
 export const kehikkoSaid = (kehikko: SpaceKehikko): string =>
-  kehikko.own ? `Its kehikko: ${kehikko.name || kehikko.key}.` : `Its kehikko: ${kehikko.name || kehikko.key}, the one of the space above it.`
+  kehikko.own ? `Its kehikko: ${kehikkoName(kehikko)}.` : `Its kehikko: ${kehikkoName(kehikko)}, the one of the space above it.`
 
 /**
  * A node's whole spoken name: its name, its badge's word, what it waits for (`blockedSaid`, the words its card no

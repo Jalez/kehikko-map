@@ -200,8 +200,13 @@ try {
             /* Every node, at every step, shows its name: never an initial alone (0.1.10 drew ten letters). */
             if (!name || name.textContent.trim().length < 2) said.push(`${key}: no name on the node`)
             if (name && px(name) < floor[0] - 0.01) said.push(`${key}: its name ${px(name).toFixed(1)}px on screen`)
-            for (const words of node.querySelectorAll('[data-map-summary], [data-map-no-summary], [data-map-under], [data-map-held-item], [data-state-badge]')) {
+            for (const words of node.querySelectorAll('[data-map-summary], [data-map-no-summary], [data-map-kehikko], [data-map-under], [data-map-held-item], [data-state-badge]')) {
               if (px(words) < floor[1] - 0.01) said.push(`${key}: small words ${px(words).toFixed(1)}px on screen`)
+            }
+            /* A node is fixed in size and cuts what overflows: its kehikko chip and its footer must be inside it, whole. */
+            const box = node.getBoundingClientRect()
+            for (const part of node.querySelectorAll('[data-map-kehikko], [data-map-footer]')) {
+              if (part.getBoundingClientRect().bottom > box.bottom + 0.5) said.push(`${key}: ${part.hasAttribute('data-map-footer') ? 'its footer' : 'its kehikko'} cut off at the bottom`)
             }
           }
           const heights = new Set([...canvas.querySelectorAll('[data-map-node]')].map((node) => Math.round(node.getBoundingClientRect().height)))

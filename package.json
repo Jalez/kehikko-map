@@ -1,6 +1,6 @@
 {
   "name": "kehikko-map",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "private": true,
   "type": "module",
   "description": "Map, a Kehikot module: the sub-spaces of the space you are in, as a flow, read and edited through the host.",
