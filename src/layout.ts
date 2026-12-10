@@ -243,8 +243,8 @@ export function columnsLayoutOf(columns: readonly { key: string; nodes: readonly
 /** The farthest out a node can still be read: the canvas never fits the Map smaller than this. */
 export const READABLE_ZOOM = 0.5
 
-/** The room the canvas keeps around a fit Map and its controls, in CSS pixels across. */
-const FIT_ROOM = 64
+/** The room a fit leaves around the Map, in CSS pixels across (half on each side): React Flow's padding is in pixels. */
+export const FIT_ROOM = 64
 
 /**
  * Whether every column of a space's Map fits a container this wide at a zoom where its nodes can still be read. Below

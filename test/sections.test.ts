@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { LIMITS } from 'kehikot-module-protocol'
 
-import { COLUMN, NODE, READABLE_ZOOM, columnAt, columnsFit, columnsLayoutOf } from '../src/layout.ts'
+import { COLUMN, FIT_ROOM, NODE, READABLE_ZOOM, columnAt, columnsFit, columnsLayoutOf } from '../src/layout.ts'
 import { flowOf, mapOf } from '../src/map.ts'
 import { columnsOf, moveChoices, placeChoices, sectionCall, sectionName } from '../src/sections.ts'
 import { LINKS, STATES, TREE, TREE_SECTIONED } from './fixture.ts'
@@ -129,7 +129,8 @@ describe('where the columns stand', () => {
 
   test('columns fit a container only as wide as they are at a readable zoom', () => {
     expect(columnsFit(columns, lines, 380)).toBe(false)
-    expect(columnsFit(columns, lines, layout.width * READABLE_ZOOM + 64)).toBe(true)
+    expect(columnsFit(columns, lines, layout.width * READABLE_ZOOM + FIT_ROOM)).toBe(true)
+    expect(columnsFit(columns, lines, layout.width * READABLE_ZOOM + FIT_ROOM - 1)).toBe(false)
   })
 
   test('a node let go over a column, or in a gap, is put in the nearest column', () => {
