@@ -132,7 +132,7 @@ function HeldRow({ said, className, children, ...data }: { said: string; classNa
           {children}
         </span>
       </TooltipTrigger>
-      <TooltipContent className="max-w-64">{said}</TooltipContent>
+      <TooltipContent className={TIP} collisionPadding={TIP_EDGE}>{said}</TooltipContent>
     </Tooltip>
   )
 }
@@ -242,6 +242,13 @@ export function toneClass(tone: NodeTone | null, still: boolean): string {
 const ACTION_ICON: Record<Exclude<CardAction, 'open'>, LucideIcon> = { start: Play, stop: Square }
 
 /**
+ * A tooltip that fits any module, 80 pixels wide included: never wider than the window, its words wrapping, kept
+ * `TIP_EDGE` pixels off the window's edges (`collisionPadding`). The shots fail on a tooltip past an edge.
+ */
+export const TIP = 'max-w-[min(16rem,calc(100vw-0.5rem))] break-words'
+export const TIP_EDGE = 4
+
+/**
  * The one look of a node's controls — lock, Start, Stop and the kehikko chip — so they cannot drift apart: muted icons
  * on the node itself, no fill and no border; a press or focus shows only a faint accent behind it and the focus ring.
  * `CONTROL` is the box (24 px square; the chip widens it to its name), `CONTROL_ICON` the icon in it. Pass `CONTROL`
@@ -271,7 +278,7 @@ export function NodeButtons({ node, waiting, compact = false }: { node: MapNode;
               <Lock aria-hidden className={CONTROL_ICON} />
             </span>
           </TooltipTrigger>
-          <TooltipContent className="max-w-64">{held}</TooltipContent>
+          <TooltipContent className={TIP} collisionPadding={TIP_EDGE}>{held}</TooltipContent>
         </Tooltip>
       ) : null}
       {actions.map((action) => {
@@ -324,7 +331,7 @@ function KehikkoChip({ node }: { node: MapNode }) {
           <span className="truncate">{name ?? ACTION_LABEL.open}</span>
         </Button>
       </TooltipTrigger>
-      <TooltipContent className="max-w-64">{node.kehikko ? kehikkoSaid(node.kehikko) : said}</TooltipContent>
+      <TooltipContent className={TIP} collisionPadding={TIP_EDGE}>{node.kehikko ? kehikkoSaid(node.kehikko) : said}</TooltipContent>
     </Tooltip>
   )
 }

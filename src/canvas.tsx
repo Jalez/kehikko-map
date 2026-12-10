@@ -22,7 +22,7 @@ import { Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { COLUMNS, LEGIBLE_ZOOM, SIZE, TEXT, columnAt, type Direction, type Fit, type Point, type Step } from '@/layout'
 import { connectChoices, edgeFlow, edgeMark, edgeTold, nodeSaid, nodeTone, subStatesSaid, waitingFor, type EdgeFlow, type FlowEdge, type MapNode } from '@/map'
-import { EdgeMenuItems, HeldChips, HeldCount, MARK_ICON, NodeButtons, NodeMenuItems, StateBadge, stillMotion, toneClass, useActs } from '@/parts'
+import { EdgeMenuItems, HeldChips, HeldCount, MARK_ICON, NodeButtons, NodeMenuItems, StateBadge, TIP, TIP_EDGE, stillMotion, toneClass, useActs } from '@/parts'
 import { AddSection, SectionHead } from '@/section-head'
 import { sectionCall, type Column } from '@/sections'
 
@@ -275,7 +275,9 @@ function Controls({ adding, legend }: { adding: boolean; legend: { shown: boolea
               <Info aria-hidden className="size-3.5" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent side="bottom">{said}</TooltipContent>
+          <TooltipContent side="bottom" className={TIP} collisionPadding={TIP_EDGE}>
+            {said}
+          </TooltipContent>
         </Tooltip>
       ) : null}
       {adding ? <AddSection icon /> : null}
@@ -356,7 +358,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
           </TooltipTrigger>
-          <TooltipContent className="max-w-64" data-map-node-tip={node.key}>
+          <TooltipContent className={TIP} collisionPadding={TIP_EDGE} data-map-node-tip={node.key}>
             {tipSaid}
           </TooltipContent>
         </Tooltip>
@@ -484,7 +486,7 @@ const LinkEdgeView = memo(function LinkEdgeView({ id, data }: EdgeProps<LinkFlow
                   </button>
                 </DropdownMenuTrigger>
               </TooltipTrigger>
-              <TooltipContent className="max-w-64" data-map-edge-tip={edge.key}>
+              <TooltipContent className={TIP} collisionPadding={TIP_EDGE} data-map-edge-tip={edge.key}>
                 {told}
               </TooltipContent>
             </Tooltip>

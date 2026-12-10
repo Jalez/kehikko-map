@@ -10,7 +10,7 @@ import { HeaderMenus } from '@/components/header-menus'
 import { headerItems, placePressed, pressed, type Place, type Showing, type View } from '@/header'
 import { fitOf, type Area } from '@/layout'
 import { ListView } from '@/list-view'
-import { CONTROL, CONTROL_ICON, MARK_ICON, toneClass } from '@/parts'
+import { CONTROL, CONTROL_ICON, MARK_ICON, TIP, TIP_EDGE, toneClass } from '@/parts'
 import {
   FLOW_SAID,
   KIND_SAID,
@@ -517,8 +517,7 @@ function BackBar({ path, parent, onGo, narrow }: { path: readonly Crumb[]; paren
               <ArrowUp aria-hidden className={CONTROL_ICON} />
             </Button>
           </TooltipTrigger>
-          {/* Within a tiny module too: never wider than the window, and kept off its edges. */}
-          <TooltipContent className="max-w-[min(16rem,calc(100vw-0.5rem))] break-words" collisionPadding={4} data-map-up-tip>
+          <TooltipContent className={TIP} collisionPadding={TIP_EDGE} data-map-up-tip>
             {narrow ? `Back to ${parent.name}. Here: ${said}` : `Back to ${parent.name}`}
           </TooltipContent>
         </Tooltip>
@@ -685,7 +684,9 @@ function MapButton({ name, counts, failed, onPress }: { name: string; counts: Re
             ))}
           </Button>
         </TooltipTrigger>
-        <TooltipContent className="max-w-56">{said}</TooltipContent>
+        <TooltipContent className={TIP} collisionPadding={TIP_EDGE}>
+          {said}
+        </TooltipContent>
       </Tooltip>
       {failed ? (
         <p role="alert" className="text-destructive line-clamp-3 text-center text-[10px] leading-tight" data-map-said="">

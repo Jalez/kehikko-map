@@ -5,7 +5,7 @@ import { Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { useActs } from '@/parts'
+import { TIP, TIP_EDGE, useActs } from '@/parts'
 import { columnSaid, columnTold, moveChoices, nameRefusedSaid, sectionCall, sectionName, type Column } from '@/sections'
 
 /**
@@ -49,7 +49,7 @@ export function SectionHead({ column, className = '' }: { column: Pick<Column, '
                 {columnSaid(section)}
               </h3>
             </TooltipTrigger>
-            <TooltipContent className="max-w-64">{columnSaid(section)}</TooltipContent>
+            <TooltipContent className={TIP} collisionPadding={TIP_EDGE}>{columnSaid(section)}</TooltipContent>
           </Tooltip>
         )}
         <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
