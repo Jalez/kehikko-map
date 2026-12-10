@@ -38,14 +38,19 @@ export function SectionHead({ column, className = '' }: { column: Pick<Column, '
         {editing === 'rename' && section ? (
           <SectionNameInput initial={section.name} label={`Rename ${section.name}`} onDone={done} />
         ) : (
-          <h3
-            className={`min-w-0 grow truncate text-xs font-medium ${section ? '' : 'text-muted-foreground font-normal'}`}
-            title={columnSaid(section)}
-            onDoubleClick={section ? () => setEditing('rename') : undefined}
-            data-map-column-name
-          >
-            {columnSaid(section)}
-          </h3>
+          /* Cut to the column's width when the Map squeezes; whole in its tooltip. */
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <h3
+                className={`min-w-0 grow truncate text-xs font-medium ${section ? '' : 'text-muted-foreground font-normal'}`}
+                onDoubleClick={section ? () => setEditing('rename') : undefined}
+                data-map-column-name
+              >
+                {columnSaid(section)}
+              </h3>
+            </TooltipTrigger>
+            <TooltipContent className="max-w-64">{columnSaid(section)}</TooltipContent>
+          </Tooltip>
         )}
         <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
           <Tooltip>

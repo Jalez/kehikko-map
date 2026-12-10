@@ -4,8 +4,8 @@ import type { SpaceLinkKind } from 'kehikot-module-protocol'
 
 /**
  * Where the nodes of one space's Map stand and how each line runs: an automatic layered layout (dagre, the
- * Sugiyama method) of the sub-spaces along their "waits for" lines, left to right in a wide container and top down in
- * a narrow one. Pure: positions in flow coordinates, which the canvas zooms and pans.
+ * Sugiyama method) of the sub-spaces along their "waits for" lines, left to right in a wide module and top down in a
+ * tall one, at the step of node size that fits (`fitOf`). Pure: positions in flow coordinates, and where the view stands.
  *
  * A line carries no words on the canvas (its words are its tooltip and menu), so the layout keeps no room for a label:
  * the gap between two ranks is `GAP.rank`, enough for the arrowhead and the small mark at a line's middle (`MARK`).
@@ -17,20 +17,38 @@ import type { SpaceLinkKind } from 'kehikot-module-protocol'
  */
 
 /**
- * A node's size on the canvas, in flow pixels: fixed, so the layout needs no measuring. Tall enough for a name and a
- * summary of two lines each, its badge, two lines of what it holds of the trackers, and its buttons.
+ * How much a node shows, from most to least: the Map steps down through these until the whole of it fits the module
+ * at a zoom where it can be read (`fitOf`).
+ * - full: name, state, what is under it, what it holds, the kehikko chip and its buttons;
+ * - compact: name, its border, its lock or Start, and how many issues and changes it holds;
+ * - minimal: a small tile in its border's colour with its initial; everything else is its tooltip and its menu.
  */
-export const NODE = { width: 184, height: 176 } as const
+export type Step = 'full' | 'compact' | 'minimal'
+export const STEPS: readonly Step[] = ['full', 'compact', 'minimal']
 
-/** The container width, in CSS pixels, from which the flow runs left to right; below it, top down. */
-export const WIDE = 560
+/**
+ * A node's size on the canvas at each step, in flow pixels: fixed, so the layout needs no measuring. A full node is
+ * tall enough for a name and a summary of two lines each, its badge, two lines of what it holds, and its buttons.
+ */
+export const SIZE: Record<Step, { width: number; height: number }> = {
+  full: { width: 184, height: 176 },
+  compact: { width: 144, height: 60 },
+  minimal: { width: 28, height: 28 },
+}
+export const NODE = SIZE.full
 
 export type Direction = 'LR' | 'TB'
 
-export const directionFor = (width: number): Direction => (width >= WIDE ? 'LR' : 'TB')
-
-/** The space between nodes in one rank, and between ranks: room for an arrowhead and a line's mark, nothing more. */
-export const GAP = { node: 28, rank: 48 } as const
+/**
+ * The space between nodes in one rank, and between ranks: room for an arrowhead and a line's mark, nothing more (two
+ * marks side by side at full and compact). A minimal Map draws no marks: its lines' words are their tooltips.
+ */
+export const GAPS: Record<Step, { node: number; rank: number }> = {
+  full: { node: 28, rank: 48 },
+  compact: { node: 16, rank: 48 },
+  minimal: { node: 8, rank: 20 },
+}
+export const GAP = GAPS.full
 
 /** The size of the mark at a line's middle (an icon or two in a small round button), in flow pixels, and the space between two. */
 export const MARK = { size: 20, room: 24 } as const
@@ -109,12 +127,13 @@ const pairOf = (line: LineIn): string => [line.from, line.to].sort().join('\u000
  * line, not on it (drawn where the blocks line runs, it hid it, #10 again). A shares line between two spaces nothing
  * else joins goes through dagre like a blocks line; it is still drawn dashed and with no arrow.
  */
-export function layoutOf(nodes: readonly { key: string }[], lines: readonly LineIn[], direction: Direction): Layout {
+export function layoutOf(nodes: readonly { key: string }[], lines: readonly LineIn[], direction: Direction, step: Step = 'full'): Layout {
+  const node = SIZE[step]
   const graph = new dagre.graphlib.Graph({ multigraph: true })
-  graph.setGraph({ rankdir: direction, nodesep: GAP.node, ranksep: GAP.rank, edgesep: 16, marginx: 8, marginy: 8 })
+  graph.setGraph({ rankdir: direction, nodesep: GAPS[step].node, ranksep: GAPS[step].rank, edgesep: step === 'minimal' ? 4 : 16, marginx: 4, marginy: 4 })
   graph.setDefaultEdgeLabel(() => ({}))
-  const keys = new Set(nodes.map((node) => node.key))
-  for (const node of nodes) graph.setNode(node.key, { width: NODE.width, height: NODE.height })
+  const keys = new Set(nodes.map((one) => one.key))
+  for (const one of nodes) graph.setNode(one.key, { width: node.width, height: node.height })
   const shown = lines.filter((line) => keys.has(line.from) && keys.has(line.to) && line.from !== line.to)
   /* The first blocks line of each pair: the shares lines between the same two run beside it. */
   const carrier = new Map<string, LineIn>()
@@ -130,9 +149,9 @@ export function layoutOf(nodes: readonly { key: string }[], lines: readonly Line
   dagre.layout(graph)
 
   const placed = new Map<string, Point>()
-  for (const node of nodes) {
-    const at = graph.node(node.key)
-    placed.set(node.key, { x: round((at.x ?? 0) - NODE.width / 2), y: round((at.y ?? 0) - NODE.height / 2) })
+  for (const one of nodes) {
+    const at = graph.node(one.key)
+    placed.set(one.key, { x: round((at.x ?? 0) - node.width / 2), y: round((at.y ?? 0) - node.height / 2) })
   }
   const laid = new Map<string, LineAt>()
   for (const line of ranked) {
@@ -141,10 +160,10 @@ export function layoutOf(nodes: readonly { key: string }[], lines: readonly Line
     const together = [line, ...(beside.get(line.key) ?? [])]
     together.forEach((one, index) => {
       /* A line beside the carrier runs parallel to it, across the direction of flow, still within both nodes' sides. */
-      const shift = index * BESIDE
+      const shift = index * (step === 'minimal' ? BESIDE / 3 : BESIDE)
       const run = shift ? points.map((p) => (direction === 'TB' ? { x: p.x + shift, y: p.y } : { x: p.x, y: p.y + shift })) : points
       /* Lines side by side spread their middles along the gap, so no mark lies on another or reaches a node. */
-      const along = (index - (together.length - 1) / 2) * MARK.room
+      const along = step === 'minimal' ? 0 : (index - (together.length - 1) / 2) * MARK.room
       const mid = midpointOf(run)
       laid.set(one.key, { path: smoothPath(run), mid: along ? (direction === 'TB' ? { x: mid.x, y: mid.y + along } : { x: mid.x + along, y: mid.y }) : mid, points: run })
     })
@@ -161,7 +180,13 @@ export function layoutOf(nodes: readonly { key: string }[], lines: readonly Line
  * The room a column's header takes above its nodes, and the gap between two columns: room for the marks of the lines
  * from one column to another, which run through its middle.
  */
-export const COLUMN = { head: 40, gap: MARK.size + 36, min: NODE.width + 16 } as const
+export const COLUMNS: Record<Step, { head: number; gap: number; min: number }> = {
+  full: { head: 40, gap: MARK.size + 36, min: SIZE.full.width + 16 },
+  compact: { head: 32, gap: MARK.size + 24, min: SIZE.compact.width + 8 },
+  /* Wide enough for a cut header and its menu: the name is whole in its tooltip. */
+  minimal: { head: 28, gap: 16, min: 60 },
+}
+export const COLUMN = COLUMNS.full
 
 /** One column laid out: where it starts across, how wide it is, by its key. */
 export interface ColumnAt {
@@ -176,7 +201,8 @@ export interface ColumnAt {
  * two columns leaves its node on the side facing the other column and has its middle in the gap next to the column it
  * leaves, at that node's height; middles in one gap are pushed down so no mark lies on another.
  */
-export function columnsLayoutOf(columns: readonly { key: string; nodes: readonly { key: string }[] }[], lines: readonly LineIn[]): Layout & { columns: ColumnAt[] } {
+export function columnsLayoutOf(columns: readonly { key: string; nodes: readonly { key: string }[] }[], lines: readonly LineIn[], step: Step = 'full'): Layout & { columns: ColumnAt[] } {
+  const [NODE, COLUMN] = [SIZE[step], COLUMNS[step]]
   const nodes = new Map<string, Point>()
   const laid = new Map<string, LineAt>()
   const columnOf = new Map<string, number>()
@@ -186,7 +212,7 @@ export function columnsLayoutOf(columns: readonly { key: string; nodes: readonly
   let height = COLUMN.head + NODE.height + 16
   columns.forEach((column, index) => {
     /* An empty section is a column still, its header's width: something to drop a sub-space into. */
-    const one = column.nodes.length ? layoutOf(column.nodes, lines, 'TB') : { nodes: new Map<string, Point>(), lines: new Map<string, LineAt>(), width: 0, height: 0 }
+    const one = column.nodes.length ? layoutOf(column.nodes, lines, 'TB', step) : { nodes: new Map<string, Point>(), lines: new Map<string, LineAt>(), width: 0, height: 0 }
     const width = Math.max(one.width, COLUMN.min)
     const shift = { x: x + (width - one.width) / 2, y: COLUMN.head }
     for (const [key, point] of one.nodes) {
@@ -213,13 +239,15 @@ export function columnsLayoutOf(columns: readonly { key: string; nodes: readonly
     const gap = right ? from : from - 1
     gaps.set(gap, [...(gaps.get(gap) ?? []), { line, start, end, y: start.y }])
   }
+  /* A minimal Map draws no marks: its middles need no room of their own. */
+  const room = step === 'minimal' ? 0 : MARK.room
   for (const [gap, said] of gaps) {
     const middle = at[gap]!.x + at[gap]!.width + COLUMN.gap / 2
     let floor = -Infinity
     for (const one of said.sort((p, q) => p.y - q.y || p.line.key.localeCompare(q.line.key))) {
-      const top = Math.max(one.y - MARK.room / 2, floor)
-      const mid = { x: middle, y: top + MARK.room / 2 }
-      floor = top + MARK.room
+      const top = Math.max(one.y - room / 2, floor)
+      const mid = { x: middle, y: top + room / 2 }
+      floor = top + room
       const points = [one.start, mid, one.end]
       laid.set(one.line.key, { path: smoothPath(points), mid, points })
       height = Math.max(height, floor)
@@ -228,18 +256,81 @@ export function columnsLayoutOf(columns: readonly { key: string; nodes: readonly
   return { direction: 'TB', nodes, lines: laid, width: Math.max(0, x - COLUMN.gap), height, columns: at }
 }
 
-/** The farthest out a node can still be read: the canvas never fits the Map smaller than this. */
-export const READABLE_ZOOM = 0.5
-
-/** The room a fit leaves around the Map, in CSS pixels across (half on each side): React Flow's padding is in pixels. */
-export const FIT_ROOM = 64
+/* ------------------------------------------------------------------------ *
+ * The Map always fits: nobody pans or zooms it
+ * ------------------------------------------------------------------------ */
 
 /**
- * Whether every column of a space's Map fits a container this wide at a zoom where its nodes can still be read. Below
- * it, columns would be cut off at the sides, so the Map shows the list grouped by section instead (`app.tsx`).
+ * The farthest out the Map is drawn: its smallest words (10 px) stay at 7.5 px or more, its names (12 px) at 9. Below
+ * it the Map steps down to smaller nodes instead of shrinking them into dots; it never zooms past 1.
  */
-export function columnsFit(columns: readonly { key: string; nodes: readonly { key: string }[] }[], lines: readonly LineIn[], width: number): boolean {
-  return columnsLayoutOf(columns, lines).width * READABLE_ZOOM + FIT_ROOM <= width
+export const LEGIBLE_ZOOM = 0.75
+
+/** The room a fit leaves around the Map, in CSS pixels across (half on each side); less in a small module (`roomOf`). */
+export const FIT_ROOM = 64
+
+/** The room around the Map in a module this big: `FIT_ROOM`, or a sixth of its shorter side when that is less. */
+export const roomOf = (area: Area): number => Math.min(FIT_ROOM, Math.floor(Math.min(area.width, area.height) / 6))
+
+/** The module's area, in CSS pixels, as measured. */
+export interface Area {
+  width: number
+  height: number
+}
+
+/** Where the flow stands in the module: React Flow's viewport. */
+export interface Viewport {
+  x: number
+  y: number
+  zoom: number
+}
+
+/** How the Map is drawn in an area: at which step, which way, laid out how, and where it stands. */
+export interface Fit {
+  step: Step
+  layout: Layout & { columns: ColumnAt[] }
+  viewport: Viewport
+}
+
+/**
+ * How the whole Map fits an area, always all of it and never smaller than `LEGIBLE_ZOOM`: the first step, from full
+ * to minimal, at which it does. At each step it is laid out both ways (in columns, only top down) and the way that is
+ * bigger in this area is taken, so a wide area runs left to right and a tall one top down; when both fit at 1, the
+ * area's shape decides. Then it is centred, the room around it. Null when even minimal nodes do not fit: the module
+ * shows one button instead (`MapButton`). An area not measured yet (0) gets the full Map left to right at 1. `top`: the
+ * band at the area's top that the Map's notes and buttons float in, which the Map stays below. Pure.
+ */
+export function fitOf(
+  nodes: readonly { key: string }[],
+  lines: readonly LineIn[],
+  columns: readonly { key: string; nodes: readonly { key: string }[] }[] | null,
+  whole: Area,
+  top = 0,
+): Fit | null {
+  const area = { width: whole.width, height: whole.height - top }
+  const laidAt = (step: Step): (Layout & { columns: ColumnAt[] })[] => {
+    if (columns) return [columnsLayoutOf(columns, lines, step)]
+    const ways: Direction[] = area.width >= area.height ? ['LR', 'TB'] : ['TB', 'LR']
+    return ways.map((way) => ({ ...layoutOf(nodes, lines, way, step), columns: [] }))
+  }
+  if (whole.width <= 0 || whole.height <= 0) {
+    const layout = laidAt('full')[0]!
+    return { step: 'full', layout, viewport: { x: FIT_ROOM / 2, y: top + FIT_ROOM / 2, zoom: 1 } }
+  }
+  if (area.height <= 0) return null
+  const room = roomOf(area)
+  for (const step of STEPS) {
+    let best: { layout: Layout & { columns: ColumnAt[] }; zoom: number } | null = null
+    for (const layout of laidAt(step)) {
+      const zoom = Math.min(1, (area.width - room) / Math.max(layout.width, 1), (area.height - room) / Math.max(layout.height, 1))
+      if (!best || zoom > best.zoom + 1e-6) best = { layout, zoom }
+    }
+    if (best && best.zoom >= LEGIBLE_ZOOM) {
+      const { layout, zoom } = best
+      return { step, layout, viewport: { x: round((area.width - layout.width * zoom) / 2), y: round(top + (area.height - layout.height * zoom) / 2), zoom } }
+    }
+  }
+  return null
 }
 
 /** The column a point across the canvas is in: the one it is over, or the nearest when it is in a gap. */

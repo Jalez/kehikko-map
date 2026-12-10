@@ -66,6 +66,8 @@ const ALL_HELD = new Map([
 
 function Fixture() {
   const [stamp, setStamp] = useState('s0')
+  /* The legend's switch, as the host keeps it: `?legend=1` starts with it shown. */
+  const [legend, setLegend] = useState(params.get('legend') === '1')
   const [build, setBuild] = useState<'idle' | 'working'>(which === 'running' || which === 'error' ? 'idle' : 'working')
   const busy = which === 'error' && stamp !== 's0'
   /* The error case: news arrives once the first read is drawn, and Kehikot is too busy to answer it. */
@@ -103,6 +105,8 @@ function Fixture() {
     spacesStamp: stamp,
     agent: params.get('agent') === '1' ? { name: 'Claude', skillPrefix: '/' } : null,
     trackerAt: 't0',
+    legend,
+    showLegend: setLegend,
   }
   return <Screen host={host} spaces={spaces} view={view} />
 }

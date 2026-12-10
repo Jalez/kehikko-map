@@ -38,6 +38,8 @@ const host = (request: Host['request'], over: Partial<Host> = {}): Host => ({
   spacesStamp: 's0',
   agent: null,
   trackerAt: null,
+  legend: false,
+  showLegend: () => {},
   ...over,
 })
 

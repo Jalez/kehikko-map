@@ -356,6 +356,19 @@ export function nodeTone(node: Pick<MapNode, 'state'>, waiting: readonly unknown
   return lockedOf(node, waiting) ? 'blocked' : 'ready'
 }
 
+/** How many of the sub-spaces shown are blocked, working and ready (`nodeTone`): the button a module too small for the Map shows. */
+export function tonesOf(nodes: readonly MapNode[], edges: readonly FlowEdge[]): Record<NodeTone, number> {
+  const counts: Record<NodeTone, number> = { blocked: 0, working: 0, ready: 0 }
+  for (const node of nodes) {
+    const tone = nodeTone(node, waitingFor(node, nodes, edges))
+    if (tone) counts[tone] += 1
+  }
+  return counts
+}
+
+/** Those counts in words, most pressing first: "3 blocked, 1 working, 2 ready". */
+export const tonesSaid = (counts: Record<NodeTone, number>): string => `${counts.blocked} blocked, ${counts.working} working, ${counts.ready} ready`
+
 /**
  * A card's status, as a labelled badge: always a word, never an icon alone. None while a conversation works there:
  * its moving border and its buttons say it (`nodeTone`). A held space (`lockedOf`) says "Blocked"

@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 
 import { CONTENT_SPACES, contentStamp, type ContextAgent } from 'kehikot-module-protocol'
-import { useHost, type Host as ProtocolHost } from 'kehikot-module-protocol/client/react'
+import { useHost, useKept, type Host as ProtocolHost } from 'kehikot-module-protocol/client/react'
 import type { HostEvents } from 'kehikot-module-protocol/client'
 
 import { ID } from '../../manifest.ts'
@@ -24,6 +24,9 @@ export interface Host extends Pick<ProtocolHost, 'where' | 'project' | 'projectP
   agent: ContextAgent | null
   /** When the host's shared tracker reading last moved (`context.tracker.at`): what each node holds is asked again then. */
   trackerAt: string | null
+  /** Whether the person showed the legend, kept by the host for this container (`useKept`, `state.set`); hidden at first. */
+  legend: boolean
+  showLegend(shown: boolean): void
 }
 
 export function useKehikot(events: HostEvents = {}): Host {
@@ -37,9 +40,10 @@ export function useKehikot(events: HostEvents = {}): Host {
   const agentPrefix = said?.skillPrefix
   const agent = useMemo<ContextAgent | null>(() => (agentName ? { name: agentName, ...(agentPrefix ? { skillPrefix: agentPrefix } : {}) } : null), [agentName, agentPrefix])
   const trackerAt = host.context?.tracker?.at ?? null
+  const [legend, showLegend] = useKept(host, 'legend', false)
   const { where, project, projectPath, theme, header, request } = host
   return useMemo(
-    () => ({ where, project, projectPath, theme, header, request, space, spacesStamp, agent, trackerAt }),
-    [where, project, projectPath, theme, header, request, space, spacesStamp, agent, trackerAt],
+    () => ({ where, project, projectPath, theme, header, request, space, spacesStamp, agent, trackerAt, legend, showLegend }),
+    [where, project, projectPath, theme, header, request, space, spacesStamp, agent, trackerAt, legend, showLegend],
   )
 }

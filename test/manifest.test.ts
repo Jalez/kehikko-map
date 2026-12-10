@@ -40,8 +40,8 @@ describe('the manifest', () => {
     for (const skill of MANIFEST.declares.skills ?? []) expect(isSkillName(skill.name)).toBe(true)
   })
 
-  test('asks for the spaces\' map, the move to a space, starting work in one, the trackers\' reading and editing sections, follows the spaces\' and the reading\'s changes, and is partless', () => {
-    expect(MANIFEST.declares.uses).toEqual(['spaces:read', 'spaces:links', 'view:navigate', 'services:call', 'trackers:read', 'parts:set'])
+  test('asks for the spaces\' map, the move to a space, starting work in one, the trackers\' reading, editing sections, keeping its legend\'s switch and showing itself large, follows the spaces\' and the reading\'s changes, and is partless', () => {
+    expect(MANIFEST.declares.uses).toEqual(['spaces:read', 'spaces:links', 'view:navigate', 'services:call', 'trackers:read', 'parts:set', 'state:keep', 'view:expand'])
     expect(MANIFEST.reacts).toEqual(['content', 'tracker'])
     expect(MANIFEST.partless).toBeTruthy()
   })

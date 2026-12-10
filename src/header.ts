@@ -19,7 +19,7 @@ export const SHOWING: readonly Showing[] = ['all', 'not-done']
 
 /**
  * How the Map is drawn: as a flow canvas (the default), or as an ordered list, first to last, that reads the same
- * links in words — the view for a narrow container, the keyboard and a screen reader. A switch an agent may press:
+ * links in words — for whoever would rather read than look, the keyboard and a screen reader. A switch an agent may press:
  * switching a view loses nothing.
  */
 export type View = 'canvas' | 'list'

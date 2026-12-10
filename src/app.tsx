@@ -1,16 +1,16 @@
-import { ChevronDown, ChevronRight, X, type LucideIcon } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { ChevronDown, ChevronRight, Lock, X, type LucideIcon } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 
 import type { HeaderItem, PressValue, SpaceState, TrackerRow } from 'kehikot-module-protocol'
 import { Cover, coverFor, useServerStanding } from 'kehikot-module-protocol/client/react'
-import { Button } from 'kehikot-module-protocol/client/ui'
+import { Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-protocol/client/ui'
 
-import { FLOW_STROKE, FlowCanvas, dashOf } from '@/canvas'
+import { BAND, FLOW_STROKE, FlowCanvas, dashOf } from '@/canvas'
 import { HeaderMenus } from '@/components/header-menus'
 import { headerItems, placePressed, pressed, type Place, type Showing, type View } from '@/header'
-import { columnsFit, directionFor, type Direction } from '@/layout'
+import { fitOf, type Area } from '@/layout'
 import { ListView } from '@/list-view'
-import { MARK_ICON } from '@/parts'
+import { MARK_ICON, toneClass } from '@/parts'
 import {
   FLOW_SAID,
   KIND_SAID,
@@ -22,17 +22,21 @@ import {
   eachNode,
   failureSaid,
   flowOf,
+  flowOrder,
   legendOf,
   nextStepSaid,
   nodeKey,
   offSaid,
   readFailSaid,
+  tonesOf,
+  tonesSaid,
   unlinked,
   type CardAction,
   type LegendEntry,
   type LinkCall,
   type MapNode,
   type MapRead,
+  type NodeTone,
 } from '@/map'
 import { Acts, type MapActs } from '@/parts'
 import { columnsOf, type SectionCall } from '@/sections'
@@ -98,7 +102,7 @@ export function Screen({
   spaces?: Spaces
   items?: HeaderItem[]
   showing?: Showing
-  /** The view the person picked; null lets the Map pick: the list where a space's columns would not fit, else the canvas. */
+  /** The view the person picked; null is the canvas. */
   view?: View | null
   /** Told the view shown whenever it changes, for the header's switch to say it. */
   onView?: (view: View) => void
@@ -113,9 +117,8 @@ export function Screen({
   const cover = coverFor({ ...host, server }, { project: true })
   const { request } = host
   const asks = useMemo(() => spaces ?? spacesOf(request), [spaces, request])
-  /* Columns too wide for the container at a readable zoom (the Map says so): the list, grouped by section, unless the person picked. */
-  const [narrow, setNarrow] = useState(false)
-  const shown: View = view ?? (narrow ? 'list' : 'canvas')
+  /* The canvas fits any size by itself (`fitOf`): the list is only ever the person's pick. */
+  const shown: View = view ?? 'canvas'
   useEffect(() => {
     onView?.(shown)
   }, [onView, shown])
@@ -128,11 +131,12 @@ export function Screen({
           <HeaderMenus items={items} onPress={onPress} />
         </header>
       ) : null}
-      <main className="flex min-h-0 flex-1 flex-col overflow-auto p-2">
+      {/* No frame around the Map: the flow fills the module edge to edge; only the list and the notes before a read have room around them. */}
+      <main className="flex min-h-0 flex-1 flex-col overflow-auto">
         {cover ? (
           <Cover state={cover} name="Map" onRetry={() => setAgain((n) => n + 1)} />
         ) : (
-          <SpacesMap key={`${host.projectPath}:${again}`} host={host} spaces={asks} showing={showing} view={shown} onNarrow={setNarrow} onPlace={onPlace} acts={acts} />
+          <SpacesMap key={`${host.projectPath}:${again}`} host={host} spaces={asks} showing={showing} view={shown} onPlace={onPlace} acts={acts} />
         )}
       </main>
     </div>
@@ -155,7 +159,6 @@ function SpacesMap({
   spaces,
   showing,
   view,
-  onNarrow,
   onPlace,
   acts,
 }: {
@@ -163,8 +166,6 @@ function SpacesMap({
   spaces: Spaces
   showing: Showing
   view: View
-  /** Told whether the space shown has columns that do not fit its width at a readable zoom (`columnsFit`). */
-  onNarrow?: (narrow: boolean) => void
   onPlace?: ((place: Place) => void) | undefined
   acts?: MutableRefObject<PlaceActs | null> | undefined
 }) {
@@ -177,6 +178,17 @@ function SpacesMap({
   const [note, setNote] = useState<Note | null>(null)
   const [started, setStarted] = useState<ReadonlySet<string>>(new Set())
   const [finishedOpen, setFinishedOpen] = useState(false)
+  /* The legend panel: hidden until the person shows it; their choice is kept by the host for this container (`useKept`). */
+  const [legendShown, setLegendShown] = useState(host.legend)
+  useEffect(() => setLegendShown(host.legend), [host.legend])
+  const { showLegend } = host
+  const setLegend = useCallback(
+    (shown: boolean) => {
+      setLegendShown(shown)
+      showLegend(shown)
+    },
+    [showLegend],
+  )
   const region = useRef<HTMLElement | null>(null)
   const atKey = at.join('/')
 
@@ -217,26 +229,17 @@ function SpacesMap({
   const lines = useMemo(() => drawnEdges(shown, flow.edges), [shown, flow])
 
   /*
-   * The Map's width, measured as it changes (0 before it is laid out, which decides nothing), and whether this space's
-   * columns fit it at a zoom where a node can be read. When they do not, the page shows the list unless the person picked.
+   * The chain's order (the tab order, kept by the layout among equals), one column per section where there are some,
+   * and how the whole Map fits the module's area as measured, again on every change of either (`fitOf`): null when
+   * not even minimal nodes can be read in it, and the module is one button (`MapButton`).
    */
-  const [width, setWidth] = useState(0)
-  useLayoutEffect(() => {
-    const at = region.current
-    if (!at) return
-    setWidth(at.clientWidth)
-    if (typeof ResizeObserver !== 'function') return
-    const watch = new ResizeObserver(() => setWidth(at.clientWidth))
-    watch.observe(at)
-    return () => watch.disconnect()
-  }, [])
-  const narrow = useMemo(() => {
-    const columns = columnsOf(shown, flow.sections)
-    return width > 0 && columns !== null && !columnsFit(columns, lines, width)
-  }, [shown, lines, flow.sections, width])
-  useEffect(() => {
-    onNarrow?.(narrow)
-  }, [onNarrow, narrow])
+  const order = useMemo(() => flowOrder(shown, lines).map((one) => one.node), [shown, lines])
+  const columns = useMemo(() => columnsOf(order, flow.sections), [order, flow.sections])
+  const [box, area] = useArea()
+  /* The notes float at the flow's top left, its buttons at its top right: the flow is fitted below the taller of the two. */
+  const [notesBox, notesArea] = useArea()
+  const top = Math.max(BAND, notesArea.height ? notesArea.height + 8 : 0)
+  const fit = useMemo(() => fitOf(order, lines, columns, area, top), [order, lines, columns, area, top])
 
   /*
    * What each node shown holds of the trackers: asked for the nodes shown, again when the host's reading moves
@@ -260,13 +263,6 @@ function SpacesMap({
   const drilled = map !== null && flow.at.join('/') !== followed
   const above = drilled ? flow.crumbs.slice(0, -1) : []
   const aboveKey = above.map((crumb) => crumb.name).join('\u0000')
-
-  /* Left to right in a wide container, top down in a narrow one: chosen once for each space shown, never again on a resize, so the view does not move under the person. */
-  const box = useRef<HTMLDivElement | null>(null)
-  const [direction, setDirection] = useState<{ at: string; is: Direction }>({ at: '', is: 'TB' })
-  useLayoutEffect(() => {
-    if (direction.at !== flow.at.join('/') && box.current) setDirection({ at: flow.at.join('/'), is: directionFor(box.current.clientWidth) })
-  })
 
   const go = (path: readonly string[]) => {
     setAt([...path])
@@ -319,6 +315,15 @@ function SpacesMap({
       setNote({ text: failureSaid(doing, error), alert: true, key: node.key, state: node.state })
     }
   }
+  /* The one button of a module too small for the Map: Kehikot shows this container large, where the Map fits (`view.expand`). */
+  const expand = async () => {
+    try {
+      await host.request('view.expand', { expand: true })
+      setNote(null)
+    } catch (error) {
+      setNote({ text: failureSaid('show the Map large', error), alert: true })
+    }
+  }
   /* Tell the header, and give it what its place items do. A name has no NUL, so the key says when the list changes. */
   const place = useMemo<Place>(() => (aboveKey ? aboveKey.split('\u0000') : null), [aboveKey])
   useEffect(() => {
@@ -351,10 +356,15 @@ function SpacesMap({
   const noteNode = note?.key ? flow.nodes.find((one) => one.key === note.key) : undefined
   const said = note && (note.state === undefined || noteNode === undefined || noteNode.state === note.state) ? note : null
 
-  return (
-    <section ref={region} tabIndex={-1} aria-label={`The Map of ${hereName}`} data-map-at={flow.at.join('/')} className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 outline-none">
+  /*
+   * Every line the Map says besides the flow: the space gone into, a failed or slow read, links that do not read, what
+   * came of a press, the next step, and what is finished. On the canvas they are a panel inside the flow (the module is
+   * the flow, edge to edge); elsewhere, lines above what is shown.
+   */
+  const notes = (
+    <>
       {drilled ? (
-        <h2 className="min-w-0 break-words text-sm font-medium" data-map-title>
+        <h2 className="min-w-0 break-words text-xs font-medium" data-map-title>
           {hereName}
         </h2>
       ) : null}
@@ -364,48 +374,94 @@ function SpacesMap({
           Updating…
         </p>
       ) : null}
-      {map === null ? (
-        readFail ? null : (
-          <p className="text-muted-foreground text-xs" role="status">
-            Reading the spaces…
-          </p>
-        )
-      ) : empty ? (
-        <p className="text-muted-foreground text-xs" data-map-next-step="empty">
-          {nextStepSaid(flow.at.length ? hereName : 'This project', host.agent, true)}
+      {map?.off ? (
+        <p role="alert" className="text-destructive text-xs" data-map-links-off>
+          {offSaid(map.off)}
         </p>
+      ) : null}
+      {said ? (
+        <p role={said.alert ? 'alert' : 'status'} className={`text-xs ${said.alert ? 'text-destructive' : 'text-muted-foreground'}`} data-map-said={said.key ?? ''}>
+          {said.text}
+        </p>
+      ) : null}
+      {map && unlinked(flow) ? (
+        <p className="text-muted-foreground text-xs" data-map-next-step="unlinked">
+          {nextStepSaid(hereName, host.agent, false)}
+        </p>
+      ) : null}
+      {flow.nodes.length && !shown.length ? (
+        <p className="text-muted-foreground text-xs" data-map-empty>
+          Every sub-space here is done.
+        </p>
+      ) : null}
+      {/* A module too narrow for the line beside the Map's buttons leaves it out: the Map itself comes first. */}
+      {area.width === 0 || area.width >= FINISHED_FROM ? <FinishedLine nodes={flow.finished} open={finishedOpen} onOpen={setFinishedOpen} /> : null}
+    </>
+  )
+  const canvas = map !== null && !empty && shown.length > 0 && view === 'canvas'
+
+  return (
+    <section
+      ref={region}
+      tabIndex={-1}
+      aria-label={`The Map of ${hereName}`}
+      data-map-at={flow.at.join('/')}
+      className={`flex min-h-0 min-w-0 flex-1 flex-col outline-none ${canvas ? '' : 'gap-2 p-2'}`}
+    >
+      {map === null ? (
+        <>
+          {notes}
+          {readFail ? null : (
+            <p className="text-muted-foreground text-xs" role="status">
+              Reading the spaces…
+            </p>
+          )}
+        </>
+      ) : empty ? (
+        <>
+          {notes}
+          <p className="text-muted-foreground text-xs" data-map-next-step="empty">
+            {nextStepSaid(flow.at.length ? hereName : 'This project', host.agent, true)}
+          </p>
+        </>
       ) : (
         <Acts.Provider value={mapActs}>
-          {map.off ? (
-            <p role="alert" className="text-destructive text-xs" data-map-links-off>
-              {offSaid(map.off)}
-            </p>
-          ) : null}
-          {said ? (
-            <p role={said.alert ? 'alert' : 'status'} className={`text-xs ${said.alert ? 'text-destructive' : 'text-muted-foreground'}`} data-map-said={said.key ?? ''}>
-              {said.text}
-            </p>
-          ) : null}
-          {unlinked(flow) ? (
-            <p className="text-muted-foreground text-xs" data-map-next-step="unlinked">
-              {nextStepSaid(hereName, host.agent, false)}
-            </p>
-          ) : null}
-          {flow.nodes.length && !shown.length ? (
-            <p className="text-muted-foreground text-xs" data-map-empty>
-              Every sub-space here is done.
-            </p>
-          ) : shown.length ? (
-            view === 'list' ? (
-              <ListView nodes={shown} edges={lines} />
-            ) : (
-              <div ref={box} className="bg-background relative min-h-64 flex-1 rounded-md border" data-map-box>
-                {direction.at === flow.at.join('/') ? <FlowCanvas key={direction.at} nodes={shown} edges={lines} direction={direction.is} theme={host.theme === 'dark' ? 'dark' : 'light'} /> : null}
-              </div>
-            )
-          ) : null}
-          {lines.length ? <Legend entries={legendOf(lines, new Map(shown.map((one) => [one.key, one])))} /> : null}
-          <FinishedLine nodes={flow.finished} open={finishedOpen} onOpen={setFinishedOpen} />
+          {canvas ? (
+            <div ref={box} className="relative min-h-0 flex-1 overflow-hidden" data-map-box>
+              {/* Over the flow like a panel, but first in the page: read before the nodes. */}
+              {fit ? (
+                <div
+                  ref={notesBox}
+                  className="bg-background/90 absolute top-1 left-1 z-10 flex max-w-[min(20rem,calc(100%-4.75rem))] flex-col gap-1 rounded-md border p-1.5 empty:hidden"
+                  data-map-notes
+                >
+                  {notes}
+                </div>
+              ) : null}
+              {fit ? (
+                <FlowCanvas
+                  key={flow.at.join('/')}
+                  nodes={order}
+                  edges={lines}
+                  columns={columns}
+                  fit={fit}
+                  theme={host.theme === 'dark' ? 'dark' : 'light'}
+                  legend={<Legend entries={legendOf(lines, new Map(shown.map((one) => [one.key, one])))} />}
+                  legendShown={legendShown}
+                  onLegend={setLegend}
+                />
+              ) : (
+                <MapButton name={hereName} counts={tonesOf(shown, lines)} failed={said?.alert ? said.text : null} onPress={() => void expand()} />
+              )}
+            </div>
+          ) : (
+            <>
+              {notes}
+              {shown.length ? <ListView nodes={shown} edges={lines} /> : null}
+              {/* The list has no flow to float a legend in: what its lines' words mean stands under it. */}
+              {lines.length ? <LineLegend entries={legendOf(lines, new Map(shown.map((one) => [one.key, one])))} /> : null}
+            </>
+          )}
         </Acts.Provider>
       )}
     </section>
@@ -414,19 +470,47 @@ function SpacesMap({
 
 const NONE_HELD: ReadonlyMap<string, readonly TrackerRow[]> = new Map()
 
+/** The narrowest module, in CSS pixels, whose notes say "Finished (n)": below it the line does not fit beside the buttons. */
+const FINISHED_FROM = 200
+
 /** Whether news came while a read was out: read once more. A function, so the loop sees what the news set. */
 const askedAgain = (reading: { current: string }): boolean => reading.current === 'again'
 
 /** How long a read may take, in ms, before the Map says it is updating. */
 const UPDATING_AFTER_MS = 1500
 
+/** What each border on a node means, as the legend says it; the sign beside it on the node is drawn here too. */
+const BORDER_SAID: Record<NodeTone, string> = {
+  ready: 'ready: nothing holds it, Start is there',
+  working: 'a conversation works there',
+  blocked: 'blocked: the lock says what it waits for',
+}
+
 /**
- * What the lines on this Map look like and mean: only the kinds and words drawn, one short line each, under the
- * canvas. A drawn sample beside the words; the words alone carry the meaning.
+ * What this Map's lines and borders look like and mean: only the kinds and words drawn for the lines, one short line
+ * each, then the three borders. A drawn sample beside the words; the words alone carry the meaning. A panel in the
+ * flow, shown on the person's press (`FlowCanvas`).
  */
 function Legend({ entries }: { entries: readonly LegendEntry[] }) {
   return (
-    <ul className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" aria-label="What the lines mean" data-map-legend>
+    <div className="flex min-w-0 flex-col gap-1" data-map-legend>
+      {entries.length ? <LineLegend entries={entries} /> : null}
+      <ul className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" aria-label="What the borders mean">
+        {(['ready', 'working', 'blocked'] as const).map((tone) => (
+          <li key={tone} className="flex items-center gap-1" data-map-legend-border={tone}>
+            <span aria-hidden className={`bg-card inline-block h-3 w-4 shrink-0 rounded-sm border-2 ${toneClass(tone, true)}`} />
+            {tone === 'blocked' ? <Lock aria-hidden className="size-3 shrink-0" /> : null}
+            {BORDER_SAID[tone]}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function LineLegend({ entries }: { entries: readonly LegendEntry[] }) {
+  return (
+    <ul className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" aria-label="What the lines mean" data-map-legend-lines>
       {entries.map((entry) => (
         <li key={entry} className="flex items-center gap-1" data-map-legend-entry={entry}>
           {entry === 'blocks' || entry === 'shares' ? (
@@ -475,6 +559,60 @@ function Failure({ text, quiet, onRetry }: { text: string; quiet: boolean; onRet
       <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={onRetry}>
         Retry
       </Button>
+    </div>
+  )
+}
+
+/**
+ * The module's area, measured as it changes (0 before it is laid out): a ref to put on the element that holds the
+ * flow, and its width and height. A new object only when a size moved, so nothing is laid out again for nothing.
+ */
+function useArea(): [(element: HTMLElement | null) => void, Area] {
+  const [area, setArea] = useState<Area>({ width: 0, height: 0 })
+  const watch = useRef<ResizeObserver | null>(null)
+  const ref = useCallback((element: HTMLElement | null) => {
+    watch.current?.disconnect()
+    watch.current = null
+    if (!element) return
+    const read = () => setArea((was) => (was.width === element.clientWidth && was.height === element.clientHeight ? was : { width: element.clientWidth, height: element.clientHeight }))
+    read()
+    if (typeof ResizeObserver !== 'function') return
+    watch.current = new ResizeObserver(read)
+    watch.current.observe(element)
+  }, [])
+  return [ref, area]
+}
+
+/** Each tone's dot on the Map's one button, in the colour of its border on the canvas. */
+const DOT: Record<NodeTone, string> = { blocked: 'bg-destructive', working: 'bg-info', ready: 'bg-success' }
+
+/**
+ * The whole Map as one button, in a module too small for even minimal nodes to be read: a dot and a count each for
+ * blocked, working and ready, most pressing first, in their borders' colours; the words are its tooltip and its name.
+ * A press asks Kehikot to show this container large, where the Map fits (`view.expand`). `failed`: why it could not.
+ */
+function MapButton({ name, counts, failed, onPress }: { name: string; counts: Record<NodeTone, number>; failed: string | null; onPress(): void }) {
+  const said = tonesSaid(counts)
+  return (
+    <div className="flex size-full flex-col items-center justify-center gap-1 p-1">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button variant="outline" className="h-auto min-h-8 max-w-full flex-wrap gap-1 px-1.5 py-1" aria-label={`The Map of ${name}: ${said}. Shows it large.`} data-map-button onClick={onPress}>
+            {(['blocked', 'working', 'ready'] as const).map((tone) => (
+              <span key={tone} className="inline-flex items-center gap-0.5 text-xs tabular-nums" data-map-count={tone}>
+                <span aria-hidden className={`size-2 rounded-full ${DOT[tone]}`} />
+                {counts[tone]}
+              </span>
+            ))}
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent className="max-w-56">{said}</TooltipContent>
+      </Tooltip>
+      {failed ? (
+        <p role="alert" className="text-destructive line-clamp-3 text-center text-[10px] leading-tight" data-map-said="">
+          {failed}
+        </p>
+      ) : null}
     </div>
   )
 }

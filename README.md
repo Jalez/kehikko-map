@@ -5,14 +5,19 @@ waits for whom, and a button to get each one running. The same at every depth,
 Root included.
 
 - **The flow.** Map lays out the direct sub-spaces of the space the kehikko
-  stands in, first to last, left to right when wide and top down when narrow.
+  stands in, first to last, left to right when wide and top down when tall. The
+  Map is the whole module, edge to edge, and always shows all of it: nobody pans
+  or zooms. As the module gets smaller, nodes get smaller (full, then compact,
+  then a small tile with an initial), never too small to read; a module too
+  small even for that is one button with how many are blocked, working and
+  ready, which shows the Map large.
   Lines carry no words: a solid line with an arrow says one waits for another,
   a dashed one says two share work, a dotted one was set between spaces inside.
   A waits-for line is red with an X while the one it waits for is not done, and
   green with a running dash once it is. Hovering a line, or Tab to it, says in a
   tooltip who waits for whom and why; a small icon at its middle marks only what
-  asks for you (an agent's link to keep). A short legend explains only what is
-  drawn. A node's border says where it stands: green ready, blue with a moving
+  asks for you (an agent's link to keep). The legend, behind the "i" button,
+  explains the lines drawn and the borders. A node's border says where it stands: green ready, blue with a moving
   sweep while work goes on, red with a lock while it waits (the lock's tooltip
   names what for). It shows the kehikko its space works in, and how its own
   sub-spaces stand. Nothing moves with reduced motion. Only spaces are drawn: a
@@ -30,8 +35,7 @@ Root included.
   node's menu, shows its own Map; the header's Go menu goes back up and its
   Open on the kehikko takes the kehikko there; nothing else moves your view.
 - **A list, too.** View › List is the same Map as an ordered list, each link in
-  words. The canvas fits its container at any width, with labelled zoom
-  buttons, and Tab and Enter reach every node and line.
+  words. Tab and Enter reach every node and line.
 - **Kind to a busy Kehikot.** One read at a time, again only when Kehikot says
   the spaces changed; going into a card asks for no new tree. A slow answer
   keeps the Map with "Updating…"; every problem is one plain line.

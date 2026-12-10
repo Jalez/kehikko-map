@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { GAP, MARK, NODE, WIDE, directionFor, layoutOf, midpointOf, smoothPath, type Direction, type LineIn } from '../src/layout.ts'
+import { GAP, GAPS, MARK, NODE, STEPS, layoutOf, midpointOf, smoothPath, type Direction, type LineIn } from '../src/layout.ts'
 import { drawnEdges, flowOf, flowOrder, mapOf } from '../src/map.ts'
 import { LINKS, STATES, TREE, catalog } from './fixture.ts'
 
@@ -96,8 +96,13 @@ describe('the layered layout (dagre) of one space’s Map', () => {
     expect(layoutOf([{ key: 'a' }], lines, 'TB').lines.size).toBe(0)
   })
 
-  test('left to right from a wide container, top down below it', () => {
-    expect([directionFor(WIDE), directionFor(WIDE - 1), directionFor(200)]).toEqual(['LR', 'TB', 'TB'])
+  test('at each step a node is smaller and the gaps tighter, and a minimal Map keeps no room for marks', () => {
+    const { lines } = laid('LR')
+    const nodes = flowOrder(flowOf(catalog(), ['catalog']).nodes, []).map((one) => one.node)
+    const widths = STEPS.map((step) => layoutOf(nodes, lines, 'LR', step).width)
+    expect(widths[0]!).toBeGreaterThan(widths[1]!)
+    expect(widths[1]!).toBeGreaterThan(widths[2]!)
+    expect(GAPS.minimal.rank).toBeLessThan(MARK.room)
   })
 
   test('a line’s middle is halfway along it by length', () => {

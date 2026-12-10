@@ -31,7 +31,7 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import type { SpaceSection, SpaceState, TrackerRow } from 'kehikot-module-protocol'
 
 import { placeChoices, sectionCall, type SectionCall } from '@/sections'
-import { heldOf, heldSaid, moreSaid, numberOf, restSaid, standingOf, type Pipeline, type Review } from '@/held'
+import { countSaid, heldOf, heldSaid, moreSaid, numberOf, restSaid, standingOf, type Pipeline, type Review } from '@/held'
 
 import { Badge, Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-protocol/client/ui'
 
@@ -166,6 +166,22 @@ export function HeldChips({ node }: { node: MapNode }) {
   )
 }
 
+/**
+ * What a compact node holds, as a count: a pull request icon and how many issues and changes. Its tooltip and name
+ * list every one (`countSaid`). Nothing while it holds nothing.
+ */
+export function HeldCount({ node }: { node: MapNode }) {
+  const rows = useActs().held.get(node.key)
+  const said = useMemo(() => countSaid(rows ?? []), [rows])
+  if (!said || !rows) return null
+  return (
+    <HeldRow said={said} className="text-muted-foreground" data-map-held-count={node.key}>
+      <GitPullRequest aria-hidden className="size-3 shrink-0" />
+      <span className="font-medium">{heldOf(rows, Infinity).shown.length}</span>
+    </HeldRow>
+  )
+}
+
 function HeldItem({ row }: { row: TrackerRow }) {
   const standing = standingOf(row)
   const Standing = standingIcon(row)
@@ -229,12 +245,12 @@ const ACTION_ICON: Record<Exclude<CardAction, 'open'>, LucideIcon> = { start: Pl
 /**
  * A node's buttons, as icons with a tooltip each (their accessible name is the whole `actionSaid`): Start where nothing
  * runs and nothing holds it, Stop where work Map started runs, Open always. A held node (`lockedOf`) shows a lock in
- * Start's place, whose tooltip says what it waits for (`blockedSaid`).
+ * Start's place, whose tooltip says what it waits for (`blockedSaid`). A compact node shows no Open: its menu has it.
  */
-export function NodeButtons({ node, waiting }: { node: MapNode; waiting: readonly MapNode[] }) {
+export function NodeButtons({ node, waiting, compact = false }: { node: MapNode; waiting: readonly MapNode[]; compact?: boolean }) {
   const acts = useActs()
   const locked = lockedOf(node, waiting)
-  const actions = actionsOf(node.state, acts.started(node), locked)
+  const actions = actionsOf(node.state, acts.started(node), locked).filter((action) => !compact || action !== 'open')
   const held = badgeOf(node, waiting).title
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1">

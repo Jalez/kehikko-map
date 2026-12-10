@@ -101,6 +101,12 @@ export function restSaid(rest: readonly TrackerRow[]): string {
   return rest.length ? `And ${rest.length} more: ${rest.map(heldSaid).join('; ')}` : ''
 }
 
+/** Everything a compact node holds, said whole for its count's name and tooltip: "Holds 2: Pull request #41, open, CI failed: API; Issue #9, closed". */
+export function countSaid(rows: readonly TrackerRow[]): string {
+  const all = heldOf(rows, Infinity).shown
+  return all.length ? `Holds ${all.length}: ${all.map(heldSaid).join('; ')}` : ''
+}
+
 /** Everything a node holds, in one line, for the node's own label: "Holds Pull request #12, open, CI failed; and 3 more." */
 export function heldLine(held: Held): string {
   if (!held.shown.length) return ''
