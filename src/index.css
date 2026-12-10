@@ -32,6 +32,8 @@
   /* Ready and cleared (green), and at work (blue): a node's border and a line's state. At least 3:1 on the background (WCAG 1.4.11). */
   --success: oklch(0.55 0.14 150);
   --info: oklch(0.55 0.17 255);
+  /* Needs you (yellow): a node whose space waits for the person's answer. A deep amber, so it keeps 3:1 on the light card. */
+  --warning: oklch(0.64 0.15 75);
   --border: oklch(0.9 0 0);
   --input: oklch(0.87 0 0);
   --ring: oklch(0.65 0 0);
@@ -56,6 +58,7 @@
     --destructive: oklch(0.66 0.16 27);
     --success: oklch(0.7 0.15 150);
     --info: oklch(0.68 0.14 255);
+    --warning: oklch(0.82 0.15 85);
     --border: oklch(0.26 0 0);
     --input: oklch(0.28 0 0);
     --ring: oklch(0.5 0 0);
@@ -80,6 +83,7 @@
   --destructive: oklch(0.66 0.16 27);
   --success: oklch(0.7 0.15 150);
   --info: oklch(0.68 0.14 255);
+  --warning: oklch(0.82 0.15 85);
   --border: oklch(0.26 0 0);
   --input: oklch(0.28 0 0);
   --ring: oklch(0.5 0 0);
@@ -107,6 +111,7 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --color-success: var(--success);
   --color-info: var(--info);
+  --color-warning: var(--warning);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -188,6 +193,14 @@
 @layer base {
   * {
     border-color: var(--border);
+  }
+  /* The page is the Map and nothing around it: the flow fills the frame exactly, no margin, no frame of its own. */
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
   }
   html,
   body {

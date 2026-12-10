@@ -20,6 +20,7 @@ import {
   LayoutGrid,
   LoaderCircle,
   Lock,
+  MessageCircleQuestion,
   MessageSquareWarning,
   Play,
   Square,
@@ -57,7 +58,7 @@ import {
   kehikkoSaid,
   linkCall,
   lockedOf,
-  primaryLoud,
+  needsSaid,
   subSpacesSaid,
   TAG_SAID,
   type BadgeTone,
@@ -127,13 +128,13 @@ function HeldRow({ said, className, children, ...data }: { said: string; classNa
           tabIndex={0}
           role="img"
           aria-label={said}
-          className={`focus-visible:ring-ring inline-flex h-4 items-center gap-0.5 rounded-sm px-0.5 text-[10px] leading-none tabular-nums outline-none focus-visible:ring-2 ${className ?? ''}`}
+          className={`focus-visible:ring-ring inline-flex h-[1.25em] items-center gap-0.5 rounded-sm px-0.5 leading-none tabular-nums outline-none focus-visible:ring-2 ${className ?? ''}`}
           {...data}
         >
           {children}
         </span>
       </TooltipTrigger>
-      <TooltipContent className="max-w-64">{said}</TooltipContent>
+      <TooltipContent className={TIP} collisionPadding={TIP_EDGE}>{said}</TooltipContent>
     </Tooltip>
   )
 }
@@ -149,7 +150,7 @@ export function HeldChips({ node }: { node: MapNode }) {
   const held = useMemo(() => heldOf(rows ?? []), [rows])
   if (!held.shown.length) return null
   return (
-    <ul className="flex w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5" aria-label={`What ${node.name} holds`} data-map-held={node.key}>
+    <ul className="flex w-full min-w-0 items-center gap-x-1.5 overflow-hidden" aria-label={`What ${node.name} holds`} data-map-held={node.key}>
       {held.shown.map((row) => (
         <li key={`${row.repo} ${row.kind} ${row.number}`} className="min-w-0">
           <HeldItem row={row} />
@@ -219,7 +220,7 @@ export function StateBadge({ node, waiting }: { node: MapNode; waiting: readonly
   const shown: SpaceState = badge.label === 'Blocked' ? 'blocked' : node.state
   const Icon = ICONS[shown]
   return (
-    <Badge variant={BADGE_VARIANT[badge.tone]} title={badge.title} data-state-badge={shown} className={`max-w-full shrink ${badge.tone === 'quiet' && shown !== 'blocked' ? 'text-muted-foreground' : ''}`}>
+    <Badge variant={BADGE_VARIANT[badge.tone]} title={badge.title} data-state-badge={shown} className={`max-w-full min-w-0 shrink text-[length:inherit] ${badge.tone === 'quiet' && shown !== 'blocked' ? 'text-muted-foreground' : ''}`}>
       <Icon aria-hidden />
       <span className="truncate">{badge.label}</span>
     </Badge>
@@ -231,9 +232,10 @@ export const stillMotion = (): boolean => typeof matchMedia === 'function' && ma
 
 /**
  * A node's border classes for its tone (`nodeTone`), in the theme's tokens: green ready, blue working (with a sweep
- * running round it, `map-sweep` in index.css, unless `still`), red blocked; plain otherwise.
+ * running round it, `map-sweep` in index.css, unless `still`), red blocked, yellow needs you; plain otherwise.
  */
 export function toneClass(tone: NodeTone | null, still: boolean): string {
+  if (tone === 'you') return 'border-warning'
   if (tone === 'ready') return 'border-success'
   if (tone === 'blocked') return 'border-destructive'
   if (tone === 'working') return still ? 'border-info' : 'border-info map-sweep'
@@ -243,28 +245,61 @@ export function toneClass(tone: NodeTone | null, still: boolean): string {
 const ACTION_ICON: Record<Exclude<CardAction, 'open'>, LucideIcon> = { start: Play, stop: Square }
 
 /**
+ * A tooltip that fits any module, 80 pixels wide included: never wider than the window, its words wrapping, kept
+ * `TIP_EDGE` pixels off the window's edges (`collisionPadding`). The shots fail on a tooltip past an edge.
+ */
+export const TIP = 'max-w-[min(16rem,calc(100vw-0.5rem))] break-words'
+export const TIP_EDGE = 4
+
+/**
+ * The one look of a node's controls — lock, Start, Stop and the kehikko chip — so they cannot drift apart: muted icons
+ * on the node itself, no fill and no border; a press or focus shows only a faint accent behind it and the focus ring.
+ * `CONTROL` is the box (24 px square; the chip widens it to its name), `CONTROL_ICON` the icon in it. Pass `CONTROL`
+ * last to a shadcn `Button` (ghost), so its own sizes and colours give way.
+ */
+export const CONTROL =
+  'nodrag nopan text-muted-foreground hover:text-muted-foreground hover:bg-accent/50 dark:hover:bg-accent/50 focus-visible:ring-ring inline-flex size-6 shrink-0 items-center justify-center gap-1 rounded-md border-0 bg-transparent p-0 font-normal shadow-none outline-none focus-visible:ring-2'
+export const CONTROL_ICON = 'size-3.5 shrink-0'
+
+/**
  * A node's buttons, as icons with a tooltip each (their accessible name is the whole `actionSaid`): Start where nothing
  * runs and nothing holds it, Stop where work Map started runs, Open always. A held node (`lockedOf`) shows a lock in
- * Start's place, whose tooltip says what it waits for (`blockedSaid`). A compact node shows no Open: its menu has it.
+ * Start's place, whose tooltip says what it waits for (`blockedSaid`). A node that needs the person shows a question
+ * sign first, whose tooltip says so (`needsSaid`) and whose press goes to the space, where its conversation asks (the
+ * same `view.goto` as Open). A compact node shows no Open: its menu has it.
  */
 export function NodeButtons({ node, waiting, compact = false }: { node: MapNode; waiting: readonly MapNode[]; compact?: boolean }) {
   const acts = useActs()
   const locked = lockedOf(node, waiting)
   const actions = actionsOf(node.state, acts.started(node), locked).filter((action) => !compact || action !== 'open')
   const held = badgeOf(node, waiting).title
+  const needs = needsSaid(node)
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-1">
+    /* One row, never wrapped: the chip, last, is what gives way (cut, whole in its tooltip). */
+    <div className="flex min-w-0 flex-1 items-center gap-1">
+      {node.state === 'you' ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" className={CONTROL} aria-label={`${needs}. Goes to ${node.name}.`} data-map-needs={node.key} onClick={() => acts.action(node, 'open')}>
+              <MessageCircleQuestion aria-hidden className={CONTROL_ICON} />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent className={TIP} collisionPadding={TIP_EDGE} data-map-needs-tip={node.key}>
+            {needs}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
       {locked ? (
         <Tooltip>
           <TooltipTrigger asChild>
-            <span role="img" tabIndex={0} aria-label={held} className="nodrag nopan text-muted-foreground focus-visible:ring-ring inline-flex size-6 items-center justify-center rounded-md border outline-none focus-visible:ring-2" data-map-lock={node.key}>
-              <Lock aria-hidden className="size-3.5" />
+            <span role="img" tabIndex={0} aria-label={held} className={CONTROL} data-map-lock={node.key}>
+              <Lock aria-hidden className={CONTROL_ICON} />
             </span>
           </TooltipTrigger>
-          <TooltipContent className="max-w-64">{held}</TooltipContent>
+          <TooltipContent className={TIP} collisionPadding={TIP_EDGE}>{held}</TooltipContent>
         </Tooltip>
       ) : null}
-      {actions.map((action, index) => {
+      {actions.map((action) => {
         if (action === 'open') return <KehikkoChip key={action} node={node} />
         const Icon = ACTION_ICON[action]
         return (
@@ -272,13 +307,13 @@ export function NodeButtons({ node, waiting, compact = false }: { node: MapNode;
             <TooltipTrigger asChild>
               <Button
                 size="icon"
-                variant={index === 0 && primaryLoud(node.state) ? 'default' : 'outline'}
-                className="nodrag nopan size-6"
+                variant="ghost"
+                className={CONTROL}
                 aria-label={actionSaid(action, node.name)}
                 data-map-action={action}
                 onClick={() => acts.action(node, action)}
               >
-                <Icon aria-hidden className="size-3.5" />
+                <Icon aria-hidden className={CONTROL_ICON} />
               </Button>
             </TooltipTrigger>
             <TooltipContent>{ACTION_LABEL[action]}</TooltipContent>
@@ -304,17 +339,17 @@ function KehikkoChip({ node }: { node: MapNode }) {
         <Button
           size="sm"
           variant="ghost"
-          className="nodrag nopan text-muted-foreground h-6 max-w-full min-w-0 gap-1 px-1.5 text-[11px] font-normal"
+          className={`${CONTROL} h-6 w-auto max-w-full min-w-0 shrink px-1.5 text-[length:inherit]`}
           aria-label={node.kehikko ? `${said}. ${kehikkoSaid(node.kehikko)}` : said}
           data-map-action="open"
           data-map-kehikko={node.kehikko?.key ?? ''}
           onClick={() => acts.action(node, 'open')}
         >
-          <LayoutGrid aria-hidden className="size-3.5 shrink-0" />
+          <LayoutGrid aria-hidden className={CONTROL_ICON} />
           <span className="truncate">{name ?? ACTION_LABEL.open}</span>
         </Button>
       </TooltipTrigger>
-      <TooltipContent className="max-w-64">{node.kehikko ? kehikkoSaid(node.kehikko) : said}</TooltipContent>
+      <TooltipContent className={TIP} collisionPadding={TIP_EDGE}>{node.kehikko ? kehikkoSaid(node.kehikko) : said}</TooltipContent>
     </Tooltip>
   )
 }

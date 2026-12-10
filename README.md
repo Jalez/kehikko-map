@@ -17,10 +17,14 @@ Root included.
   green with a running dash once it is. Hovering a line, or Tab to it, says in a
   tooltip who waits for whom and why; a small icon at its middle marks only what
   asks for you (an agent's link to keep). The legend, behind the "i" button,
-  explains the lines drawn and the borders. A node's border says where it stands: green ready, blue with a moving
-  sweep while work goes on, red with a lock while it waits (the lock's tooltip
-  names what for). It shows the kehikko its space works in, and how its own
-  sub-spaces stand. Nothing moves with reduced motion. Only spaces are drawn: a
+  explains the lines drawn and the borders. A node's border says where it stands: yellow with a question sign
+  when it needs your answer (it wins over the rest; the sign goes to the space),
+  green ready, blue with a moving sweep while work goes on, red with a lock
+  while it waits (the lock's tooltip names what for). A node shows its name (two lines at most) and its space's
+  summary (one line), both whole in the name's tooltip, how its own sub-spaces
+  stand, and one footer row with its buttons and the kehikko its space works
+  in. Every node is as tall as the next, and its words are never smaller on
+  screen than 14 px for a name, 11 px for the rest. Nothing moves with reduced motion. Only spaces are drawn: a
   plan's steps belong to the plan's module and refs to the tracker.
 - **Link by drawing.** Drag from one node to another and pick "waits for" or
   "share work"; or, from the keyboard, a node's menu. A line's own menu keeps
@@ -32,7 +36,9 @@ Root included.
   with their name in a tooltip. The kehikko's name on a node takes the kehikko
   there. No agent can press Start.
 - **Go in, come back up.** A double click, or "Show its 2 sub-spaces" in a
-  node's menu, shows its own Map; the header's Go menu goes back up and its
+  node's menu, shows its own Map. Its top left then says where you are, each
+  earlier part a button back to it, beside an up button ("Back to …");
+  Backspace or Alt+↑ goes up one level too, as does the header's Go menu. Its
   Open on the kehikko takes the kehikko there; nothing else moves your view.
 - **A list, too.** View › List is the same Map as an ordered list, each link in
   words. Tab and Enter reach every node and line.

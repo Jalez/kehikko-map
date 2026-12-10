@@ -19,7 +19,7 @@ import type { SpaceLinkKind } from 'kehikot-module-protocol'
 /**
  * How much a node shows, from most to least: the Map steps down through these until the whole of it fits the module
  * at a zoom where it can be read (`fitOf`).
- * - full: name, state, what is under it, what it holds, the kehikko chip and its buttons;
+ * - full: name, summary, what is under it, what it holds, and a footer with its badge, buttons and kehikko chip;
  * - compact: name, its border, its lock or Start, and how many issues and changes it holds;
  * - minimal: a small tile in its border's colour with its initial; everything else is its tooltip and its menu.
  */
@@ -27,14 +27,41 @@ export type Step = 'full' | 'compact' | 'minimal'
 export const STEPS: readonly Step[] = ['full', 'compact', 'minimal']
 
 /**
- * A node's size on the canvas at each step, in flow pixels: fixed, so the layout needs no measuring. A full node is
- * tall enough for a name and a summary of two lines each, its badge, two lines of what it holds, and its buttons.
+ * A node's size on the canvas at each step, in flow pixels: fixed, so the layout needs no measuring and every node of a
+ * step is as tall as the next. A full node holds, one under the other: its name (at most two lines), its summary (one),
+ * how its sub-spaces stand (one), what it holds (one row), and one footer row with its badge, buttons and kehikko chip.
+ * Up to 0.1.9 it was 184 × 176 with each of those on lines of its own, two for the sub-spaces, its buttons on a row of
+ * their own that could wrap: tall for the worst case, and mostly empty.
  */
 export const SIZE: Record<Step, { width: number; height: number }> = {
-  full: { width: 184, height: 176 },
-  compact: { width: 144, height: 60 },
+  /* Wide enough for the footer at 13 px: "Not started", Start and the chip with a short kehikko name, uncut. */
+  full: { width: 248, height: 152 },
+  compact: { width: 160, height: 64 },
   minimal: { width: 28, height: 28 },
 }
+
+/**
+ * The type on a node at each step, in flow pixels: its name, and its smaller words (summary, sub-spaces, what it holds,
+ * its badge and chip). Drawn from here (`SpaceNodeView`), so the floors below hold for what is on screen.
+ */
+export const TEXT: Record<Step, { name: number; small: number }> = {
+  full: { name: 16, small: 13 },
+  compact: { name: 14, small: 13 },
+  minimal: { name: 15, small: 13 },
+}
+
+/**
+ * The least each kind of words may be on screen, in CSS pixels, at each step: a name 14 at full and 12 at compact, the
+ * smaller words 11, a minimal tile's initial 11. `fitOf` steps down rather than zoom below them (`zoomFloorOf`).
+ */
+export const TEXT_FLOOR: Record<Step, { name: number; small: number }> = {
+  full: { name: 14, small: 11 },
+  compact: { name: 12, small: 11 },
+  minimal: { name: 11, small: 0 },
+}
+
+/** The farthest out a step may be drawn: where its words meet their floor. */
+export const zoomFloorOf = (step: Step): number => Math.max(TEXT_FLOOR[step].name / TEXT[step].name, TEXT_FLOOR[step].small / TEXT[step].small)
 export const NODE = SIZE.full
 
 export type Direction = 'LR' | 'TB'
@@ -261,10 +288,10 @@ export function columnsLayoutOf(columns: readonly { key: string; nodes: readonly
  * ------------------------------------------------------------------------ */
 
 /**
- * The farthest out the Map is drawn: its smallest words (10 px) stay at 7.5 px or more, its names (12 px) at 9. Below
- * it the Map steps down to smaller nodes instead of shrinking them into dots; it never zooms past 1.
+ * The farthest out any step is drawn (`zoomFloorOf` of each): React Flow's own floor. Below a step's floor the Map steps
+ * down to smaller nodes instead of shrinking words; it never zooms past 1.
  */
-export const LEGIBLE_ZOOM = 0.75
+export const LEGIBLE_ZOOM = Math.min(...STEPS.map(zoomFloorOf))
 
 /** The room a fit leaves around the Map, in CSS pixels across (half on each side); less in a small module (`roomOf`). */
 export const FIT_ROOM = 64
@@ -293,7 +320,8 @@ export interface Fit {
 }
 
 /**
- * How the whole Map fits an area, always all of it and never smaller than `LEGIBLE_ZOOM`: the first step, from full
+ * How the whole Map fits an area, always all of it and never smaller than its step's floor (`zoomFloorOf`, so no words
+ * on screen are smaller than `TEXT_FLOOR`): the first step, from full
  * to minimal, at which it does. At each step it is laid out both ways (in columns, only top down) and the way that is
  * bigger in this area is taken, so a wide area runs left to right and a tall one top down; when both fit at 1, the
  * area's shape decides. Then it is centred, the room around it. Null when even minimal nodes do not fit: the module
@@ -325,7 +353,7 @@ export function fitOf(
       const zoom = Math.min(1, (area.width - room) / Math.max(layout.width, 1), (area.height - room) / Math.max(layout.height, 1))
       if (!best || zoom > best.zoom + 1e-6) best = { layout, zoom }
     }
-    if (best && best.zoom >= LEGIBLE_ZOOM) {
+    if (best && best.zoom >= zoomFloorOf(step) - 1e-9) {
       const { layout, zoom } = best
       return { step, layout, viewport: { x: round((area.width - layout.width * zoom) / 2), y: round(top + (area.height - layout.height * zoom) / 2), zoom } }
     }

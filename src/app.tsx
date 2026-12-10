@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Lock, X, type LucideIcon } from 'lucide-react'
+import { ArrowUp, ChevronDown, ChevronRight, Lock, MessageCircleQuestion, X, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 
 import type { HeaderItem, PressValue, SpaceState, TrackerRow } from 'kehikot-module-protocol'
@@ -10,7 +10,7 @@ import { HeaderMenus } from '@/components/header-menus'
 import { headerItems, placePressed, pressed, type Place, type Showing, type View } from '@/header'
 import { fitOf, type Area } from '@/layout'
 import { ListView } from '@/list-view'
-import { MARK_ICON, toneClass } from '@/parts'
+import { CONTROL, CONTROL_ICON, MARK_ICON, TIP, TIP_EDGE, toneClass } from '@/parts'
 import {
   FLOW_SAID,
   KIND_SAID,
@@ -30,6 +30,7 @@ import {
   readFailSaid,
   tonesOf,
   tonesSaid,
+  TONES,
   unlinked,
   type CardAction,
   type LegendEntry,
@@ -124,7 +125,7 @@ export function Screen({
   }, [onView, shown])
 
   return (
-    <div className="flex h-screen min-w-0 flex-col text-sm">
+    <div className="flex h-full min-w-0 flex-col text-sm" data-map-page>
       {host.where === 'unhosted' ? (
         <header className="flex min-h-9 shrink-0 items-center gap-2 border-b px-2">
           <span className="text-xs font-medium">Map</span>
@@ -263,6 +264,8 @@ function SpacesMap({
   const drilled = map !== null && flow.at.join('/') !== followed
   const above = drilled ? flow.crumbs.slice(0, -1) : []
   const aboveKey = above.map((crumb) => crumb.name).join('\u0000')
+  /* Where the Map is, as its back bar says it: from the space the container stands in when the Map went below it, else from Root. */
+  const path = useMemo(() => pathOf(flow.crumbs, followed), [flow.crumbs, followed])
 
   const go = (path: readonly string[]) => {
     setAt([...path])
@@ -361,13 +364,10 @@ function SpacesMap({
    * came of a press, the next step, and what is finished. On the canvas they are a panel inside the flow (the module is
    * the flow, edge to edge); elsewhere, lines above what is shown.
    */
+  const canvas = map !== null && !empty && shown.length > 0 && view === 'canvas'
   const notes = (
     <>
-      {drilled ? (
-        <h2 className="min-w-0 break-words text-xs font-medium" data-map-title>
-          {hereName}
-        </h2>
-      ) : null}
+      {drilled ? <BackBar path={path} parent={flow.crumbs.at(-2)} onGo={go} narrow={canvas && fit?.step === 'minimal'} /> : null}
       {readFail ? <Failure text={readFail} quiet={map !== null} onRetry={() => void load()} /> : null}
       {updating && map !== null && !readFail ? (
         <p className="text-muted-foreground text-xs" role="status" data-map-updating>
@@ -398,14 +398,22 @@ function SpacesMap({
       {area.width === 0 || area.width >= FINISHED_FROM ? <FinishedLine nodes={flow.finished} open={finishedOpen} onOpen={setFinishedOpen} /> : null}
     </>
   )
-  const canvas = map !== null && !empty && shown.length > 0 && view === 'canvas'
 
   return (
     <section
       ref={region}
       tabIndex={-1}
       aria-label={`The Map of ${hereName}`}
+      aria-keyshortcuts={drilled && flow.at.length ? 'Backspace Alt+ArrowUp' : undefined}
       data-map-at={flow.at.join('/')}
+      onKeyDown={(event) => {
+        /* Up one level: only for keys pressed in the Map itself (not in a menu it portals out, nor while typing a name). */
+        if (!drilled || !upKey(event) || !region.current?.contains(event.target as Node)) return
+        const parent = flow.crumbs.at(-2)
+        if (!parent) return
+        event.preventDefault()
+        go(parent.path)
+      }}
       className={`flex min-h-0 min-w-0 flex-1 flex-col outline-none ${canvas ? '' : 'gap-2 p-2'}`}
     >
       {map === null ? (
@@ -428,11 +436,11 @@ function SpacesMap({
         <Acts.Provider value={mapActs}>
           {canvas ? (
             <div ref={box} className="relative min-h-0 flex-1 overflow-hidden" data-map-box>
-              {/* Over the flow like a panel, but first in the page: read before the nodes. */}
+              {/* Over the flow, first in the page (read before the nodes), and no box: words on the flow's background. */}
               {fit ? (
                 <div
                   ref={notesBox}
-                  className="bg-background/90 absolute top-1 left-1 z-10 flex max-w-[min(20rem,calc(100%-4.75rem))] flex-col gap-1 rounded-md border p-1.5 empty:hidden"
+                  className="bg-background/90 absolute top-1 left-1 z-10 flex max-w-[min(20rem,calc(100%-4.75rem))] flex-col gap-1 px-1 py-0.5 empty:hidden"
                   data-map-notes
                 >
                   {notes}
@@ -470,6 +478,77 @@ function SpacesMap({
 
 const NONE_HELD: ReadonlyMap<string, readonly TrackerRow[]> = new Map()
 
+type Crumb = { path: string[]; name: string }
+
+/**
+ * The path the back bar says: from the space the container stands in (`followed`) when the Map is below it, else from
+ * Root. Pure.
+ */
+export function pathOf(crumbs: readonly Crumb[], followed: string): Crumb[] {
+  const from = crumbs.findIndex((crumb) => crumb.path.join('/') === followed)
+  return crumbs.slice(Math.max(0, from))
+}
+
+/**
+ * Whether a key press asks the Map to go up one level: Backspace alone, or Alt+↑, never while typing (a section's name).
+ * Neither is taken by React Flow here (`deleteKeyCode` is off) nor by the host (its chord is Alt+Shift+N). Pure.
+ */
+export function upKey(event: { key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; target: EventTarget | null }): boolean {
+  const target = event.target as HTMLElement | null
+  if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return false
+  if (event.ctrlKey || event.metaKey || event.shiftKey) return false
+  return event.key === 'Backspace' ? !event.altKey : event.key === 'ArrowUp' && event.altKey
+}
+
+/**
+ * Where the Map is, once a double click (or a node's menu) went below where the container stands: an up button in the
+ * node controls' quiet look ("Back to <parent>"), then the path, each earlier part a button straight to it and the last
+ * the Map's heading. At the minimal step only the button shows; the path is in its tooltip. It moves the same one
+ * place the header's "Back up to" does (`go`), so the two never disagree.
+ */
+function BackBar({ path, parent, onGo, narrow }: { path: readonly Crumb[]; parent: Crumb | undefined; onGo: (path: readonly string[]) => void; narrow: boolean }) {
+  const here = path.at(-1)
+  const said = path.map((crumb) => crumb.name).join(' › ')
+  return (
+    <nav aria-label="Where the Map is" className="flex min-w-0 items-center gap-1 text-xs" data-map-back-bar>
+      {parent ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" className={CONTROL} aria-label={`Back to ${parent.name}`} data-map-up onClick={() => onGo(parent.path)}>
+              <ArrowUp aria-hidden className={CONTROL_ICON} />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent className={TIP} collisionPadding={TIP_EDGE} data-map-up-tip>
+            {narrow ? `Back to ${parent.name}. Here: ${said}` : `Back to ${parent.name}`}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
+      <ol className={narrow ? 'sr-only' : 'flex min-w-0 flex-wrap items-center gap-x-1'} data-map-path>
+        {path.slice(0, -1).map((crumb) => (
+          <li key={crumb.path.join('/')} className="flex min-w-0 items-center gap-x-1">
+            <button
+              type="button"
+              className="text-muted-foreground hover:text-foreground focus-visible:ring-ring min-w-0 truncate rounded-sm outline-none hover:underline focus-visible:ring-2"
+              data-map-crumb={crumb.path.join('/')}
+              onClick={() => onGo(crumb.path)}
+            >
+              {crumb.name}
+            </button>
+            <span aria-hidden className="text-muted-foreground">
+              ›
+            </span>
+          </li>
+        ))}
+        <li className="min-w-0">
+          <h2 aria-current="location" className="min-w-0 break-words font-medium" data-map-title>
+            {here?.name}
+          </h2>
+        </li>
+      </ol>
+    </nav>
+  )
+}
+
 /** The narrowest module, in CSS pixels, whose notes say "Finished (n)": below it the line does not fit beside the buttons. */
 const FINISHED_FROM = 200
 
@@ -481,6 +560,7 @@ const UPDATING_AFTER_MS = 1500
 
 /** What each border on a node means, as the legend says it; the sign beside it on the node is drawn here too. */
 const BORDER_SAID: Record<NodeTone, string> = {
+  you: 'needs you: the question sign goes to it',
   ready: 'ready: nothing holds it, Start is there',
   working: 'a conversation works there',
   blocked: 'blocked: the lock says what it waits for',
@@ -488,18 +568,19 @@ const BORDER_SAID: Record<NodeTone, string> = {
 
 /**
  * What this Map's lines and borders look like and mean: only the kinds and words drawn for the lines, one short line
- * each, then the three borders. A drawn sample beside the words; the words alone carry the meaning. A panel in the
- * flow, shown on the person's press (`FlowCanvas`).
+ * each, then the four borders, most pressing first. A drawn sample beside the words; the words alone carry the meaning.
+ * A panel in the flow, shown on the person's press (`FlowCanvas`).
  */
 function Legend({ entries }: { entries: readonly LegendEntry[] }) {
   return (
     <div className="flex min-w-0 flex-col gap-1" data-map-legend>
       {entries.length ? <LineLegend entries={entries} /> : null}
       <ul className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" aria-label="What the borders mean">
-        {(['ready', 'working', 'blocked'] as const).map((tone) => (
+        {TONES.map((tone) => (
           <li key={tone} className="flex items-center gap-1" data-map-legend-border={tone}>
             <span aria-hidden className={`bg-card inline-block h-3 w-4 shrink-0 rounded-sm border-2 ${toneClass(tone, true)}`} />
             {tone === 'blocked' ? <Lock aria-hidden className="size-3 shrink-0" /> : null}
+            {tone === 'you' ? <MessageCircleQuestion aria-hidden className="size-3 shrink-0" /> : null}
             {BORDER_SAID[tone]}
           </li>
         ))}
@@ -584,11 +665,11 @@ function useArea(): [(element: HTMLElement | null) => void, Area] {
 }
 
 /** Each tone's dot on the Map's one button, in the colour of its border on the canvas. */
-const DOT: Record<NodeTone, string> = { blocked: 'bg-destructive', working: 'bg-info', ready: 'bg-success' }
+const DOT: Record<NodeTone, string> = { you: 'bg-warning', blocked: 'bg-destructive', working: 'bg-info', ready: 'bg-success' }
 
 /**
  * The whole Map as one button, in a module too small for even minimal nodes to be read: a dot and a count each for
- * blocked, working and ready, most pressing first, in their borders' colours; the words are its tooltip and its name.
+ * needs you, blocked, working and ready, most pressing first (`TONES`), in their borders' colours; the words are its tooltip and its name.
  * A press asks Kehikot to show this container large, where the Map fits (`view.expand`). `failed`: why it could not.
  */
 function MapButton({ name, counts, failed, onPress }: { name: string; counts: Record<NodeTone, number>; failed: string | null; onPress(): void }) {
@@ -598,7 +679,7 @@ function MapButton({ name, counts, failed, onPress }: { name: string; counts: Re
       <Tooltip>
         <TooltipTrigger asChild>
           <Button variant="outline" className="h-auto min-h-8 max-w-full flex-wrap gap-1 px-1.5 py-1" aria-label={`The Map of ${name}: ${said}. Shows it large.`} data-map-button onClick={onPress}>
-            {(['blocked', 'working', 'ready'] as const).map((tone) => (
+            {TONES.map((tone) => (
               <span key={tone} className="inline-flex items-center gap-0.5 text-xs tabular-nums" data-map-count={tone}>
                 <span aria-hidden className={`size-2 rounded-full ${DOT[tone]}`} />
                 {counts[tone]}
@@ -606,7 +687,9 @@ function MapButton({ name, counts, failed, onPress }: { name: string; counts: Re
             ))}
           </Button>
         </TooltipTrigger>
-        <TooltipContent className="max-w-56">{said}</TooltipContent>
+        <TooltipContent className={TIP} collisionPadding={TIP_EDGE}>
+          {said}
+        </TooltipContent>
       </Tooltip>
       {failed ? (
         <p role="alert" className="text-destructive line-clamp-3 text-center text-[10px] leading-tight" data-map-said="">

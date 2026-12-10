@@ -5,8 +5,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { ServicesCallResult, SpacesLinkResult, SpacesSectionsResult } from 'kehikot-module-protocol'
 import { HostRefused } from 'kehikot-module-protocol/client'
 
-import { Screen } from '../src/app.tsx'
+import { Screen, pathOf, upKey } from '../src/app.tsx'
 import { FIXED } from '../src/canvas.tsx'
+import { SIZE, TEXT } from '../src/layout.ts'
+import { CONTROL, CONTROL_ICON } from '../src/parts.tsx'
 import { headerItems, placePressed, type Place } from '../src/header.ts'
 import { mapOf, type LinkCall, type MapRead } from '../src/map.ts'
 import type { SectionCall } from '../src/sections.ts'
@@ -349,7 +351,9 @@ describe('the Map is a flow canvas', () => {
     expect(kept).toEqual([true])
     expect(screen.getByRole('button', { name: 'Hide legend' }).getAttribute('aria-pressed')).toBe('true')
     expect(keys('[data-map-legend-entry]', 'data-map-legend-entry')).toEqual(['blocks', 'cleared', 'shares', 'inside', 'agent', 'early'])
-    expect(keys('[data-map-legend-border]', 'data-map-legend-border')).toEqual(['ready', 'working', 'blocked'])
+    expect(keys('[data-map-legend-border]', 'data-map-legend-border')).toEqual(['you', 'blocked', 'working', 'ready'])
+    expect(document.querySelector('[data-map-legend-border="you"]')!.textContent).toBe('needs you: the question sign goes to it')
+    expect(document.querySelector('[data-map-legend-border="you"] span')!.className).toContain('border-warning')
     act(() => screen.getByRole('button', { name: 'Hide legend' }).focus())
     await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toContain('Hide legend'))
     unmount()
@@ -361,7 +365,7 @@ describe('the Map is a flow canvas', () => {
     render(<Screen host={host({ legend: true })} spaces={fake(undefined, undefined, unlinkedRead)} />)
     await waitFor(() => node('h'))
     expect(document.querySelectorAll('[data-map-legend-entry]')).toHaveLength(0)
-    expect(document.querySelectorAll('[data-map-legend-border]')).toHaveLength(3)
+    expect(document.querySelectorAll('[data-map-legend-border]')).toHaveLength(4)
   })
 
   test('no developer words, no eye and no switch on the Map', async () => {
@@ -421,6 +425,107 @@ describe('a node’s menu and going into it', () => {
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
     fireEvent.click(document.querySelector('[data-map-open-menu="build"]')!, { detail: 2 })
     await waitFor(() => node('build/api'))
+  })
+})
+
+describe('the way back up from a space gone into', () => {
+  /* Root › Support › Tool requests › Forms: three levels to go into and come back up from. */
+  const tree = {
+    tree: [{ id: 'support', name: 'Support', children: [{ id: 'tools', name: 'Tool requests', children: [{ id: 'forms', name: 'Forms', children: [] }] }] }, { id: 'docs', name: 'Docs', children: [] }],
+    finished: [],
+  }
+  const read = () => mapOf(tree, { edges: [], off: null }, { states: [], root: { parent: null } })
+  const into = async (key: string, next: string) => {
+    fireEvent.click(document.querySelector(`[data-map-open-menu="${key}"]`)!, { detail: 2 })
+    await waitFor(() => node(next))
+  }
+
+  test('going in shows “Back to <parent>” and the path; the button goes up one level, a part of the path straight to it; the header’s place follows', async () => {
+    const one = placed()
+    await sized(1200, 800, async () => {
+      render(<Screen host={host()} spaces={fake(undefined, undefined, read)} onPlace={(p) => one.seen.push(p)} acts={one.acts} />)
+      await waitFor(() => node('support'))
+      expect(document.querySelector('[data-map-back-bar]')).toBeNull()
+      await into('support', 'support/tools')
+      await into('support/tools', 'support/tools/forms')
+      const bar = await found('[data-map-back-bar]')
+      expect(bar.textContent).toBe('Root›Support›Tool requests')
+      expect(within(bar).getByRole('heading', { name: 'Tool requests' })).toBeDefined()
+      expect(one.last()).toEqual(['Root', 'Support'])
+      /* The up button, in the node controls' look. */
+      const up = within(bar).getByRole('button', { name: 'Back to Support' })
+      for (const token of CONTROL.split(/\s+/)) expect(up.className.split(/\s+/)).toContain(token)
+      fireEvent.click(up)
+      await waitFor(() => node('support/tools'))
+      expect(document.querySelector('[data-map-back-bar]')!.textContent).toBe('Root›Support')
+      expect(one.last()).toEqual(['Root'])
+      await into('support/tools', 'support/tools/forms')
+      /* Root, straight from two levels down: the bar is gone, the header has no place, and the canvas is still the view. */
+      fireEvent.click(document.querySelector('[data-map-crumb=""]')!)
+      await waitFor(() => node('docs'))
+      expect(document.querySelector('[data-map-back-bar]')).toBeNull()
+      expect(one.last()).toBeNull()
+      expect(document.querySelector('[data-map-canvas]')).not.toBeNull()
+    })
+  })
+
+  test('Backspace, or Alt+↑, in the Map goes up one level; not while typing, not with other modifiers, not at the level the container stands on', async () => {
+    await sized(1200, 800, async () => {
+      render(<Screen host={host()} spaces={fake(undefined, undefined, read)} />)
+      await waitFor(() => node('support'))
+      const map = document.querySelector('[data-map-at]') as HTMLElement
+      fireEvent.keyDown(map, { key: 'Backspace' })
+      expect(map.getAttribute('data-map-at')).toBe('')
+      await into('support', 'support/tools')
+      await into('support/tools', 'support/tools/forms')
+      expect(document.querySelector('[data-map-at]')!.getAttribute('aria-keyshortcuts')).toBe('Backspace Alt+ArrowUp')
+      fireEvent.keyDown(document.querySelector('[data-map-at]')!, { key: 'Backspace', ctrlKey: true })
+      fireEvent.keyDown(document.querySelector('[data-map-at]')!, { key: 'ArrowUp' })
+      expect(document.querySelector('[data-map-at]')!.getAttribute('data-map-at')).toBe('support/tools')
+      fireEvent.keyDown(document.querySelector('[data-map-at]')!, { key: 'Backspace' })
+      await waitFor(() => expect(document.querySelector('[data-map-at]')!.getAttribute('data-map-at')).toBe('support'))
+      fireEvent.keyDown(document.querySelector('[data-map-open-menu="support/tools"]')!, { key: 'ArrowUp', altKey: true })
+      await waitFor(() => expect(document.querySelector('[data-map-at]')!.getAttribute('data-map-at')).toBe(''))
+    })
+    expect(upKey({ key: 'Backspace', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, target: document.createElement('input') })).toBe(false)
+    expect(upKey({ key: 'ArrowUp', altKey: true, ctrlKey: false, metaKey: false, shiftKey: true, target: null })).toBe(false)
+    expect(upKey({ key: 'ArrowUp', altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, target: null })).toBe(true)
+  })
+
+  test('a container that stands below Root: the path starts there, and goes no higher than the header goes', async () => {
+    await sized(1200, 800, async () => {
+      render(<Screen host={host({ space: ['support'] })} spaces={fake(undefined, undefined, read)} />)
+      await waitFor(() => node('support/tools'))
+      expect(document.querySelector('[data-map-back-bar]')).toBeNull()
+      await into('support/tools', 'support/tools/forms')
+      expect((await found('[data-map-back-bar]')).textContent).toBe('Support›Tool requests')
+    })
+    expect(pathOf([{ path: [], name: 'Root' }, { path: ['a'], name: 'A' }, { path: ['a', 'b'], name: 'B' }], 'a').map((one) => one.name)).toEqual(['A', 'B'])
+    expect(pathOf([{ path: [], name: 'Root' }, { path: ['x'], name: 'X' }], 'a').map((one) => one.name)).toEqual(['Root', 'X'])
+  })
+
+  test('at the narrowest step only the up button shows, with the path in its tooltip', async () => {
+    await sized(140, 140, async () => {
+      render(<Screen host={host()} spaces={fake(undefined, undefined, read)} />)
+      await waitFor(() => node('support'))
+      await into('support', 'support/tools')
+      expect(document.querySelector('[data-map-canvas]')!.getAttribute('data-map-step')).toBe('minimal')
+      expect(document.querySelector('[data-map-path]')!.className).toContain('sr-only')
+      const up = await found('[data-map-up]')
+      act(() => up.focus())
+      await waitFor(() => expect(document.querySelector('[data-map-up-tip]')?.textContent).toBe('Back to Root. Here: Root › Support'))
+    })
+  })
+
+  test('the list view has the same bar', async () => {
+    render(<Screen host={host()} spaces={fake(undefined, undefined, read)} view="list" />)
+    await waitFor(() => node('support'))
+    enter(node('support').querySelector('[data-map-open-menu="support"]')!)
+    fireEvent.click(await found('[data-map-node-menu="support"] [data-map-into]'))
+    await waitFor(() => node('support/tools'))
+    expect((await found('[data-map-back-bar]')).textContent).toBe('Root›Support')
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Root' }))
+    await waitFor(() => node('docs'))
   })
 })
 
@@ -587,7 +692,7 @@ describe('sections are columns', () => {
       expect(told.at(-1)).toBe('canvas')
     })
     cleanup()
-    await sized(1100, 700, async () => {
+    await sized(1200, 800, async () => {
       render(<Screen host={host()} spaces={fake(undefined, undefined, sectioned)} />)
       await waitFor(() => column('section:later'))
       expect(document.querySelector('[data-map-canvas]')!.getAttribute('data-map-step')).toBe('full')
@@ -619,8 +724,109 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
     })
   })
 
+  test('a full node: its name in at most two lines, its summary one quiet line, both whole in the name’s tooltip; one footer row; every node as tall', async () => {
+    const long = 'A very long space name that goes on and on well past the two lines a node gives it'
+    const tree = { tree: [{ id: 'a', name: long, summary: 'What this space provides to the rest, in ten words', children: [] }, { id: 'b', name: 'B', children: [] }], finished: [] }
+    const read = () => mapOf(tree, { edges: [], off: null }, { states: [], root: { parent: null } })
+    await sized(1200, 800, async () => {
+      render(<Screen host={host()} spaces={fake(undefined, undefined, read)} />)
+      await waitFor(() => node('b'))
+      expect(step()).toBe('full')
+      const name = node('a').querySelector('[data-map-name]') as HTMLElement
+      expect(name.className).toContain('line-clamp-2')
+      expect(name.style.fontSize).toBe(`${TEXT.full.name}px`)
+      const summary = node('a').querySelector('[data-map-summary="a"]') as HTMLElement
+      expect(summary.textContent).toBe('What this space provides to the rest, in ten words')
+      expect(summary.className).toContain('truncate')
+      expect(summary.style.fontSize).toBe(`${TEXT.full.small}px`)
+      /* A node without one shows nothing in its place. */
+      expect(node('b').querySelector('[data-map-summary]')).toBeNull()
+      /* The badge, buttons and kehikko chip share one footer row that does not wrap. */
+      const footer = node('a').querySelector('[data-map-footer="a"]') as HTMLElement
+      expect(footer.querySelector('[data-map-action="open"]')).not.toBeNull()
+      expect(footer.querySelector('[data-map-action="start"]')).not.toBeNull()
+      expect(node('a').querySelector('.flex-wrap')).toBeNull()
+      /* Every node of the step is the same fixed size, whatever it says. */
+      const sizes = [...document.querySelectorAll('.react-flow__node-space')].map((one) => [(one as HTMLElement).style.width, (one as HTMLElement).style.height])
+      expect(new Set(sizes.map(String)).size).toBe(1)
+      expect(sizes[0]).toEqual([`${SIZE.full.width}px`, `${SIZE.full.height}px`])
+      act(() => (node('a').querySelector('[data-map-open-menu]') as HTMLElement).focus())
+      await waitFor(() => expect(document.querySelector('[data-map-node-tip="a"]')?.textContent).toBe(`${long}: What this space provides to the rest, in ten words`))
+    })
+  })
+
+  test('the lock, Start and Stop have one look: muted icons with no fill and no border, Start and Stop still buttons', async () => {
+    const classes = (one: Element) => new Set(one.className.split(/\s+/))
+    const plain = (one: Element) => {
+      for (const token of CONTROL.split(/\s+/)) expect(classes(one).has(token)).toBe(true)
+      expect(one.querySelector('svg')!.getAttribute('class')).toContain(CONTROL_ICON)
+      for (const loud of ['border', 'border-input', 'bg-primary', 'bg-background', 'shadow-xs']) expect(classes(one).has(loud)).toBe(false)
+    }
+    await sized(1200, 800, async () => {
+      render(<Screen host={host()} spaces={fake()} />)
+      await waitFor(() => node('ship'))
+      const lock = node('ship').querySelector('[data-map-lock]')!
+      plain(lock)
+      expect(lock.tagName).toBe('SPAN')
+    })
+    cleanup()
+    const tree = { tree: [{ id: 'a', name: 'A', children: [] }], finished: [] }
+    const read = () => mapOf(tree, { edges: [], off: null }, { states: [], root: { parent: null } })
+    await sized(1200, 800, async () => {
+      render(<Screen host={host()} spaces={fake(undefined, undefined, read)} />)
+      const start = await found('[data-map-node="a"] [data-map-action="start"]')
+      plain(start)
+      expect(start.tagName).toBe('BUTTON')
+      expect(start.getAttribute('aria-label')).toContain('A')
+    })
+  })
+
+  test('a space that needs the person: a yellow border at every step, and a question sign whose tooltip says so and whose press goes there', async () => {
+    const spaces = fake()
+    await sized(1200, 800, async () => {
+      render(<Screen host={host({ space: ['build'] })} spaces={spaces} />)
+      await waitFor(() => node('build/api'))
+      expect(node('build/api').getAttribute('data-map-tone')).toBe('you')
+      expect(node('build/api').className).toContain('border-warning')
+      const sign = node('build/api').querySelector('[data-map-needs]') as HTMLElement
+      expect(sign.getAttribute('aria-label')).toBe('Needs your answer: Waits for your answer.. Goes to API.')
+      for (const token of CONTROL.split(/\s+/)) expect(sign.className.split(/\s+/)).toContain(token)
+      act(() => sign.focus())
+      await waitFor(() => expect(document.querySelector('[data-map-needs-tip="build/api"]')?.textContent).toBe('Needs your answer: Waits for your answer.'))
+      fireEvent.click(sign)
+      await waitFor(() => expect(spaces.calls.opened).toEqual([['build', 'api']]))
+      /* Only there: the blocked UI keeps its red border and its lock. */
+      expect(node('build/ui').querySelector('[data-map-needs]')).toBeNull()
+      expect(node('build/ui').getAttribute('data-map-tone')).toBe('blocked')
+    })
+    cleanup()
+    await sized(120, 120, async () => {
+      render(<Screen host={host({ space: ['build'] })} spaces={fake()} />)
+      await waitFor(() => node('build/api'))
+      expect(document.querySelector('[data-map-canvas]')!.getAttribute('data-map-step')).toBe('minimal')
+      expect(node('build/api').className).toContain('border-warning')
+    })
+  })
+
+  test('nothing frames the Map: the page fills the frame, and the first thing in it has no border, padding or background of its own', async () => {
+    for (const view of ['canvas', 'list'] as const) {
+      await sized(1200, 800, async () => {
+        render(<Screen host={host()} spaces={fake()} view={view} />)
+        await waitFor(() => node('ship'))
+        const page = document.querySelector('[data-map-page]') as HTMLElement
+        expect(page.className).toContain('h-full')
+        expect(page.className).not.toMatch(/(^|\s)(border|rounded|p-|px-|py-|bg-|shadow)/)
+        for (let at: HTMLElement | null = node('ship').parentElement; at && at !== page; at = at.parentElement) {
+          if (at.closest('[data-map-list]') && at.matches('[data-map-list], [data-map-list] *')) continue
+          expect(`${at.className}`).not.toMatch(/(^|\s)(border|border-dashed|rounded-(md|lg|xl)|bg-card|shadow)(\s|$)/)
+        }
+      })
+      cleanup()
+    }
+  })
+
   test('a smaller one: compact nodes — name, border, lock or Start, and what they hold as a count whose tooltip lists it', async () => {
-    await sized(460, 300, async () => {
+    await sized(600, 400, async () => {
       render(<Screen host={host()} spaces={fake()} />)
       await waitFor(() => node('ship'))
       expect(step()).toBe('compact')
@@ -662,13 +868,21 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
       render(<Screen host={host({ request })} spaces={fake()} />)
       const press = await found('[data-map-button]')
       expect(document.querySelector('[data-map-canvas]')).toBeNull()
-      expect(keys('[data-map-count]', 'data-map-count')).toEqual(['blocked', 'working', 'ready'])
-      expect([...document.querySelectorAll('[data-map-count]')].map((one) => one.textContent)).toEqual(['1', '1', '0'])
-      expect(press.getAttribute('aria-label')).toBe('The Map of Root: 1 blocked, 1 working, 0 ready. Shows it large.')
+      expect(keys('[data-map-count]', 'data-map-count')).toEqual(['you', 'blocked', 'working', 'ready'])
+      expect([...document.querySelectorAll('[data-map-count]')].map((one) => one.textContent)).toEqual(['0', '1', '1', '0'])
+      expect(press.getAttribute('aria-label')).toBe('The Map of Root: 0 need you, 1 blocked, 1 working, 0 ready. Shows it large.')
       act(() => press.focus())
-      await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe('1 blocked, 1 working, 0 ready'))
+      await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe('0 need you, 1 blocked, 1 working, 0 ready'))
       fireEvent.click(press)
       await waitFor(() => expect(asked).toEqual([['view.expand', { expand: true }]]))
+    })
+    cleanup()
+    /* Inside Build, API needs the person: counted first, in the warning colour. (Its two tiles still fit 80 px.) */
+    await sized(48, 48, async () => {
+      render(<Screen host={host({ space: ['build'] })} spaces={fake()} />)
+      await found('[data-map-button]')
+      expect([...document.querySelectorAll('[data-map-count]')].map((one) => one.textContent)).toEqual(['1', '1', '0', '0'])
+      expect(document.querySelector('[data-map-count="you"] span')!.className).toContain('bg-warning')
     })
   })
 
@@ -708,7 +922,9 @@ describe('what each node holds of the trackers', () => {
     expect(chips[0]!.querySelectorAll('svg')).toHaveLength(3)
     expect(chips[0]!.querySelector('[data-pipeline="failed"]')).not.toBeNull()
     expect(chips[0]!.querySelector('[data-review="changes-requested"]')).not.toBeNull()
-    expect(chips[0]!.className).toContain('text-[10px]')
+    /* One row, never wrapped, in the node's small type (`TEXT.full.small`, 13 px in flow). */
+    expect(build.className).not.toContain('flex-wrap')
+    expect(node('build').style.fontSize).toBe('13px')
     /* "+1", its name and tooltip listing what it leaves out. */
     const more = build.querySelector('[data-map-held-more]') as HTMLElement
     expect(more.textContent).toBe('+1')

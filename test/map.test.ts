@@ -36,12 +36,14 @@ import {
   nextStepSaid,
   nodeSaid,
   offSaid,
-  primaryLoud,
   readFailSaid,
   startBody,
   stopBody,
   subSpacesSaid,
   subStatesSaid,
+  needsSaid,
+  tonesSaid,
+  TONES,
   unlinked,
 } from '../src/map.ts'
 import { SERVICE_CALL_SAYS, type SpacesTreeResult } from 'kehikot-module-protocol'
@@ -184,19 +186,30 @@ describe('a node in words: a labelled badge, never an icon alone', () => {
     expect([lockedOf({ state: 'idle' }, []), lockedOf({ state: 'idle' }, [1]), lockedOf({ state: 'blocked' }, [])]).toEqual([false, true, true])
   })
 
-  test('a node’s border says where it stands: ready, working, blocked; plain for needs-you and done', () => {
+  test('a node’s border says where it stands: needs you, ready, working, blocked; plain for done', () => {
     expect(nodeTone({ state: 'idle' }, [])).toBe('ready')
     expect(nodeTone({ state: 'ready' }, [])).toBe('ready')
     expect(nodeTone({ state: 'working' }, [])).toBe('working')
     expect(nodeTone({ state: 'idle' }, [{}])).toBe('blocked')
     expect(nodeTone({ state: 'blocked' }, [])).toBe('blocked')
-    expect(nodeTone({ state: 'you' }, [])).toBeNull()
     expect(nodeTone({ state: 'done' }, [])).toBeNull()
+    /* Needs you wins: even over a space it waits for that is not done (which would make it blocked). */
+    expect(nodeTone({ state: 'you' }, [])).toBe('you')
+    expect(nodeTone({ state: 'you' }, [{}])).toBe('you')
+    expect(TONES).toEqual(['you', 'blocked', 'working', 'ready'])
+    expect(needsSaid({ why: 'Which database?' })).toBe('Needs your answer: Which database?')
+    expect(needsSaid({ why: '' })).toBe('Needs your answer')
+    expect(tonesSaid({ you: 1, blocked: 2, working: 0, ready: 3 })).toBe('1 needs you, 2 blocked, 0 working, 3 ready')
+    expect(tonesSaid({ you: 2, blocked: 0, working: 0, ready: 0 })).toStartWith('2 need you')
   })
 
-  test('a node says its name, its badge’s word, what it waits for, why and sub-spaces', () => {
+  test('a node says its name, its summary, its badge’s word, what it waits for, why and sub-spaces', () => {
     const build = map.nodes[1]!
-    expect(nodeSaid(build)).toBe('Build, Working, A conversation is working., 2 sub-spaces · 1 needs you · 1 blocked · 0 done')
+    expect(nodeSaid(build)).toBe('Build, The API and its pages, ready to ship, Working, A conversation is working., 2 sub-spaces · 1 needs you · 1 blocked · 0 done')
+    /* The summary as the host sends it (protocol 2.159.0); a space with none, or a host before it, says none. */
+    expect(build.summary).toBe('The API and its pages, ready to ship')
+    expect(map.nodes[0]!.summary).toBeNull()
+    expect(mapOf({ tree: [{ id: 'x', name: 'X', summary: '  two   words ', children: [] }], finished: [] }, { edges: [], off: null }, { states: [], root: { parent: null } }).nodes[0]!.summary).toBe('two words')
     const ui = build.children[1]!
     expect(nodeSaid(ui, [build.children[0]!])).toStartWith('UI, Blocked, Blocked: waits for API')
     expect(subSpacesSaid(map.nodes[2]!)).toBe('no sub-spaces')
@@ -217,7 +230,6 @@ describe('a node in words: a labelled badge, never an icon alone', () => {
     /* Held by a space not done: the lock shows, not Start. Work Map started there can still be stopped. */
     expect(actionsOf('idle', false, true)).toEqual(['open'])
     expect(actionsOf('working', true, true)).toEqual(['stop', 'open'])
-    expect([primaryLoud('done'), primaryLoud('blocked'), primaryLoud('idle')]).toEqual([false, false, true])
   })
 
   test('Start asks for a conversation in that space, the same words at every depth; Stop names the space', () => {

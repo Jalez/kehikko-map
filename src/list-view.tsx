@@ -7,8 +7,8 @@ import { AddSection, SectionHead } from '@/section-head'
 import { columnSaid, columnsOf } from '@/sections'
 
 /**
- * The same Map as an ordered list, first to last in the order of its chain: the view for a narrow container, the
- * keyboard and a screen reader. Each sub-space says in words what the canvas draws — what it waits for and what it
+ * The same Map as an ordered list, first to last in the order of its chain: the person's pick, for the keyboard and a
+ * screen reader. No frame around it, as around the canvas: only each sub-space is a card. Each sub-space says in words what the canvas draws — what it waits for and what it
  * shares work with, each line a button to that line's menu — and offers the same name menu and buttons as its node.
  * In a space with sections, one group per section, as the canvas has one column each, with the same header and menu.
  */
@@ -56,7 +56,7 @@ function ListItem({ node, nodes, edges, siblings }: { node: MapNode; nodes: read
   const under = subStatesSaid(node)
   const [open, setOpen] = useState(false)
   return (
-    <div className={`bg-card text-card-foreground flex min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5 ${toneClass(tone, stillMotion())}`} data-map-node={node.key} data-state={node.state} data-map-tone={tone ?? undefined}>
+    <div className={`bg-card text-card-foreground flex min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5 text-xs ${toneClass(tone, stillMotion())}`} data-map-node={node.key} data-state={node.state} data-map-tone={tone ?? undefined}>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
           <button
@@ -65,9 +65,14 @@ function ListItem({ node, nodes, edges, siblings }: { node: MapNode; nodes: read
             aria-label={`${nodeSaid(node, waiting)}. Opens its menu.`}
             data-map-open-menu={node.key}
           >
-            <span className="min-w-0 grow basis-auto break-words text-xs font-medium" data-map-name>
+            <span className="min-w-0 grow basis-auto break-words text-sm font-medium" data-map-name>
               {node.name}
             </span>
+            {node.summary ? (
+              <span className="text-muted-foreground basis-full break-words" data-map-summary={node.key}>
+                {node.summary}
+              </span>
+            ) : null}
             <StateBadge node={node} waiting={waiting} />
           </button>
         </DropdownMenuTrigger>
