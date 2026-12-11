@@ -1,6 +1,7 @@
 import {
   SERVICE_CALL_SAYS,
   SPACE_STATE_WORDS,
+  alsoListed,
   chainOf,
   eachSpace,
   hostTooOld,
@@ -73,6 +74,19 @@ export interface MapNode {
   sections: SpaceSection[]
   /** The section of its parent it is in, or null for none (`sectionOf`: a section its parent no longer has is none). */
   section: string | null
+  /** Protocol 2.160.0: the ids of the other parents it is also listed under; absent for none. */
+  alsoUnder?: string[]
+  /**
+   * Only on a node shown under a parent that is not its home (`flowOf`): a LINKED space, the same space as at its home
+   * (its key, path and everything else are the home's). Where it lives: its home parent's path ([] is Root) and names.
+   */
+  linked?: Linked
+}
+
+/** Where a linked space lives: its home parent, by path ([] is Root) and by name (`ROOT_NAME` for Root). */
+export interface Linked {
+  home: string[]
+  homeNames: string[]
 }
 
 /** One edge, keyed by its ends' node keys. `key` is the host's (`linkKey`, or the plan edge's own). */
@@ -139,6 +153,7 @@ export function mapOf(
       children,
       sections: node.sections ?? [],
       section: node.section ?? null,
+      ...(node.alsoUnder?.length ? { alsoUnder: [...node.alsoUnder] } : {}),
     }
   })
   const rootSections = tree.root?.sections ?? []
@@ -262,16 +277,43 @@ export function flowOf(map: Pick<MapRead, 'nodes' | 'edges'> & Partial<Pick<MapR
     line.carried!.push(edge)
     carried.set(key, line)
   }
+  /* Its own children, then the spaces linked here from their homes elsewhere: the lines stay among its own (above). */
+  const shown = [...level, ...linkedHere(map.nodes, path)]
   return {
     at: path,
     crumbs,
     here,
-    nodes: level.filter((one) => !one.finished),
-    finished: level.filter((one) => one.finished),
+    nodes: shown.filter((one) => !one.finished),
+    finished: shown.filter((one) => one.finished),
     edges: [...lines, ...carried.values()],
     sections: here ? here.sections : (map.rootSections ?? []),
   }
 }
+
+/**
+ * The spaces shown under the space at `at` that live elsewhere (protocol 2.160.0): each one listed under it
+ * (`alsoUnder`), by the protocol's rule (`alsoListed`, the placement `rooted` draws a space once under each parent by),
+ * marked `linked` with its home parent. Root is never another parent: it holds every space already. The same space as
+ * at its home, so its key, path, state and buttons are the home's. A line to or from one is drawn at its home only.
+ */
+export function linkedHere(nodes: readonly MapNode[], at: readonly string[]): MapNode[] {
+  if (!at.length) return []
+  const names = new Map(eachSpace(nodes).map(({ node, path }) => [nodeKey(path), node.name]))
+  return (alsoListed(nodes).get(nodeKey(at)) ?? []).map(({ node, ids }) => {
+    const home = ids.slice(0, -1)
+    /* In none of this space's sections: its section is its home parent's. */
+    return { ...node, section: null, linked: { home, homeNames: home.length ? home.map((_, n) => names.get(nodeKey(home.slice(0, n + 1))) ?? home[n]!) : [ROOT_NAME] } }
+  })
+}
+
+/** Where a linked space lives, as the person reads it: its home parent's names from the top, `A › B`. */
+export const homeSaid = (linked: Linked): string => linked.homeNames.join(' › ')
+
+/** The link icon's words on a linked space (its tooltip and accessible name). */
+export const linkedSaid = (linked: Linked): string => `Linked from ${homeSaid(linked)}. It lives there; it’s shown here because it’s related.`
+
+/** The legend's one line for the linked-space marker. */
+export const LINKED_LEGEND = 'linked space: it lives in another space and is shown here because it’s related'
 
 /* ------------------------------------------------------------------------ *
  * One space's sub-spaces in the order of their chain
@@ -509,7 +551,7 @@ export const kehikkoSaid = (kehikko: SpaceKehikko): string =>
  * longer shows), the host's why, its kehikko, and its sub-spaces.
  */
 export function nodeSaid(node: MapNode, waiting: readonly Pick<MapNode, 'name'>[] = []): string {
-  return [node.name, node.summary ?? '', badgeOf(node, waiting).label, waiting.length ? blockedSaid(waiting) : '', node.why, node.kehikko ? kehikkoSaid(node.kehikko) : '', childrenSaid(node)].filter(Boolean).join(', ')
+  return [node.linked ? `Linked space from ${homeSaid(node.linked)}: ${node.name}` : node.name, node.summary ?? '', badgeOf(node, waiting).label, waiting.length ? blockedSaid(waiting) : '', node.why, node.kehikko ? kehikkoSaid(node.kehikko) : '', childrenSaid(node)].filter(Boolean).join(', ')
 }
 
 /**

@@ -78,9 +78,11 @@ function cancelSaid(node: MapNode, queued: readonly SpaceWaiting[]): string {
  * tile is always there, in the same place; one that cannot be pressed now is dimmed and says why.
  */
 export function menuOf(node: MapNode, of: MenuOf): Group[] {
-  const others = of.siblings.filter((one) => one.key !== node.key)
+  /* Links and sections are among a space's own sub-spaces: a linked one (`linked`) has its links and section at its home. */
+  const away = node.linked ? `${node.name} lives elsewhere: its links and section are changed at its home.` : null
+  const others = of.siblings.filter((one) => one.key !== node.key && !one.linked)
   const own = ownLinks(node, of.edges)
-  const alone = others.length ? null : `${node.name} has no other sub-space beside it to link to.`
+  const alone = away ?? (others.length ? null : `${node.name} has no other sub-space beside it to link to.`)
   const canStop = actionsOf(node.state, of.started, lockedOf(node, of.waiting)).includes('stop')
   return [
     {
@@ -99,7 +101,7 @@ export function menuOf(node: MapNode, of: MenuOf): Group[] {
       title: 'Space',
       tiles: [
         { id: 'summary', title: 'Summary', said: node.summary ? `Change what ${node.name} provides: “${node.summary}”` : `Say what ${node.name} provides, in at most ${LIMITS.SPACE_SUMMARY_WORDS} words`, off: null, page: 'summary' },
-        { id: 'section', title: 'Section', said: `Move ${node.name} to another section`, off: of.sections.length ? null : 'There are no sections here. Add one with “Add a section”.', page: 'section' },
+        { id: 'section', title: 'Section', said: `Move ${node.name} to another section`, off: away ?? (of.sections.length ? null : 'There are no sections here. Add one with “Add a section”.'), page: 'section' },
       ],
     },
     {
@@ -108,7 +110,7 @@ export function menuOf(node: MapNode, of: MenuOf): Group[] {
       tiles: [
         { id: 'waits', title: 'Waits for', said: `Make ${node.name} wait for another sub-space`, off: alone, page: 'waits' },
         { id: 'shares', title: 'Shares', said: `Say ${node.name} shares work with another sub-space`, off: alone, page: 'shares' },
-        { id: 'links', title: 'Links', said: `Change the links of ${node.name}: early start, keep or unlink`, off: own.length ? null : `${node.name} has no links you can change here.`, page: 'links' },
+        { id: 'links', title: 'Links', said: `Change the links of ${node.name}: early start, keep or unlink`, off: away ?? (own.length ? null : `${node.name} has no links you can change here.`), page: 'links' },
       ],
     },
   ]
@@ -136,8 +138,9 @@ export function picksOf(page: 'waits' | 'shares' | 'section', node: MapNode, of:
       })),
     ]
   }
+  if (node.linked) return []
   return of.siblings
-    .filter((one) => one.key !== node.key)
+    .filter((one) => one.key !== node.key && !one.linked)
     .flatMap((other) => {
       const call = page === 'waits' ? addCall(other, node, 'blocks') : addCall(node, other, 'shares')
       if (!call) return []

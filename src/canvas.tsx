@@ -25,7 +25,7 @@ import { NO_KEHIKKO, connectChoices, edgeFlow, edgeMark, edgeTold, nodeSaid, nod
 import { NO_SUMMARY_SAID, NoSummary, NodeMenuContent } from '@/node-menu'
 import type { Page } from '@/tiles'
 import { runsSaid } from '@/runs'
-import { EdgeMenuItems, HeldChips, HeldCount, KehikkoChip, MARK_ICON, NodeButtons, QueuedMark, StateBadge, StateIcon, TIP, TIP_EDGE, stillMotion, toneClass, useActs } from '@/parts'
+import { EdgeMenuItems, HeldChips, HeldCount, KehikkoChip, LINKED_CLASS, LinkedMark, MARK_ICON, NodeButtons, QueuedMark, StateBadge, StateIcon, TIP, TIP_EDGE, stillMotion, toneClass, useActs } from '@/parts'
 import { AddSection, SectionHead } from '@/section-head'
 import { sectionCall, type Column } from '@/sections'
 
@@ -137,7 +137,9 @@ export function FlowCanvas({
           position: at,
           width: size.width,
           height: size.height,
-          draggable: columns !== null,
+          /* A linked space's section and links are at its home: it is not dragged into a column nor linked from here. */
+          draggable: columns !== null && !node.linked,
+          connectable: !node.linked,
           selectable: false,
           focusable: false,
           /* Fixed handles, so the lines are drawn without measuring the nodes. */
@@ -324,7 +326,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
   const trigger = (
     <button
       type="button"
-      className={`nodrag nopan focus-visible:ring-ring flex min-w-0 rounded-sm text-left outline-none focus-visible:ring-2 ${step === 'minimal' ? 'size-full items-center gap-1 px-1 font-medium' : 'w-full flex-col items-start'}`}
+      className={`nodrag nopan focus-visible:ring-ring flex min-w-0 rounded-sm text-left outline-none focus-visible:ring-2 ${step === 'minimal' ? 'size-full items-center gap-1 px-1 font-medium' : `w-full flex-col items-start ${node.linked ? 'pr-4' : ''}`}`}
       style={step === 'minimal' ? { fontSize: text.name } : undefined}
       aria-label={`${step === 'minimal' ? minimalSaid : said}. Opens its menu${node.children.length ? '; a double click shows its sub-spaces' : ''}.`}
       data-map-open-menu={node.key}
@@ -374,13 +376,16 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
     /* `pointer-events-auto`: React Flow gives a node that is neither selectable nor draggable none, which left its
        buttons and menu unpressable with a pointer (the shots found it; a test DOM does no hit-testing). */
     <div
-      className={`bg-card text-card-foreground pointer-events-auto flex size-full min-w-0 shadow-xs ${STEP_CLASS[step]} ${toneClass(tone, stillMotion())}`}
+      className={`${node.linked ? LINKED_CLASS : 'bg-card text-card-foreground'} pointer-events-auto relative flex size-full min-w-0 shadow-xs ${STEP_CLASS[step]} ${toneClass(tone, stillMotion())}`}
       style={{ fontSize: text.small }}
       data-map-node={node.key}
       data-state={node.state}
       data-map-tone={tone ?? undefined}
+      data-map-linked-node={node.linked ? '' : undefined}
     >
       <Handle type="target" position={across ? Position.Left : Position.Top} className={step === 'minimal' ? SMALL_HANDLE : HANDLE} />
+      {/* A linked space's marker: in its top corner at every step, the one marker that never drops (`LinkedMark`). */}
+      <LinkedMark node={node} className={step === 'minimal' ? 'absolute -top-2 -right-2 z-10 size-4 p-0.5' : 'absolute top-1 right-1 z-10 size-4 p-0.5'} />
       <DropdownMenu
         open={open}
         onOpenChange={(now) => {
