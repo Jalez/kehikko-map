@@ -2,12 +2,13 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { createRef } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-import type { ServicesCallResult, SpacesLinkResult, SpacesSectionsResult } from 'kehikot-module-protocol'
+import type { ServicesCallResult, SpacesLinkResult, SpacesRunsResult, SpacesSectionsResult, SpacesUnqueueResult } from 'kehikot-module-protocol'
 import { HostRefused } from 'kehikot-module-protocol/client'
 
-import { Screen } from '../src/app.tsx'
+import { Screen, pathOf, upKey } from '../src/app.tsx'
 import { FIXED } from '../src/canvas.tsx'
 import { SIZE, TEXT } from '../src/layout.ts'
+import { CONTROL, CONTROL_ICON } from '../src/parts.tsx'
 import { headerItems, placePressed, type Place } from '../src/header.ts'
 import { mapOf, type LinkCall, type MapRead } from '../src/map.ts'
 import type { SectionCall } from '../src/sections.ts'
@@ -43,6 +44,9 @@ interface Calls {
   stopped: string[][]
   held: string[][][]
   sections: SectionCall[]
+  described: [string, string][]
+  runs: number
+  unqueued: string[]
 }
 
 const ASKED: ServicesCallResult = { outcome: 'asked', why: '', answer: null }
@@ -52,22 +56,29 @@ function fake(
   call: ServicesCallResult = ASKED,
   read: () => MapRead = () => mapOf(TREE, LINKS, STATES),
   sectioned: SpacesSectionsResult = { outcome: 'changed', why: '', section: null, sections: [] },
+  runs: () => SpacesRunsResult | null = () => null,
+  unqueued: SpacesUnqueueResult = { outcome: 'changed', why: '' },
 ): Spaces & { calls: Calls } {
-  const calls: Calls = { reads: [], links: [], opened: [], started: [], stopped: [], held: [], sections: [] }
+  const calls: Calls = { reads: [], links: [], opened: [], started: [], stopped: [], held: [], sections: [], described: [], runs: 0, unqueued: [] }
   return {
     calls,
     read: (space) => (calls.reads.push([...space]), Promise.resolve(read())),
     link: (one) => (calls.links.push(one), Promise.resolve(reply)),
     sections: (one) => (calls.sections.push(one), Promise.resolve(sectioned)),
+    describe: (path, summary) => (calls.described.push([path.join('/'), summary]), Promise.resolve({ outcome: 'changed', why: '', summary })),
     open: (path) => (calls.opened.push([...path]), Promise.resolve(null)),
     start: (node) => (calls.started.push([...node.path]), Promise.resolve(call)),
     stop: (node) => (calls.stopped.push([...node.path]), Promise.resolve(call)),
     held: (paths) => (calls.held.push(paths.map((path) => [...path])), Promise.resolve(new Map(HELD))),
+    runs: () => ((calls.runs += 1), Promise.resolve(runs())),
+    unqueue: (id) => (calls.unqueued.push(id), Promise.resolve(unqueued)),
   }
 }
 
 const node = (key: string) => document.querySelector(`[data-map-node="${key}"]`) as HTMLElement
 const button = (key: string, name: string | RegExp) => within(node(key)).getByRole('button', { name })
+/** A tile of a node's open menu, by its id. */
+const tile = (key: string, id: string) => document.querySelector(`[data-map-node-menu="${key}"] [data-map-tile="${id}"]`) as HTMLElement
 const keys = (selector: string, attribute: string) => [...document.querySelectorAll(selector)].map((one) => one.getAttribute(attribute))
 /** A menu opened from the keyboard, as a person tabbing through the Map opens it: Enter on its trigger. */
 const enter = (element: Element) => fireEvent.keyDown(element, { key: 'Enter' })
@@ -323,19 +334,36 @@ describe('the Map is a flow canvas', () => {
     expect(node('build').querySelector('[data-map-action="stop"]')).toBeNull()
   })
 
-  test('a node shows the kehikko its space works in; the whole name is its tooltip; a press goes there', async () => {
+  test('a node shows the kehikko its space works in under its summary, a small chip; the whole name is its tooltip; a press opens the space there', async () => {
     const spaces = fake(undefined, undefined, () => mapOf(TREE_KEHIKOT, LINKS, STATES))
     render(<Screen host={host()} spaces={spaces} />)
     await waitFor(() => node('build'))
     const chip = node('build').querySelector('[data-map-kehikko="wide"]') as HTMLElement
     expect(chip.textContent).toBe('Wide')
     expect(chip.getAttribute('aria-label')).toBe('Open Build on its kehikko. Its kehikko: Wide.')
+    expect(chip.className).not.toContain('italic')
+    /* Under the summary, not in the footer. */
+    expect(node('build').querySelector('[data-map-summary="build"]')!.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(node('build').querySelector('[data-map-footer] [data-map-kehikko]')).toBeNull()
     act(() => chip.focus())
-    await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toContain('Its kehikko: Wide.'))
+    await waitFor(() => expect(document.querySelector('[data-map-kehikko-tip="build"]')?.textContent).toBe('Its kehikko: Wide.'))
     fireEvent.click(chip)
     await waitFor(() => expect(spaces.calls.opened).toEqual([['build']]))
-    /* A space the host sent no kehikko for: the same chip, saying Open. */
-    expect(node('ship').querySelector('[data-map-action="open"]')!.textContent).toBe('Open')
+    /* A space the host sent no kehikko for: "No kehikko", muted and italic, still opening the space. */
+    const none = node('ship').querySelector('[data-map-kehikko=""]') as HTMLElement
+    expect(none.textContent).toBe('No kehikko')
+    expect(none.className).toContain('italic')
+    expect(none.className).toContain('text-muted-foreground')
+    expect(none.getAttribute('aria-label')).toBe('Open Ship on its kehikko. No kehikko yet.')
+  })
+
+  test('a kehikko with no name is “Unnamed kehikko”, never its key; the one of the space above says so', async () => {
+    const unnamed = { tree: [{ id: 'a', name: 'A', kehikko: { key: 'k-7f3a', name: '', id: 7, own: true }, children: [] }, { id: 'b', name: 'B', kehikko: { key: 'wide', name: 'Wide', id: 3, own: false }, children: [] }], finished: [] }
+    render(<Screen host={host()} spaces={fake(undefined, undefined, () => mapOf(unnamed, { edges: [], off: null }, { states: [], root: { parent: null } }))} />)
+    await waitFor(() => node('b'))
+    expect(node('a').querySelector('[data-map-kehikko="k-7f3a"]')!.textContent).toBe('Unnamed kehikko')
+    expect(node('a').querySelector('[data-map-kehikko]')!.getAttribute('aria-label')).toBe('Open A on its kehikko. Its kehikko: Unnamed kehikko.')
+    expect(node('b').querySelector('[data-map-kehikko]')!.getAttribute('aria-label')).toBe('Open B on its kehikko. Its kehikko: Wide, the one of the space above it.')
   })
 
   test('the legend is a panel in the flow, hidden until its button is pressed; it explains only the lines drawn, and the borders', async () => {
@@ -350,7 +378,9 @@ describe('the Map is a flow canvas', () => {
     expect(kept).toEqual([true])
     expect(screen.getByRole('button', { name: 'Hide legend' }).getAttribute('aria-pressed')).toBe('true')
     expect(keys('[data-map-legend-entry]', 'data-map-legend-entry')).toEqual(['blocks', 'cleared', 'shares', 'inside', 'agent', 'early'])
-    expect(keys('[data-map-legend-border]', 'data-map-legend-border')).toEqual(['ready', 'working', 'blocked'])
+    expect(keys('[data-map-legend-border]', 'data-map-legend-border')).toEqual(['you', 'blocked', 'working', 'ready'])
+    expect(document.querySelector('[data-map-legend-border="you"]')!.textContent).toBe('needs you: the question sign goes to it')
+    expect(document.querySelector('[data-map-legend-border="you"] span')!.className).toContain('border-warning')
     act(() => screen.getByRole('button', { name: 'Hide legend' }).focus())
     await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toContain('Hide legend'))
     unmount()
@@ -362,7 +392,7 @@ describe('the Map is a flow canvas', () => {
     render(<Screen host={host({ legend: true })} spaces={fake(undefined, undefined, unlinkedRead)} />)
     await waitFor(() => node('h'))
     expect(document.querySelectorAll('[data-map-legend-entry]')).toHaveLength(0)
-    expect(document.querySelectorAll('[data-map-legend-border]')).toHaveLength(3)
+    expect(document.querySelectorAll('[data-map-legend-border]')).toHaveLength(4)
   })
 
   test('no developer words, no eye and no switch on the Map', async () => {
@@ -387,16 +417,16 @@ describe('the Map is a flow canvas', () => {
 })
 
 describe('a node’s menu and going into it', () => {
-  test('Enter on a node’s name opens its menu; “Show its 2 sub-spaces” goes into it; the header goes back up or opens; the canvas is not moved', async () => {
+  test('Enter on a node’s name opens its menu; “Go in” goes into it; the header goes back up or opens; the canvas is not moved', async () => {
     const spaces = fake()
     const one = placed()
     render(<Screen host={host()} spaces={spaces} onPlace={(p) => one.seen.push(p)} acts={one.acts} />)
     await waitFor(() => node('build'))
     enter(document.querySelector('[data-map-open-menu="build"]')!)
     await waitFor(() => document.querySelector('[data-map-node-menu="build"]'))
-    const menu = document.querySelector('[data-map-node-menu="build"]') as HTMLElement
-    expect(within(menu).getByText('Open Build on its kehikko')).toBeDefined()
-    fireEvent.click(within(menu).getByText('Show its 2 sub-spaces'))
+    expect(tile('build', 'open').getAttribute('aria-label')).toBe('Open. Open Build on its kehikko')
+    expect(tile('build', 'into').getAttribute('aria-label')).toBe('Go in. Show its 2 sub-spaces on the Map')
+    fireEvent.click(tile('build', 'into'))
     await waitFor(() => node('build/api'))
     expect(one.last()).toEqual(['Root'])
     expect(screen.getByRole('heading', { name: 'Build' })).toBeDefined()
@@ -413,15 +443,117 @@ describe('a node’s menu and going into it', () => {
     expect(spaces.calls.opened).toEqual([['build']])
   })
 
-  test('a double click on a node goes into it; a space with no sub-spaces offers nothing to go into', async () => {
+  test('a double click on a node goes into it; a space with no sub-spaces has “Go in” dimmed, saying why', async () => {
     render(<Screen host={host()} spaces={fake()} />)
     await waitFor(() => node('build'))
     enter(document.querySelector('[data-map-open-menu="ship"]')!)
     await waitFor(() => document.querySelector('[data-map-node-menu="ship"]'))
-    expect(document.querySelector('[data-map-node-menu="ship"] [data-map-into]')).toBeNull()
+    expect(tile('ship', 'into').getAttribute('aria-disabled')).toBe('true')
+    expect(tile('ship', 'into').getAttribute('aria-label')).toEndWith('Ship has no sub-spaces.')
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
     fireEvent.click(document.querySelector('[data-map-open-menu="build"]')!, { detail: 2 })
     await waitFor(() => node('build/api'))
+  })
+})
+
+describe('the way back up from a space gone into', () => {
+  /* Root › Support › Tool requests › Forms: three levels to go into and come back up from. */
+  const tree = {
+    tree: [{ id: 'support', name: 'Support', children: [{ id: 'tools', name: 'Tool requests', children: [{ id: 'forms', name: 'Forms', children: [] }] }] }, { id: 'docs', name: 'Docs', children: [] }],
+    finished: [],
+  }
+  const read = () => mapOf(tree, { edges: [], off: null }, { states: [], root: { parent: null } })
+  const into = async (key: string, next: string) => {
+    fireEvent.click(document.querySelector(`[data-map-open-menu="${key}"]`)!, { detail: 2 })
+    await waitFor(() => node(next))
+  }
+
+  test('going in shows “Back to <parent>” and the path; the button goes up one level, a part of the path straight to it; the header’s place follows', async () => {
+    const one = placed()
+    await sized(1200, 800, async () => {
+      render(<Screen host={host()} spaces={fake(undefined, undefined, read)} onPlace={(p) => one.seen.push(p)} acts={one.acts} />)
+      await waitFor(() => node('support'))
+      expect(document.querySelector('[data-map-back-bar]')).toBeNull()
+      await into('support', 'support/tools')
+      await into('support/tools', 'support/tools/forms')
+      const bar = await found('[data-map-back-bar]')
+      expect(bar.textContent).toBe('Root›Support›Tool requests')
+      expect(within(bar).getByRole('heading', { name: 'Tool requests' })).toBeDefined()
+      expect(one.last()).toEqual(['Root', 'Support'])
+      /* The up button, in the node controls' look. */
+      const up = within(bar).getByRole('button', { name: 'Back to Support' })
+      for (const token of CONTROL.split(/\s+/)) expect(up.className.split(/\s+/)).toContain(token)
+      fireEvent.click(up)
+      await waitFor(() => node('support/tools'))
+      expect(document.querySelector('[data-map-back-bar]')!.textContent).toBe('Root›Support')
+      expect(one.last()).toEqual(['Root'])
+      await into('support/tools', 'support/tools/forms')
+      /* Root, straight from two levels down: the bar is gone, the header has no place, and the canvas is still the view. */
+      fireEvent.click(document.querySelector('[data-map-crumb=""]')!)
+      await waitFor(() => node('docs'))
+      expect(document.querySelector('[data-map-back-bar]')).toBeNull()
+      expect(one.last()).toBeNull()
+      expect(document.querySelector('[data-map-canvas]')).not.toBeNull()
+    })
+  })
+
+  test('Backspace, or Alt+↑, in the Map goes up one level; not while typing, not with other modifiers, not at the level the container stands on', async () => {
+    await sized(1200, 800, async () => {
+      render(<Screen host={host()} spaces={fake(undefined, undefined, read)} />)
+      await waitFor(() => node('support'))
+      const map = document.querySelector('[data-map-at]') as HTMLElement
+      fireEvent.keyDown(map, { key: 'Backspace' })
+      expect(map.getAttribute('data-map-at')).toBe('')
+      await into('support', 'support/tools')
+      await into('support/tools', 'support/tools/forms')
+      expect(document.querySelector('[data-map-at]')!.getAttribute('aria-keyshortcuts')).toBe('Backspace Alt+ArrowUp')
+      fireEvent.keyDown(document.querySelector('[data-map-at]')!, { key: 'Backspace', ctrlKey: true })
+      fireEvent.keyDown(document.querySelector('[data-map-at]')!, { key: 'ArrowUp' })
+      expect(document.querySelector('[data-map-at]')!.getAttribute('data-map-at')).toBe('support/tools')
+      fireEvent.keyDown(document.querySelector('[data-map-at]')!, { key: 'Backspace' })
+      await waitFor(() => expect(document.querySelector('[data-map-at]')!.getAttribute('data-map-at')).toBe('support'))
+      fireEvent.keyDown(document.querySelector('[data-map-open-menu="support/tools"]')!, { key: 'ArrowUp', altKey: true })
+      await waitFor(() => expect(document.querySelector('[data-map-at]')!.getAttribute('data-map-at')).toBe(''))
+    })
+    expect(upKey({ key: 'Backspace', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, target: document.createElement('input') })).toBe(false)
+    expect(upKey({ key: 'ArrowUp', altKey: true, ctrlKey: false, metaKey: false, shiftKey: true, target: null })).toBe(false)
+    expect(upKey({ key: 'ArrowUp', altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, target: null })).toBe(true)
+  })
+
+  test('a container that stands below Root: the path starts there, and goes no higher than the header goes', async () => {
+    await sized(1200, 800, async () => {
+      render(<Screen host={host({ space: ['support'] })} spaces={fake(undefined, undefined, read)} />)
+      await waitFor(() => node('support/tools'))
+      expect(document.querySelector('[data-map-back-bar]')).toBeNull()
+      await into('support/tools', 'support/tools/forms')
+      expect((await found('[data-map-back-bar]')).textContent).toBe('Support›Tool requests')
+    })
+    expect(pathOf([{ path: [], name: 'Root' }, { path: ['a'], name: 'A' }, { path: ['a', 'b'], name: 'B' }], 'a').map((one) => one.name)).toEqual(['A', 'B'])
+    expect(pathOf([{ path: [], name: 'Root' }, { path: ['x'], name: 'X' }], 'a').map((one) => one.name)).toEqual(['Root', 'X'])
+  })
+
+  test('at the narrowest step only the up button shows, with the path in its tooltip', async () => {
+    await sized(140, 140, async () => {
+      render(<Screen host={host()} spaces={fake(undefined, undefined, read)} />)
+      await waitFor(() => node('support'))
+      await into('support', 'support/tools')
+      expect(document.querySelector('[data-map-canvas]')!.getAttribute('data-map-step')).toBe('minimal')
+      expect(document.querySelector('[data-map-path]')!.className).toContain('sr-only')
+      const up = await found('[data-map-up]')
+      act(() => up.focus())
+      await waitFor(() => expect(document.querySelector('[data-map-up-tip]')?.textContent).toBe('Back to Root. Here: Root › Support'))
+    })
+  })
+
+  test('the list view has the same bar', async () => {
+    render(<Screen host={host()} spaces={fake(undefined, undefined, read)} view="list" />)
+    await waitFor(() => node('support'))
+    enter(node('support').querySelector('[data-map-open-menu="support"]')!)
+    fireEvent.click(await found('[data-map-node-menu="support"] [data-map-tile="into"]'))
+    await waitFor(() => node('support/tools'))
+    expect((await found('[data-map-back-bar]')).textContent).toBe('Root›Support')
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Root' }))
+    await waitFor(() => node('docs'))
   })
 })
 
@@ -457,16 +589,20 @@ describe('linking on the canvas', () => {
     expect(document.querySelector('[data-map-edge-menu] [data-map-act]')).toBeNull()
   })
 
-  test('the keyboard links two spaces from a node’s menu: “Ship waits for…” then the space, the same call as a drag', async () => {
+  test('the keyboard links two spaces from a node’s menu: “Waits for” then the space, the same call as a drag', async () => {
     const spaces = fake()
     render(<Screen host={host()} spaces={spaces} />)
     await waitFor(() => node('ship'))
     enter(document.querySelector('[data-map-open-menu="ship"]')!)
-    await waitFor(() => document.querySelector('[data-map-link-sub="blocks"]'))
-    fireEvent.keyDown(document.querySelector('[data-map-link-sub="blocks"]')!, { key: 'ArrowRight' })
-    await waitFor(() => screen.getAllByRole('menuitem', { name: 'Design' }))
-    fireEvent.click(screen.getAllByRole('menuitem', { name: 'Design' }).at(-1)!)
+    await waitFor(() => tile('ship', 'waits'))
+    fireEvent.click(tile('ship', 'waits'))
+    await waitFor(() => tile('ship', 'waits:design'))
+    /* Ship already waits for Build: that tile is dimmed, saying so. */
+    expect(tile('ship', 'waits:build').getAttribute('aria-disabled')).toBe('true')
+    expect(tile('ship', 'waits:build').getAttribute('aria-label')).toEndWith('Ship waits for Build already.')
+    fireEvent.click(tile('ship', 'waits:design'))
     await waitFor(() => expect(spaces.calls.links).toEqual([{ act: 'add', from: ['design'], to: ['ship'], kind: 'blocks' }]))
+    await waitFor(() => gone('[data-map-node-menu]'))
   })
 })
 
@@ -507,9 +643,13 @@ describe('sections are columns', () => {
     render(<Screen host={host()} spaces={spaces} />)
     await waitFor(() => node('ship'))
     enter(document.querySelector('[data-map-open-menu="ship"]')!)
-    await waitFor(() => document.querySelector('[data-map-place="make"]'))
-    expect([...document.querySelectorAll('[data-map-place]')].map((one) => one.textContent)).toEqual(['Move to Make', 'Move to Later', 'Take out of its section'])
-    fireEvent.click(document.querySelector('[data-map-place="make"]')!)
+    fireEvent.click(await found('[data-map-node-menu="ship"] [data-map-tile="section"]'))
+    await waitFor(() => tile('ship', 'section:make'))
+    const picks = [...document.querySelectorAll('[data-map-node-menu="ship"] [data-map-tile^="section:"]')]
+    expect(picks.map((one) => one.textContent)).toEqual(['Release', 'Make', 'Later', 'No section'])
+    /* Where it is already: dimmed, saying so. */
+    expect(picks.map((one) => one.getAttribute('aria-disabled'))).toEqual(['true', null, null, null])
+    fireEvent.click(tile('ship', 'section:make'))
     await waitFor(() => expect(spaces.calls.sections).toEqual([{ act: 'place', space: [], child: 'ship', section: 'make' }]))
     /* Changed: the Map reads again. */
     await waitFor(() => expect(spaces.calls.reads.length).toBe(2))
@@ -573,8 +713,8 @@ describe('sections are columns', () => {
     render(<Screen host={host()} spaces={spaces} />)
     await waitFor(() => node('ship'))
     enter(document.querySelector('[data-map-open-menu="ship"]')!)
-    await waitFor(() => document.querySelector('[data-map-place="make"]'))
-    fireEvent.click(document.querySelector('[data-map-place="make"]')!)
+    fireEvent.click(await found('[data-map-node-menu="ship"] [data-map-tile="section"]'))
+    fireEvent.click(await found('[data-map-node-menu="ship"] [data-map-tile="section:make"]'))
     await waitFor(() => expect(said()?.textContent).toBe('Not changed. There is no section gone in Root.'))
   })
 
@@ -637,10 +777,11 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
       expect(summary.style.fontSize).toBe(`${TEXT.full.small}px`)
       /* A node without one shows nothing in its place. */
       expect(node('b').querySelector('[data-map-summary]')).toBeNull()
-      /* The badge, buttons and kehikko chip share one footer row that does not wrap. */
+      /* The badge and buttons share one footer row that does not wrap; the kehikko chip is above it, under the summary. */
       const footer = node('a').querySelector('[data-map-footer="a"]') as HTMLElement
-      expect(footer.querySelector('[data-map-action="open"]')).not.toBeNull()
+      expect(footer.querySelector('[data-map-action="open"]')).toBeNull()
       expect(footer.querySelector('[data-map-action="start"]')).not.toBeNull()
+      expect(node('a').querySelector('[data-map-action="open"]')!.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
       expect(node('a').querySelector('.flex-wrap')).toBeNull()
       /* Every node of the step is the same fixed size, whatever it says. */
       const sizes = [...document.querySelectorAll('.react-flow__node-space')].map((one) => [(one as HTMLElement).style.width, (one as HTMLElement).style.height])
@@ -648,6 +789,59 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
       expect(sizes[0]).toEqual([`${SIZE.full.width}px`, `${SIZE.full.height}px`])
       act(() => (node('a').querySelector('[data-map-open-menu]') as HTMLElement).focus())
       await waitFor(() => expect(document.querySelector('[data-map-node-tip="a"]')?.textContent).toBe(`${long}: What this space provides to the rest, in ten words`))
+    })
+  })
+
+  test('the lock, Start and Stop have one look: muted icons with no fill and no border, Start and Stop still buttons', async () => {
+    const classes = (one: Element) => new Set(one.className.split(/\s+/))
+    const plain = (one: Element) => {
+      for (const token of CONTROL.split(/\s+/)) expect(classes(one).has(token)).toBe(true)
+      expect(one.querySelector('svg')!.getAttribute('class')).toContain(CONTROL_ICON)
+      for (const loud of ['border', 'border-input', 'bg-primary', 'bg-background', 'shadow-xs']) expect(classes(one).has(loud)).toBe(false)
+    }
+    await sized(1200, 800, async () => {
+      render(<Screen host={host()} spaces={fake()} />)
+      await waitFor(() => node('ship'))
+      const lock = node('ship').querySelector('[data-map-lock]')!
+      plain(lock)
+      expect(lock.tagName).toBe('SPAN')
+    })
+    cleanup()
+    const tree = { tree: [{ id: 'a', name: 'A', children: [] }], finished: [] }
+    const read = () => mapOf(tree, { edges: [], off: null }, { states: [], root: { parent: null } })
+    await sized(1200, 800, async () => {
+      render(<Screen host={host()} spaces={fake(undefined, undefined, read)} />)
+      const start = await found('[data-map-node="a"] [data-map-action="start"]')
+      plain(start)
+      expect(start.tagName).toBe('BUTTON')
+      expect(start.getAttribute('aria-label')).toContain('A')
+    })
+  })
+
+  test('a space that needs the person: a yellow border at every step, and a question sign whose tooltip says so and whose press goes there', async () => {
+    const spaces = fake()
+    await sized(1200, 800, async () => {
+      render(<Screen host={host({ space: ['build'] })} spaces={spaces} />)
+      await waitFor(() => node('build/api'))
+      expect(node('build/api').getAttribute('data-map-tone')).toBe('you')
+      expect(node('build/api').className).toContain('border-warning')
+      const sign = node('build/api').querySelector('[data-map-needs]') as HTMLElement
+      expect(sign.getAttribute('aria-label')).toBe('Needs your answer: Waits for your answer.. Goes to API.')
+      for (const token of CONTROL.split(/\s+/)) expect(sign.className.split(/\s+/)).toContain(token)
+      act(() => sign.focus())
+      await waitFor(() => expect(document.querySelector('[data-map-needs-tip="build/api"]')?.textContent).toBe('Needs your answer: Waits for your answer.'))
+      fireEvent.click(sign)
+      await waitFor(() => expect(spaces.calls.opened).toEqual([['build', 'api']]))
+      /* Only there: the blocked UI keeps its red border and its lock. */
+      expect(node('build/ui').querySelector('[data-map-needs]')).toBeNull()
+      expect(node('build/ui').getAttribute('data-map-tone')).toBe('blocked')
+    })
+    cleanup()
+    await sized(170, 170, async () => {
+      render(<Screen host={host({ space: ['build'] })} spaces={fake()} />)
+      await waitFor(() => node('build/api'))
+      expect(document.querySelector('[data-map-canvas]')!.getAttribute('data-map-step')).toBe('minimal')
+      expect(node('build/api').className).toContain('border-warning')
     })
   })
 
@@ -674,7 +868,9 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
       await waitFor(() => node('ship'))
       expect(step()).toBe('compact')
       expect(node('ship').querySelector('[data-map-lock]')).not.toBeNull()
-      expect(node('ship').querySelector('[data-map-under], [data-state-badge], [data-map-action="open"]')).toBeNull()
+      expect(node('ship').querySelector('[data-map-under], [data-state-badge]')).toBeNull()
+      /* Its kehikko chip leads the bottom row: "No kehikko" where the host sent none. */
+      expect(node('ship').querySelector('[data-map-kehikko]')!.textContent).toBe('No kehikko')
       const count = await found('[data-map-node="build"] [data-map-held-count]')
       expect(count.textContent).toBe('3')
       expect(count.getAttribute('aria-label')).toBe('Holds 3: Pull request #41, open, CI failed, changes requested: API: first endpoints; Issue #12, open: Build the API; Issue #9, closed: Pick the stack')
@@ -685,23 +881,106 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
     })
   })
 
-  test('smaller still: minimal tiles with an initial, the whole sentence in the tooltip, still opening the menu', async () => {
-    await sized(200, 200, async () => {
+  test('a node with room shows its summary under its name, smaller and muted; one with none says “No summary”, a press that opens its Summary editor', async () => {
+    for (const [width, height, at] of [
+      [1200, 800, 'full'],
+      [300, 500, 'compact'],
+    ] as const) {
+      const spaces = fake()
+      await sized(width, height, async () => {
+        render(<Screen host={host()} spaces={spaces} />)
+        await waitFor(() => node('build'))
+        expect(step()).toBe(at)
+        const summary = node('build').querySelector('[data-map-summary="build"]') as HTMLElement
+        expect(summary.textContent).toBe('The API and its pages, ready to ship')
+        expect(summary.className).toContain('text-muted-foreground')
+        expect(summary.className).toContain('truncate')
+        expect(parseFloat(summary.style.fontSize)).toBeLessThan(parseFloat((node('build').querySelector('[data-map-name]') as HTMLElement).style.fontSize))
+        expect(node('build').querySelector('[data-map-no-summary]')).toBeNull()
+        /* Whole in the name's tooltip. */
+        act(() => (node('build').querySelector('[data-map-open-menu]') as HTMLElement).focus())
+        await waitFor(() => expect(document.querySelector('[data-map-node-tip="build"]')?.textContent).toBe('Build: The API and its pages, ready to ship'))
+        const none = node('ship').querySelector('[data-map-no-summary="ship"]') as HTMLButtonElement
+        expect(none.textContent).toBe('No summary')
+        expect(none.tagName).toBe('BUTTON')
+        expect(none.className).toContain('italic')
+        expect(none.className).toContain('text-muted-foreground')
+        expect(none.getAttribute('aria-label')).toBe('No summary. Say what Ship provides')
+        fireEvent.click(none)
+        const field = (await found('[data-map-node-menu="ship"] [data-map-summary-field="ship"]')) as HTMLTextAreaElement
+        await waitFor(() => expect(document.activeElement).toBe(field))
+        fireEvent.change(field, { target: { value: 'Puts the release out' } })
+        fireEvent.keyDown(field, { key: 'Enter' })
+        await waitFor(() => expect(spaces.calls.described).toEqual([['ship', 'Puts the release out']]))
+        /* Opened from its name again: the tiles, not the editor. */
+        await waitFor(() => gone('[data-map-node-menu]'))
+        enter(node('ship').querySelector('[data-map-open-menu]')!)
+        await found('[data-map-node-menu="ship"] [data-map-tile="open"]')
+        expect(document.querySelector('[data-map-summary-field]')).toBeNull()
+      })
+      cleanup()
+    }
+  })
+
+  test('the list view says “No summary” too, and its press opens the Summary editor', async () => {
+    render(<Screen host={host()} spaces={fake()} view="list" />)
+    await waitFor(() => node('ship'))
+    expect(node('build').querySelector('[data-map-no-summary]')).toBeNull()
+    fireEvent.click(node('ship').querySelector('[data-map-no-summary="ship"]')!)
+    await found('[data-map-node-menu="ship"] [data-map-summary-field="ship"]')
+  })
+
+  test('smaller still: minimal tiles with their state’s icon and their name, never an initial; the whole sentence in the tooltip, still opening the menu', async () => {
+    await sized(240, 240, async () => {
       render(<Screen host={host()} spaces={fake()} />)
       await waitFor(() => node('ship'))
       expect(step()).toBe('minimal')
       const tile = node('ship').querySelector('[data-map-open-menu]') as HTMLElement
-      expect(tile.textContent).toBe('S')
+      expect(tile.textContent).toBe('Ship')
+      expect(tile.querySelector('[data-map-name]')!.className).toContain('line-clamp-2')
+      expect(tile.querySelector('[data-map-state-icon]')!.getAttribute('data-map-state-icon')).toBe('blocked')
       expect(tile.getAttribute('aria-label')).toContain('Ship, Blocked')
       expect(node('ship').getAttribute('data-map-tone')).toBe('blocked')
+      /* Ship has no summary: a small pen beside its icon, said in its tooltip and its name; Build has one, and no pen. */
+      expect(tile.querySelector('[data-map-no-summary-mark="ship"]')).not.toBeNull()
+      expect(tile.getAttribute('aria-label')).toContain('No summary yet. No kehikko. Opens its menu')
+      expect(node('build').querySelector('[data-map-no-summary-mark]')).toBeNull()
+      /* No summary line and no kehikko chip on a tile: its tooltip says both. */
+      expect(document.querySelector('[data-map-no-summary], [data-map-kehikko]')).toBeNull()
       act(() => tile.focus())
-      await waitFor(() => expect(document.querySelector('[data-map-node-tip="ship"]')?.textContent).toBe('Ship, Blocked, Waits for Build., no sub-spaces'))
+      await waitFor(() => expect(document.querySelector('[data-map-node-tip="ship"]')?.textContent).toBe('Ship, Blocked, Waits for Build., no sub-spaces. No summary yet. No kehikko'))
       enter(tile)
       await waitFor(() => document.querySelector('[data-map-node-menu="ship"]'))
       /* Lines keep their words in their names; no marks to crowd the tiles. */
       expect(document.querySelectorAll('[data-map-edge] svg')).toHaveLength(0)
       expect(edgeBy('Ship waits for Build')).toBeDefined()
     })
+  })
+
+  test('ten unlinked sub-spaces, as the person met them: a grid of named nodes at every size they have, never a letter', async () => {
+    const names = ['Host', 'Protocol', 'Desktop', 'Agent modules', 'Map', 'Queue', 'Journeys', 'Paper', 'Other modules', 'Issue intake']
+    const tree = names.map((name) => ({ id: name.toLowerCase().replace(' ', '-'), name, children: [] }))
+    const states = tree.map((one) => ({ space: [one.id], state: 'idle' as const, why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' }))
+    const ten = () => mapOf({ tree, finished: [] }, { edges: [], off: null }, { states, root: { parent: null } })
+    for (const [width, height] of [
+      [1200, 800],
+      [600, 400],
+      [380, 640],
+      [280, 640],
+      [280, 400],
+    ] as const) {
+      await sized(width, height, async () => {
+        render(<Screen host={host()} spaces={fake(undefined, undefined, ten)} />)
+        await waitFor(() => node('issue-intake'))
+        expect(document.querySelector('[data-map-button]')).toBeNull()
+        /* Every node says its whole name (cut only by its box, whole in its tooltip), never one letter. */
+        expect(tree.map((one) => node(one.id).querySelector('[data-map-name]')?.textContent)).toEqual(names)
+        /* Laid out as a grid: more than one row, and more than one column where two fit. */
+        const at = tree.map((one) => node(one.id).closest('.react-flow__node') as HTMLElement).map((one) => one.style.transform)
+        expect(new Set(at.map((one) => one.match(/,\s*([\d.]+)px/)?.[1])).size).toBeGreaterThan(1)
+      })
+      cleanup()
+    }
   })
 
   test('too small for even minimal tiles: one button with the counts, whose press asks Kehikot to show the Map large', async () => {
@@ -711,13 +990,21 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
       render(<Screen host={host({ request })} spaces={fake()} />)
       const press = await found('[data-map-button]')
       expect(document.querySelector('[data-map-canvas]')).toBeNull()
-      expect(keys('[data-map-count]', 'data-map-count')).toEqual(['blocked', 'working', 'ready'])
-      expect([...document.querySelectorAll('[data-map-count]')].map((one) => one.textContent)).toEqual(['1', '1', '0'])
-      expect(press.getAttribute('aria-label')).toBe('The Map of Root: 1 blocked, 1 working, 0 ready. Shows it large.')
+      expect(keys('[data-map-count]', 'data-map-count')).toEqual(['you', 'blocked', 'working', 'ready'])
+      expect([...document.querySelectorAll('[data-map-count]')].map((one) => one.textContent)).toEqual(['0', '1', '1', '0'])
+      expect(press.getAttribute('aria-label')).toBe('The Map of Root: 0 need you, 1 blocked, 1 working, 0 ready. Shows it large.')
       act(() => press.focus())
-      await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe('1 blocked, 1 working, 0 ready'))
+      await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe('0 need you, 1 blocked, 1 working, 0 ready'))
       fireEvent.click(press)
       await waitFor(() => expect(asked).toEqual([['view.expand', { expand: true }]]))
+    })
+    cleanup()
+    /* Inside Build, API needs the person: counted first, in the warning colour. (Its two tiles still fit 80 px.) */
+    await sized(48, 48, async () => {
+      render(<Screen host={host({ space: ['build'] })} spaces={fake()} />)
+      await found('[data-map-button]')
+      expect([...document.querySelectorAll('[data-map-count]')].map((one) => one.textContent)).toEqual(['1', '1', '0', '0'])
+      expect(document.querySelector('[data-map-count="you"] span')!.className).toContain('bg-warning')
     })
   })
 
@@ -854,7 +1141,7 @@ describe('run from the Map', () => {
     const spaces = fake()
     render(<Screen host={host()} spaces={spaces} />)
     await waitFor(() => node('ship'))
-    fireEvent.click(button('ship', 'Open Ship on its kehikko'))
+    fireEvent.click(button('ship', 'Open Ship on its kehikko. No kehikko yet.'))
     await waitFor(() => expect(spaces.calls.opened).toEqual([['ship']]))
   })
 })
@@ -1005,5 +1292,128 @@ describe('no blank Map, and the rest', () => {
     render(<Screen host={host()} spaces={fake()} />)
     expect(screen.queryByRole('button', { name: /View/ })).toBeNull()
     await act(async () => {})
+  })
+})
+
+describe('runs at work and waiting, marked on the Map (spaces.runs, 2.161.0)', () => {
+  const BY = { module: null, session: null, space: null, name: '' }
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  /* Build's conversation works; a start of Ship waits 2nd in Root's queue, for room. */
+  const RUNS = (): SpacesRunsResult => ({
+    runs: [{ id: 'r1', space: ['build'], title: 'Build the API', module: 'kehikot.claude', session: '4f2a91c0d3e5', since: ago(12), by: BY }],
+    waiting: [{ id: 'w1', space: ['ship'], title: 'Ship the beta', queue: [], place: 2, since: ago(3), waits: { limit: 'at-work', count: 3, of: 3 }, by: BY }],
+    limits: { atWork: 3, startsAnHour: 10, depth: 3, queued: 2 },
+  })
+  const ran = (unqueued?: SpacesUnqueueResult, read: () => MapRead = () => mapOf(TREE, LINKS, STATES)) => fake(undefined, undefined, read, undefined, RUNS, unqueued)
+  const step = () => document.querySelector('[data-map-canvas]')?.getAttribute('data-map-step')
+  const WORKING = 'Working: “Build the API” in Claude, session 4f2a91c0, for 12 min'
+  const QUEUED = 'Queued 2nd in Root’s queue: “Ship the beta”, waits for room: 3 of 3 runs at work'
+
+  test('full and compact: which conversation works is in the name’s tooltip; “Queued · 2nd” is on the node, its title and why in its tooltip', async () => {
+    for (const [width, height, at] of [
+      [1200, 800, 'full'],
+      [300, 500, 'compact'],
+    ] as const) {
+      await sized(width, height, async () => {
+        render(<Screen host={host()} spaces={ran()} />)
+        await found('[data-map-queued="ship"]')
+        expect(step()).toBe(at)
+        const name = node('build').querySelector('[data-map-open-menu]') as HTMLElement
+        expect(name.getAttribute('aria-label')).toContain(WORKING)
+        act(() => name.focus())
+        await waitFor(() => expect(document.querySelector('[data-map-node-tip="build"]')?.textContent).toBe(`Build: The API and its pages, ready to ship. ${WORKING}`))
+        /* No mark of its own for a run at work: its moving border says it already. */
+        expect(node('build').querySelector('[data-map-queued]')).toBeNull()
+        const mark = node('ship').querySelector('[data-map-queued="ship"]') as HTMLElement
+        /* A compact node's row has room for the place only; the words are its label and tooltip. */
+        expect(mark.textContent).toBe(at === 'full' ? 'Queued · 2nd' : '2nd')
+        expect(mark.getAttribute('aria-label')).toBe(`Queued · 2nd. ${QUEUED}`)
+        act(() => mark.focus())
+        await waitFor(() => expect(document.querySelector('[data-map-queued-tip="ship"]')?.textContent).toBe(QUEUED))
+        expect(node('ship').querySelector('[data-map-open-menu]')!.getAttribute('aria-label')).toContain(QUEUED)
+      })
+      cleanup()
+    }
+  })
+
+  test('minimal: an hourglass beside the icon, and the tooltip says what waits and what works', async () => {
+    await sized(240, 240, async () => {
+      render(<Screen host={host()} spaces={ran()} />)
+      await found('[data-map-queued-mark="ship"]')
+      expect(step()).toBe('minimal')
+      expect(document.querySelector('[data-map-queued]')).toBeNull()
+      expect(node('build').querySelector('[data-map-queued-mark]')).toBeNull()
+      act(() => (node('ship').querySelector('[data-map-open-menu]') as HTMLElement).focus())
+      await waitFor(() => expect(document.querySelector('[data-map-node-tip="ship"]')?.textContent).toContain(QUEUED))
+      expect(node('build').querySelector('[data-map-open-menu]')!.getAttribute('aria-label')).toContain(WORKING)
+    })
+  })
+
+  test('Cancel in the node menu sends spaces.unqueue on the press, and the runs are read again', async () => {
+    await sized(1200, 800, async () => {
+      const spaces = ran()
+      render(<Screen host={host()} spaces={spaces} />)
+      await found('[data-map-queued="ship"]')
+      expect(spaces.calls.runs).toBe(1)
+      enter(node('ship').querySelector('[data-map-open-menu]')!)
+      const cancel = await found('[data-map-node-menu="ship"] [data-map-tile="cancel"]')
+      expect(cancel.getAttribute('aria-disabled')).toBeNull()
+      expect(cancel.getAttribute('aria-label')).toBe('Cancel. Cancel “Ship the beta”, 2nd in line to start in Ship')
+      fireEvent.click(cancel)
+      await waitFor(() => expect(spaces.calls.unqueued).toEqual(['w1']))
+      await waitFor(() => expect(spaces.calls.runs).toBe(2))
+      /* Nothing of Build waits: its Cancel is dimmed and sends nothing. */
+      await waitFor(() => gone('[data-map-node-menu]'))
+      enter(node('build').querySelector('[data-map-open-menu]')!)
+      fireEvent.click(await found('[data-map-node-menu="build"] [data-map-tile="cancel"]'))
+      expect(spaces.calls.unqueued).toEqual(['w1'])
+    })
+  })
+
+  test('a Cancel the host declines says why, and reads nothing again', async () => {
+    await sized(1200, 800, async () => {
+      const spaces = ran({ outcome: 'declined', why: 'Only the person may cancel a start.' })
+      render(<Screen host={host()} spaces={spaces} />)
+      await found('[data-map-queued="ship"]')
+      enter(node('ship').querySelector('[data-map-open-menu]')!)
+      fireEvent.click(await found('[data-map-node-menu="ship"] [data-map-tile="cancel"]'))
+      await waitFor(() => expect(said()?.textContent).toContain('Only the person may cancel a start.'))
+      expect(spaces.calls.runs).toBe(1)
+    })
+  })
+
+  test('read only on the host’s news of the spaces: not again on going into a space', async () => {
+    await sized(1200, 800, async () => {
+      const spaces = ran()
+      const view = render(<Screen host={host({ spacesStamp: 's1' })} spaces={spaces} />)
+      await found('[data-map-queued="ship"]')
+      expect(spaces.calls.runs).toBe(1)
+      fireEvent.click(node('build').querySelector('[data-map-open-menu]')!, { detail: 2 })
+      await waitFor(() => node('build/api'))
+      expect(spaces.calls.runs).toBe(1)
+      view.rerender(<Screen host={host({ spacesStamp: 's2' })} spaces={spaces} />)
+      await waitFor(() => expect(spaces.calls.runs).toBe(2))
+    })
+  })
+
+  test('each section counts what runs and waits in it; a section with neither says nothing', async () => {
+    await sized(1200, 800, async () => {
+      render(<Screen host={host()} spaces={ran(undefined, () => mapOf(TREE_SECTIONED, LINKS, STATES))} />)
+      await found('[data-map-section-runs]')
+      expect(keys('[data-map-section-runs]', 'data-map-section-runs')).toEqual(['1 running', '1 waiting'])
+      expect(document.querySelector('[data-map-column-head="section:make"] [data-map-section-runs]')!.getAttribute('aria-label')).toBe('1 running')
+      expect(document.querySelector('[data-map-column-head="section:release"] [data-map-section-runs]')!.getAttribute('aria-label')).toBe('1 waiting')
+    })
+  })
+
+  test('a host without spaces.runs marks nothing, and the Map is drawn as before', async () => {
+    await sized(1200, 800, async () => {
+      const spaces = fake()
+      render(<Screen host={host()} spaces={spaces} />)
+      await waitFor(() => node('ship'))
+      await waitFor(() => expect(spaces.calls.runs).toBe(1))
+      expect(document.querySelector('[data-map-queued], [data-map-queued-mark], [data-map-section-runs]')).toBeNull()
+      expect(node('build').querySelector('[data-map-open-menu]')!.getAttribute('aria-label')).not.toContain('Working:')
+    })
   })
 })

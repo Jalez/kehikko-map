@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 
+import type { SpacesRunsResult } from 'kehikot-module-protocol'
 import { HostRefused } from 'kehikot-module-protocol/client'
 
 import '../src/index.css'
@@ -32,7 +33,8 @@ import { HELD, LINKS, STATES, TREE, TREE_SECTIONED, catalog, trackerRow } from '
  *   ?view=list       the ordered list view, as the person picks it; `?view=canvas` the canvas. Neither: the Map picks.
  *   ?theme=dark      the `dark` class on <html>, set before the first draw, as `useHost` sets it from the host.
  *   ?agent=1         the host named the kehikko's agent and its spelling (`context.agent`).
- * Every case's spaces hold issues and changes (`ALL_HELD`), drawn on their nodes.
+ * Every case's spaces hold issues and changes (`ALL_HELD`), drawn on their nodes. `ten` and `sections` have runs at
+ * work and waiting too (`runsOf`, 2.161.0).
  */
 
 const params = new URLSearchParams(location.search)
@@ -45,6 +47,32 @@ document.documentElement.classList.toggle('light', !dark)
 function unlinkedMap(): MapRead {
   const tree = ['research', 'design', 'api', 'ui', 'tests', 'docs', 'beta', 'launch'].map((id) => ({ id, name: id[0]!.toUpperCase() + id.slice(1), children: [] }))
   const states = tree.map((one) => ({ space: [one.id], state: 'idle' as const, why: 'Nobody is on it, and it waits for nothing.', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' }))
+  return mapOf({ tree, finished: [] }, { edges: [], off: null }, { states, root: { parent: null } })
+}
+
+/**
+ * The ten unlinked sub-spaces the person met 0.1.10's letters on: one working, one needing them; half with no summary;
+ * kehikkos of their own, one unnamed, some of the space above, and some the host sent none for.
+ */
+function tenMap(): MapRead {
+  const names = ['Host', 'Protocol', 'Desktop', 'Agent modules', 'Map', 'Queue', 'Journeys', 'Paper', 'Other modules', 'Issue intake']
+  const SUMMARY: Record<string, string> = {
+    Host: 'Runs every module on one canvas per project',
+    Protocol: 'The messages modules and the host speak',
+    Map: 'Sub-spaces as a flow you can link',
+    Journeys: 'What has to become true, step by step',
+    'Issue intake': 'Turns new issues into placed work',
+  }
+  const KEHIKKO: Record<string, { key: string; name: string; id: number; own: boolean }> = {
+    Host: { key: 'host-wide', name: 'Host, wide', id: 2, own: true },
+    Protocol: { key: 'k-7f3a', name: '', id: 4, own: true },
+    Desktop: { key: 'main', name: 'Main', id: 1, own: false },
+    'Agent modules': { key: 'agents', name: 'Agents side by side', id: 5, own: true },
+    Map: { key: 'map-review', name: 'Map review', id: 6, own: true },
+    Journeys: { key: 'main', name: 'Main', id: 1, own: false },
+  }
+  const tree = names.map((name) => ({ id: name.toLowerCase().replace(' ', '-'), name, summary: SUMMARY[name] ?? null, kehikko: KEHIKKO[name] ?? null, children: [] }))
+  const states = tree.map((one, index) => ({ space: [one.id], state: index === 1 ? ('working' as const) : index === 3 ? ('you' as const) : ('idle' as const), why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' }))
   return mapOf({ tree, finished: [] }, { edges: [], off: null }, { states, root: { parent: null } })
 }
 
@@ -77,6 +105,20 @@ function linkedSpaceMap(): MapRead {
 const withBuild = (state: 'idle' | 'working'): MapRead =>
   mapOf(TREE, LINKS, { ...STATES, states: STATES.states.map((row) => (row.space.join('/') === 'build' ? { ...row, state, why: state === 'working' ? 'A conversation is working.' : '' } : row)) })
 
+/**
+ * The runs at work and waiting (`spaces.runs`, 2.161.0). Ten: Protocol's conversation works, Host waits 2nd and Map 1st
+ * in Root's queue for room. Sections: Build works, Ship waits. Since: twelve minutes ago, so the words stay the same.
+ */
+function runsOf(): SpacesRunsResult | null {
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const run = (space: string, title: string) => ({ id: `run-${space}`, space: [space], title, module: 'kehikot.claude', session: '4f2a91c0d3e5', since: ago(12), by: { module: null, session: null, space: null, name: '' } })
+  const wait = (space: string, title: string, place: number) => ({ id: `wait-${space}`, space: [space], title, queue: [], place, since: ago(5), waits: { limit: 'at-work' as const, count: 3, of: 3 }, by: { module: null, session: null, space: null, name: '' } })
+  const limits = { atWork: 3, startsAnHour: 10, depth: 3, queued: 2 }
+  if (which === 'ten') return { runs: [run('protocol', 'Version the wire')], waiting: [wait('map', 'Mark queued spaces', 1), wait('host', 'Answer spaces.runs', 2)], limits }
+  if (SECTIONS) return { runs: [run('build', 'Build the API')], waiting: [wait('ship', 'Ship the beta', 1)], limits }
+  return null
+}
+
 const CATALOG = ['branched', 'agent-menu', 'connect'].includes(which)
 const SECTIONS = ['sections', 'section-menu'].includes(which)
 
@@ -106,9 +148,10 @@ function Fixture() {
       read: () =>
         busy
           ? Promise.reject(new HostRefused({ reason: 'silent', error: 'The host was asked spaces.tree and had not answered 12 seconds later.' }))
-          : Promise.resolve(which === 'linked-space' ? linkedSpaceMap() : which === 'unlinked' ? unlinkedMap() : which === 'long' ? longMap() : CATALOG ? catalog('Needs the tool list') : SECTIONS ? mapOf(TREE_SECTIONED, LINKS, STATES) : withBuild(build)),
+          : Promise.resolve(which === 'linked-space' ? linkedSpaceMap() : which === 'unlinked' ? unlinkedMap() : which === 'ten' ? tenMap() : which === 'long' ? longMap() : CATALOG ? catalog('Needs the tool list') : SECTIONS ? mapOf(TREE_SECTIONED, LINKS, STATES) : withBuild(build)),
       link: () => Promise.resolve({ outcome: 'unchanged', why: '', key: null }),
       sections: () => Promise.resolve({ outcome: 'unchanged', why: '', section: null, sections: [] }),
+      describe: (_, summary) => Promise.resolve({ outcome: 'unchanged', why: '', summary }),
       open: () => Promise.resolve(null),
       start: () => {
         if (which === 'error') return Promise.resolve({ outcome: 'unavailable', why: 'Nothing on this computer that is in use provides that.', answer: null })
@@ -118,6 +161,8 @@ function Fixture() {
       },
       stop: () => Promise.resolve({ outcome: 'asked', why: '', answer: null }),
       held: (paths) => Promise.resolve(new Map(paths.map((path) => [path.join('/'), ALL_HELD.get(path.join('/')) ?? []]))),
+      runs: () => Promise.resolve(runsOf()),
+      unqueue: () => Promise.resolve({ outcome: 'unchanged', why: '' }),
     }),
     [build, busy],
   )

@@ -49,29 +49,49 @@ const FITS = [
 ]
 const THEMES = ['light', 'dark']
 /*
- * `press`: what the shot presses first (a selector), as the person would; `focus`: what it moves keyboard focus to;
+ * `press`: what the shot presses first (a selector), as the person would, and `then` what it presses next; `into`: what it double-clicks to go into;
+ * `focus`: what it moves keyboard focus to;
  * `drag`: from one selector to another with the mouse, as the person draws a link; then it waits for `wait`.
  * `lines`: how many lines the canvas must draw. `sizes`: the [width, height]s it is taken at, when not `SIZES`.
  */
 const CASES = [
   { name: 'fit', query: 'case=linked', wait: '[data-map-canvas] [data-map-node], [data-map-button]', sizes: FITS },
   { name: 'fit-long', query: 'case=long', wait: '[data-map-canvas] [data-map-node], [data-map-button]', sizes: FITS.slice(0, 4) },
-  { name: 'fit-sections', query: 'case=sections', wait: '[data-map-canvas] [data-map-node], [data-map-button]', sizes: FITS.slice(0, 4) },
+  { name: 'fit-sections', query: 'case=sections', wait: '[data-map-canvas] [data-map-node], [data-map-button]', sizes: [...FITS.slice(0, 4), [380, 640], [280, 640]] },
+  /* Ten unlinked sub-spaces, as the person met them: a grid of named nodes filling the module; the button only when tiny. */
+  /* "No summary" pressed: the node's menu opens at its Summary editor, with the limit as a quiet hint and no error; then
+     Save pressed on the empty field, which says why it is not taken. */
+  { name: 'no-summary', query: 'case=ten', press: '[data-map-no-summary="desktop"]', wait: '[data-map-summary-field="desktop"]', sizes: [[1200, 800], [380, 640]] },
+  { name: 'no-summary-saved', query: 'case=ten', press: '[data-map-no-summary="desktop"]', then: '[data-map-node-menu="desktop"] [data-map-tile="save"]', wait: '[data-map-summary-field="desktop"][aria-invalid="true"]', sizes: [[380, 640]] },
+  /* Runs (2.161.0): Host's "Queued · 2nd" with its title and why in its tooltip; Map's menu, Cancel pressable. */
+  { name: 'queued-tip', query: 'case=ten', focus: '[data-map-queued="host"]', wait: '[data-map-queued-tip="host"]', sizes: [[1200, 800], [600, 400]] },
+  { name: 'queued-menu', query: 'case=ten', press: '[data-map-open-menu="map"]', wait: '[data-map-node-menu="map"] [data-map-tile="cancel"]:not([aria-disabled])', sizes: [[1200, 800], [380, 640]] },
+  { name: 'fit-ten', query: 'case=ten', wait: '[data-map-canvas] [data-map-node], [data-map-button]', sizes: [[1200, 800], [600, 400], [380, 640], [280, 640], [280, 400], [120, 120]] },
   { name: 'legend', query: 'case=linked', press: '[data-map-legend-toggle]', wait: '[data-map-legend-panel]', lines: 3, sizes: [[600, 400], SIZES[0]] },
   { name: 'fit-button', query: 'case=linked', focus: '[data-map-button]', wait: '[data-slot="tooltip-content"]', sizes: [[80, 80]] },
+  /* Gone into Build: the up button and the path, top left; at the minimal step the button alone, its tooltip saying the path. */
+  { name: 'drilled', query: 'case=linked', into: '[data-map-open-menu="build"]', wait: '[data-map-back-bar] [data-map-up]', sizes: [[1200, 800], [380, 640]] },
+  { name: 'drilled-narrow', query: 'case=linked', into: '[data-map-open-menu="build"]', focus: '[data-map-up]', wait: '[data-map-up-tip]', sizes: [[240, 240]] },
   { name: 'linked', query: 'case=linked', wait: '[data-map-mid]', lines: 3 },
-  { name: 'branched', query: 'case=branched', wait: '[data-map-mid]', lines: 3 },
+  /* The catalog's branch is two named tiles across: at 200 px wide it is the one button (fit-button shows that). */
+  { name: 'branched', query: 'case=branched', wait: '[data-map-mid]', lines: 3, sizes: SIZES.slice(0, 2) },
   { name: 'line-tip', query: 'case=linked', focus: '[data-map-edge]', wait: '[data-map-edge-tip]', lines: 3 },
-  { name: 'agent-menu', query: 'case=agent-menu', press: '[data-map-mark="agent"]', wait: '[data-map-edge-menu]', lines: 3 },
+  { name: 'agent-menu', query: 'case=agent-menu', press: '[data-map-mark="agent"]', wait: '[data-map-edge-menu]', lines: 3, sizes: SIZES.slice(0, 2) },
   {
     name: 'connect',
     query: 'case=connect',
     drag: ['[data-map-node="catalog/skills"] .react-flow__handle.source', '[data-map-node="catalog/migration"] .react-flow__handle.target'],
     wait: '[data-map-connect]',
     lines: 3,
+    sizes: SIZES.slice(0, 2),
   },
   { name: 'running', query: 'case=running', press: '[data-map-node="build"] [data-map-action="start"]', wait: '[data-map-node="build"] [data-map-action="stop"]', lines: 3 },
   { name: 'blocked', query: 'case=blocked', wait: '[data-map-node="build/ui"][data-map-tone="blocked"]', lines: 1 },
+  /* API needs the person: its yellow border, and its question sign's tooltip on keyboard focus. */
+  /* A node's menu as tiles (0.1.12), then its links page with the Early start switch; tiles wrap where it is narrow. */
+  { name: 'node-menu', query: 'case=linked', press: '[data-map-open-menu="ship"]', wait: '[data-map-node-menu="ship"] [data-map-tile]', lines: 3, sizes: [[1200, 800], [380, 640], [200, 400]] },
+  { name: 'node-menu-links', query: 'case=linked', press: '[data-map-open-menu="ship"]', then: '[data-map-node-menu="ship"] [data-map-tile="links"]', wait: '[data-map-link-row]', lines: 3, sizes: [[1200, 800], [280, 640]] },
+  { name: 'needs', query: 'case=blocked', focus: '[data-map-needs="build/api"]', wait: '[data-map-needs-tip]', lines: 1, sizes: [[600, 400], [280, 640]] },
   { name: 'list', query: 'case=linked&view=list', wait: '[data-map-list]' },
   /* Where full columns do not fit, they squeeze with their nodes: never a cut column, never the list unasked. */
   { name: 'sections-narrow', query: 'case=sections', wait: '[data-map-canvas] [data-map-column="section:later"], [data-map-button]' },
@@ -139,6 +159,12 @@ try {
           await page.waitForTimeout(300)
           const after = await stood()
           if (after !== before && after.split(' ').at(-1) === before.split(' ').at(-1)) wrong.push(`${shot.name} at ${width}×${height} ${theme}: the press moved the canvas`)
+          if (shot.then) await (await page.waitForSelector(shot.then)).click()
+        }
+        if (shot.into) {
+          await page.waitForSelector(shot.into)
+          await page.dblclick(shot.into)
+          await page.waitForSelector('[data-map-back-bar]')
         }
         if (shot.focus) {
           await page.waitForSelector(shot.focus)
@@ -179,10 +205,17 @@ try {
           const said = []
           for (const node of canvas.querySelectorAll('[data-map-node]')) {
             const key = node.getAttribute('data-map-node')
-            const name = node.querySelector('[data-map-name], [data-map-initial]')
+            const name = node.querySelector('[data-map-name]')
+            /* Every node, at every step, shows its name: never an initial alone (0.1.10 drew ten letters). */
+            if (!name || name.textContent.trim().length < 2) said.push(`${key}: no name on the node`)
             if (name && px(name) < floor[0] - 0.01) said.push(`${key}: its name ${px(name).toFixed(1)}px on screen`)
-            for (const words of node.querySelectorAll('[data-map-summary], [data-map-under], [data-map-held-item], [data-state-badge]')) {
+            for (const words of node.querySelectorAll('[data-map-summary], [data-map-no-summary], [data-map-kehikko], [data-map-under], [data-map-held-item], [data-state-badge]')) {
               if (px(words) < floor[1] - 0.01) said.push(`${key}: small words ${px(words).toFixed(1)}px on screen`)
+            }
+            /* A node is fixed in size and cuts what overflows: its kehikko chip and its footer must be inside it, whole. */
+            const box = node.getBoundingClientRect()
+            for (const part of node.querySelectorAll('[data-map-kehikko], [data-map-footer]')) {
+              if (part.getBoundingClientRect().bottom > box.bottom + 0.5) said.push(`${key}: ${part.hasAttribute('data-map-footer') ? 'its footer' : 'its kehikko'} cut off at the bottom`)
             }
           }
           const heights = new Set([...canvas.querySelectorAll('[data-map-node]')].map((node) => Math.round(node.getBoundingClientRect().height)))
@@ -190,6 +223,29 @@ try {
           return said
         })
         for (const one of small) wrong.push(`${shot.name} at ${width}×${height} ${theme}: ${one}`)
+        /* A node's icon controls have one look (`CONTROL`): the lock, Start and Stop the same size and colour, with no
+           fill and no border — away from the pointer, which a press leaves on one. */
+        await page.mouse.move(0, 0)
+        /* Let the hover leave, and its 150 ms colour transition finish, before reading the colours. */
+        await page.waitForTimeout(250)
+        const looks = await page.evaluate(() => {
+          const look = (one) => {
+            const style = getComputedStyle(one)
+            const icon = getComputedStyle(one.querySelector('svg'))
+            const box = one.getBoundingClientRect()
+            /* To a tenth of a pixel: a zoomed flow places the same box a few millionths apart. */
+            return [box.width.toFixed(1), box.height.toFixed(1), style.color, style.backgroundColor, style.borderTopWidth, icon.width, icon.strokeWidth].join(' ')
+          }
+          const all = [...document.querySelectorAll('[data-map-node] [data-map-lock], [data-map-node] [data-map-needs], [data-map-node] [data-map-action="start"], [data-map-node] [data-map-action="stop"]')]
+          const seen = new Set(all.map(look))
+          const said = seen.size > 1 ? [`node controls differ: ${[...seen].join(' | ')}`] : []
+          for (const one of all) {
+            const style = getComputedStyle(one)
+            if (style.backgroundColor !== 'rgba(0, 0, 0, 0)' || parseFloat(style.borderTopWidth)) said.push(`a control is filled or bordered: ${look(one)}`)
+          }
+          return said
+        })
+        for (const one of looks) wrong.push(`${shot.name} at ${width}×${height} ${theme}: ${one}`)
         /* Nothing frames the Map: the first thing in the body has no border, padding, radius or background of its own,
            and fills the window. */
         const framed = await page.evaluate(() => {
@@ -212,7 +268,7 @@ try {
         if (wide > width) wrong.push(`${shot.name} at ${width}px ${theme}: ${wide}px wide`)
         /* An open menu is portaled out of the page, so the page's width does not show it running off the side. */
         const menus = await page.evaluate(() =>
-          [...document.querySelectorAll('[role="menu"]')].map((menu) => menu.getBoundingClientRect()).filter((box) => box.left < 0 || box.right > window.innerWidth).length,
+          [...document.querySelectorAll('[role="menu"], [data-map-node-menu], [data-slot="tooltip-content"]')].map((menu) => menu.getBoundingClientRect()).filter((box) => box.left < 0 || box.right > window.innerWidth).length,
         )
         if (menus) wrong.push(`${shot.name} at ${width}px ${theme}: ${menus} open menu(s) past the window's edge`)
         const file = join(shots, `map-${shot.name}-${width}x${height}-${theme}.png`)

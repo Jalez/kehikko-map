@@ -65,10 +65,13 @@ function fake(call: ServicesCallResult = { outcome: 'asked', why: '', answer: nu
     read: () => Promise.resolve(read()),
     link: () => Promise.resolve({ outcome: 'changed', why: '', key: null }),
     sections: () => Promise.resolve({ outcome: 'changed', why: '', section: null, sections: [] }),
+    describe: (_, summary) => Promise.resolve({ outcome: 'unchanged', why: '', summary }),
     open: (path) => (opened.push([...path]), Promise.resolve(null)),
     start: (node) => (started.push([...node.path]), Promise.resolve(call)),
     stop: () => Promise.resolve(call),
     held: () => Promise.resolve(new Map()),
+    runs: () => Promise.resolve(null),
+    unqueue: () => Promise.resolve({ outcome: 'unchanged', why: '' }),
   }
 }
 
@@ -201,8 +204,13 @@ describe('on the canvas', () => {
         expect(one === null).toBe(false)
         return one!
       })
-      expect(menu.querySelector('[data-map-link-sub]')).toBeNull()
-      expect(menu.querySelector('[data-map-menu-action="start"]')).not.toBeNull()
+      /* Its tiles (0.1.12): Waits for, Shares, Links and Section are off, and say they are changed at its home. */
+      for (const id of ['waits', 'shares', 'links', 'section']) {
+        const tile = menu.querySelector(`[data-map-tile="${id}"]`)!
+        expect(tile.getAttribute('aria-disabled')).toBe('true')
+        expect(tile.getAttribute('aria-label')).toContain('changed at its home')
+      }
+      expect(menu.querySelector('[data-map-tile="start"]')).not.toBeNull()
     })
   })
 

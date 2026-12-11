@@ -2,15 +2,21 @@ import {
   AGENT_TASKS,
   navigationResult,
   serviceCalled,
+  spacesDescribeResult,
   spacesLinkResult,
   spacesLinksResult,
+  spacesRunsResult,
   spacesSectionsResult,
   spacesStatesResult,
   spacesTreeResult,
+  spacesUnqueueResult,
   trackerReadingResult,
   type ServicesCallResult,
+  type SpacesDescribeResult,
   type SpacesLinkResult,
+  type SpacesRunsResult,
   type SpacesSectionsResult,
+  type SpacesUnqueueResult,
   type TrackerRow,
 } from 'kehikot-module-protocol'
 
@@ -36,6 +42,8 @@ export interface Spaces {
   link(call: LinkCall): Promise<SpacesLinkResult>
   /** One edit of a space's sections, or of which section a sub-space is in (`spaces.sections`, 2.158.0): the person's press. */
   sections(call: SectionCall): Promise<SpacesSectionsResult>
+  /** A space's summary, what it provides in at most ten words (`spaces.describe`, 2.159.0): the person's press. */
+  describe(path: readonly string[], summary: string): Promise<SpacesDescribeResult>
   /** Go to a space on the canvas: null when moved, else the sentence why not. */
   open(path: readonly string[]): Promise<string | null>
   /** Start agent work in a space: Kehikot asks the person which agent, and whether, in its own dialog. */
@@ -48,11 +56,22 @@ export interface Spaces {
    * out: the node draws without it, and the Map is never an error for it.
    */
   held(paths: readonly (readonly string[])[]): Promise<Map<string, TrackerRow[]>>
+  /**
+   * The runs of the whole project, at work and waiting, and the limits (`spaces.runs`, 2.161.0): read once per news of
+   * the spaces, never on a timer. Null from a host without it, or when its answer does not read: then nothing is marked.
+   */
+  runs(): Promise<SpacesRunsResult | null>
+  /** Cancel one waiting start (`spaces.unqueue`, 2.161.0): only ever the person's press in this page. */
+  unqueue(id: string): Promise<SpacesUnqueueResult>
 }
 
 export function spacesOf(request: Host['request']): Spaces {
   /* The tree and the links as last read, and the news stamp they were read at. Held in memory only, for this page's life. */
   let kept: { stamp: string; tree: ReturnType<typeof spacesTreeResult.parse>; links: ReturnType<typeof spacesLinksResult.parse> } | null = null
+  const changed = <T extends { outcome: string }>(result: T): T => {
+    if (result.outcome === 'changed') kept = null
+    return result
+  }
   return {
     async read(space, stamp) {
       const same = kept !== null && kept.stamp === stamp
@@ -64,11 +83,18 @@ export function spacesOf(request: Host['request']): Spaces {
       kept = { stamp, tree, links }
       return mapOf(tree, links, states)
     },
+    /*
+     * An edit that changed something drops what was kept, so the next read asks for the tree and the links again: the
+     * host's news of it may come late or not at all, and until it came the Map drew the old line or section (0.1.12).
+     */
     async link(call) {
-      return spacesLinkResult.parse(await request('spaces.link', { ...call }))
+      return changed(spacesLinkResult.parse(await request('spaces.link', { ...call })))
     },
     async sections(call) {
-      return spacesSectionsResult.parse(await request('spaces.sections', { ...call }))
+      return changed(spacesSectionsResult.parse(await request('spaces.sections', { ...call })))
+    },
+    async describe(path, summary) {
+      return changed(spacesDescribeResult.parse(await request('spaces.describe', { space: [...path], summary })))
     },
     async open(path) {
       const params = gotoParams(path)
@@ -94,6 +120,17 @@ export function spacesOf(request: Host['request']): Spaces {
         }),
       )
       return new Map(read.filter((one) => one !== null))
+    },
+    async runs() {
+      try {
+        const read = spacesRunsResult.safeParse(await request('spaces.runs', {}))
+        return read.success ? read.data : null
+      } catch {
+        return null
+      }
+    },
+    async unqueue(id) {
+      return spacesUnqueueResult.parse(await request('spaces.unqueue', { id }))
     },
   }
 }

@@ -391,20 +391,25 @@ export const lockedOf = (node: Pick<MapNode, 'state'>, waiting: readonly unknown
 /**
  * What a node's border says (never alone: each has its own sign beside it). `ready`: nothing holds it and nothing runs
  * (its Start shows); `working`: a conversation works there (the border moves, and Stop shows where Map started it);
- * `blocked`: held (its lock shows). A space that needs the person, or is done, keeps the plain border: its badge says
- * "Needs you" or "Done".
+ * `blocked`: held (its lock shows); `you`: the host says the space needs the person's answer (its question sign shows).
+ * `you` wins over every other: a space that needs the person is the one to look at first. A done space keeps the plain
+ * border: its badge says "Done".
  */
-export type NodeTone = 'ready' | 'working' | 'blocked'
+export type NodeTone = 'you' | 'ready' | 'working' | 'blocked'
+
+/** The tones, most pressing first: the order of the legend and of the one button's counts. */
+export const TONES: readonly NodeTone[] = ['you', 'blocked', 'working', 'ready']
 
 export function nodeTone(node: Pick<MapNode, 'state'>, waiting: readonly unknown[]): NodeTone | null {
+  if (node.state === 'you') return 'you'
   if (node.state === 'working') return 'working'
-  if (node.state === 'you' || node.state === 'done') return null
+  if (node.state === 'done') return null
   return lockedOf(node, waiting) ? 'blocked' : 'ready'
 }
 
-/** How many of the sub-spaces shown are blocked, working and ready (`nodeTone`): the button a module too small for the Map shows. */
+/** How many of the sub-spaces shown need the person, are blocked, working and ready (`nodeTone`): the button a module too small for the Map shows. */
 export function tonesOf(nodes: readonly MapNode[], edges: readonly FlowEdge[]): Record<NodeTone, number> {
-  const counts: Record<NodeTone, number> = { blocked: 0, working: 0, ready: 0 }
+  const counts: Record<NodeTone, number> = { you: 0, blocked: 0, working: 0, ready: 0 }
   for (const node of nodes) {
     const tone = nodeTone(node, waitingFor(node, nodes, edges))
     if (tone) counts[tone] += 1
@@ -412,8 +417,12 @@ export function tonesOf(nodes: readonly MapNode[], edges: readonly FlowEdge[]): 
   return counts
 }
 
-/** Those counts in words, most pressing first: "3 blocked, 1 working, 2 ready". */
-export const tonesSaid = (counts: Record<NodeTone, number>): string => `${counts.blocked} blocked, ${counts.working} working, ${counts.ready} ready`
+/** Those counts in words, most pressing first: "1 needs you, 3 blocked, 1 working, 2 ready". */
+export const tonesSaid = (counts: Record<NodeTone, number>): string =>
+  `${counts.you} need${counts.you === 1 ? 's' : ''} you, ${counts.blocked} blocked, ${counts.working} working, ${counts.ready} ready`
+
+/** What a node that needs the person says on its question sign: "Needs your answer", and the host's short why, as text. */
+export const needsSaid = (node: Pick<MapNode, 'why'>): string => (node.why ? `Needs your answer: ${node.why}` : 'Needs your answer')
 
 /**
  * A card's status, as a labelled badge: always a word, never an icon alone. None while a conversation works there:
@@ -454,9 +463,6 @@ export function actionsOf(state: SpaceState, startedHere: boolean, locked = fals
   if (state === 'you') return startedHere ? ['open', 'stop'] : ['open']
   return ['open']
 }
-
-/** Whether a card's first button is drawn as its primary one: not on a space that is done or waits. */
-export const primaryLoud = (state: SpaceState): boolean => state !== 'done' && state !== 'blocked'
 
 /** What each card button is called: its tooltip's word (the button is an icon; its accessible name is `actionSaid`). */
 export const ACTION_LABEL: Record<CardAction, string> = { start: 'Start', stop: 'Stop', open: 'Open' }
@@ -530,9 +536,15 @@ export function subStatesSaid(node: Pick<MapNode, 'children'>): string | null {
     .join(' · ')
 }
 
+/** A kehikko's name as a node shows it: never its key, which means nothing to the person. */
+export const kehikkoName = (kehikko: SpaceKehikko): string => kehikko.name || 'Unnamed kehikko'
+
+/** What a node says of a space the host sent no kehikko for (its chip, and a minimal tile's tooltip). */
+export const NO_KEHIKKO = 'No kehikko'
+
 /** Which kehikko a space uses, in words: its own, or the one above it. */
 export const kehikkoSaid = (kehikko: SpaceKehikko): string =>
-  kehikko.own ? `Its kehikko: ${kehikko.name || kehikko.key}.` : `Its kehikko: ${kehikko.name || kehikko.key}, the one of the space above it.`
+  kehikko.own ? `Its kehikko: ${kehikkoName(kehikko)}.` : `Its kehikko: ${kehikkoName(kehikko)}, the one of the space above it.`
 
 /**
  * A node's whole spoken name: its name, its badge's word, what it waits for (`blockedSaid`, the words its card no

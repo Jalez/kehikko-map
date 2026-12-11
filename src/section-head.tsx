@@ -1,11 +1,13 @@
-import { Columns3, Ellipsis } from 'lucide-react'
+import { Activity, Columns3, Ellipsis, Hourglass } from 'lucide-react'
 import { useRef, useState, type KeyboardEvent } from 'react'
 
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-protocol/client/ui'
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { useActs } from '@/parts'
+import type { MapNode } from '@/map'
+import { TIP, TIP_EDGE, useActs } from '@/parts'
+import { runsUnder, sectionRunsSaid } from '@/runs'
 import { columnSaid, columnTold, moveChoices, nameRefusedSaid, sectionCall, sectionName, type Column } from '@/sections'
 
 /**
@@ -49,9 +51,10 @@ export function SectionHead({ column, className = '' }: { column: Pick<Column, '
                 {columnSaid(section)}
               </h3>
             </TooltipTrigger>
-            <TooltipContent className="max-w-64">{columnSaid(section)}</TooltipContent>
+            <TooltipContent className={TIP} collisionPadding={TIP_EDGE}>{columnSaid(section)}</TooltipContent>
           </Tooltip>
         )}
+        <SectionRuns nodes={column.nodes} />
         <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -104,6 +107,39 @@ export function SectionHead({ column, className = '' }: { column: Pick<Column, '
       </div>
       {editing === 'add' ? <SectionNameInput initial="" label="The new section’s name" onDone={done} /> : null}
     </div>
+  )
+}
+
+/**
+ * How many runs work and wait in a section's sub-spaces, at any depth (`runsUnder`, 2.161.0), in its heading's row so
+ * the column needs no taller head: an icon and a number each, the words ("2 running · 1 waiting") its tooltip and its
+ * accessible name. Nothing when nothing runs or waits there.
+ */
+function SectionRuns({ nodes }: { nodes: readonly MapNode[] }) {
+  const acts = useActs()
+  const count = runsUnder(nodes, acts.runs)
+  const said = sectionRunsSaid(count)
+  if (!said) return null
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span role="img" tabIndex={0} aria-label={said} className="text-muted-foreground focus-visible:ring-ring inline-flex shrink-0 items-center gap-1.5 rounded-sm text-[11px] tabular-nums outline-none focus-visible:ring-2" data-map-section-runs={said}>
+          {count.running ? (
+            <span className="inline-flex items-center gap-0.5">
+              <Activity aria-hidden className="size-3" />
+              {count.running}
+            </span>
+          ) : null}
+          {count.waiting ? (
+            <span className="inline-flex items-center gap-0.5">
+              <Hourglass aria-hidden className="size-3" />
+              {count.waiting}
+            </span>
+          ) : null}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className={TIP} collisionPadding={TIP_EDGE}>{said}</TooltipContent>
+    </Tooltip>
   )
 }
 

@@ -2,7 +2,10 @@ import { useMemo, useState } from 'react'
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { edgeSaid, flowOrder, neighboursOf, nodeSaid, nodeTone, subStatesSaid, waitingFor, type FlowEdge, type MapNode } from '@/map'
-import { EdgeMenuItems, EdgeTagWords, HeldChips, LINKED_CLASS, LinkedMark, NodeButtons, NodeMenuItems, StateBadge, stillMotion, toneClass, useActs } from '@/parts'
+import { NoSummary, NodeMenuContent } from '@/node-menu'
+import type { Page } from '@/tiles'
+import { runsSaid } from '@/runs'
+import { EdgeMenuItems, EdgeTagWords, HeldChips, KehikkoChip, LINKED_CLASS, LinkedMark, NodeButtons, QueuedMark, StateBadge, stillMotion, toneClass, useActs } from '@/parts'
 import { AddSection, SectionHead } from '@/section-head'
 import { columnSaid, columnsOf } from '@/sections'
 
@@ -55,6 +58,9 @@ function ListItem({ node, nodes, edges, siblings }: { node: MapNode; nodes: read
   const tone = nodeTone(node, waiting)
   const under = subStatesSaid(node)
   const [open, setOpen] = useState(false)
+  const [start, setStart] = useState<Page | null>(null)
+  const acts = useActs()
+  const ran = runsSaid(acts.runs.get(node.key), acts.names, Date.now())
   return (
     <div
       className={`${node.linked ? LINKED_CLASS : 'bg-card text-card-foreground'} relative flex min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5 text-xs ${node.linked ? 'pr-7' : ''} ${toneClass(tone, stillMotion())}`}
@@ -64,12 +70,18 @@ function ListItem({ node, nodes, edges, siblings }: { node: MapNode; nodes: read
       data-map-linked-node={node.linked ? '' : undefined}
     >
       <LinkedMark node={node} className="absolute top-1.5 right-1.5 size-5 p-1" />
-      <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenu
+        open={open}
+        onOpenChange={(now) => {
+          if (now) setStart(null)
+          setOpen(now)
+        }}
+      >
         <DropdownMenuTrigger asChild>
           <button
             type="button"
             className="focus-visible:ring-ring flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-sm text-left outline-none focus-visible:ring-2"
-            aria-label={`${nodeSaid(node, waiting)}. Opens its menu.`}
+            aria-label={`${[nodeSaid(node, waiting), ...ran].join('. ')}. Opens its menu.`}
             data-map-open-menu={node.key}
           >
             <span className="min-w-0 grow basis-auto break-words text-sm font-medium" data-map-name>
@@ -83,10 +95,20 @@ function ListItem({ node, nodes, edges, siblings }: { node: MapNode; nodes: read
             <StateBadge node={node} waiting={waiting} />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" data-map-node-menu={node.key}>
-          <NodeMenuItems node={node} siblings={siblings} waiting={waiting} />
-        </DropdownMenuContent>
+        <NodeMenuContent node={node} siblings={siblings} waiting={waiting} start={start} onClose={() => setOpen(false)} />
       </DropdownMenu>
+      {node.summary ? null : (
+        <NoSummary
+          node={node}
+          size={12}
+          onPress={() => {
+            setStart('summary')
+            setOpen(true)
+          }}
+        />
+      )}
+      <KehikkoChip node={node} />
+      <QueuedMark node={node} />
       {lines.length ? (
         <ul className="flex min-w-0 flex-col items-start gap-0.5" aria-label={`Links of ${node.name}`}>
           {lines.map((edge) => (

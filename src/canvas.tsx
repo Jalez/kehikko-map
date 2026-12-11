@@ -14,15 +14,18 @@ import {
   type NodeProps,
   type NodeTypes,
 } from '@xyflow/react'
-import { Info, X } from 'lucide-react'
+import { Hourglass, Info, PenLine, X } from 'lucide-react'
 import { createContext, memo, useContext, useId, useMemo, useState, type ReactNode } from 'react'
 
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-protocol/client/ui'
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { COLUMNS, LEGIBLE_ZOOM, SIZE, TEXT, columnAt, type Direction, type Fit, type Point, type Step } from '@/layout'
-import { connectChoices, edgeFlow, edgeMark, edgeTold, nodeSaid, nodeTone, subStatesSaid, waitingFor, type EdgeFlow, type FlowEdge, type MapNode } from '@/map'
-import { EdgeMenuItems, HeldChips, HeldCount, LINKED_CLASS, LinkedMark, MARK_ICON, NodeButtons, NodeMenuItems, StateBadge, stillMotion, toneClass, useActs } from '@/parts'
+import { NO_KEHIKKO, connectChoices, edgeFlow, edgeMark, edgeTold, nodeSaid, nodeTone, subStatesSaid, waitingFor, type EdgeFlow, type FlowEdge, type MapNode } from '@/map'
+import { NO_SUMMARY_SAID, NoSummary, NodeMenuContent } from '@/node-menu'
+import type { Page } from '@/tiles'
+import { runsSaid } from '@/runs'
+import { EdgeMenuItems, HeldChips, HeldCount, KehikkoChip, LINKED_CLASS, LinkedMark, MARK_ICON, NodeButtons, QueuedMark, StateBadge, StateIcon, TIP, TIP_EDGE, stillMotion, toneClass, useActs } from '@/parts'
 import { AddSection, SectionHead } from '@/section-head'
 import { sectionCall, type Column } from '@/sections'
 
@@ -118,7 +121,7 @@ export function FlowCanvas({
     () =>
       layout.columns.flatMap((column) =>
         columns?.find((one) => one.key === column.key)?.nodes.length === 0
-          ? [{ id: `hint:${column.key}`, type: 'hint' as const, position: { x: column.x, y: COLUMNS[step].head }, width: column.width, height: size.height, draggable: false, connectable: false, selectable: false, focusable: false, data: { column: column.key, step } }]
+          ? [{ id: `hint:${column.key}`, type: 'hint' as const, position: { x: column.x, y: column.y + COLUMNS[step].head }, width: column.width, height: size.height, draggable: false, connectable: false, selectable: false, focusable: false, data: { column: column.key, step } }]
           : [],
       ),
     [layout, columns, step, size],
@@ -152,7 +155,7 @@ export function FlowCanvas({
   const onNodeDragStop = (_event: unknown, flowNode: SpaceFlowNode | HintFlowNode) => {
     setDragged(null)
     if (flowNode.type !== 'space') return
-    const column = columns && columnAt(layout.columns, flowNode.position.x + size.width / 2)
+    const column = columns && columnAt(layout.columns, flowNode.position.x + size.width / 2, flowNode.position.y + size.height / 2)
     const section = column ? (columns.find((one) => one.key === column)?.section?.id ?? null) : undefined
     if (section !== undefined && section !== flowNode.data.node.section) acts.section(sectionCall.place(flowNode.data.node, section))
   }
@@ -216,7 +219,7 @@ export function FlowCanvas({
               {layout.columns.map((column) => {
                 const one = columns.find((each) => each.key === column.key)!
                 return (
-                  <div key={column.key} className="pointer-events-auto absolute" style={{ transform: `translate(${column.x}px, 0px)`, width: column.width }} data-map-column={column.key}>
+                  <div key={column.key} className="pointer-events-auto absolute" style={{ transform: `translate(${column.x}px, ${column.y}px)`, width: column.width }} data-map-column={column.key}>
                     <SectionHead column={one} />
                   </div>
                 )
@@ -277,7 +280,9 @@ function Controls({ adding, legend }: { adding: boolean; legend: { shown: boolea
               <Info aria-hidden className="size-3.5" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent side="bottom">{said}</TooltipContent>
+          <TooltipContent side="bottom" className={TIP} collisionPadding={TIP_EDGE}>
+            {said}
+          </TooltipContent>
         </Tooltip>
       ) : null}
       {adding ? <AddSection icon /> : null}
@@ -288,10 +293,15 @@ function Controls({ adding, legend }: { adding: boolean; legend: { shown: boolea
 /**
  * A sub-space on the canvas, its border in its tone (`nodeTone`), as much of it as its step shows (`Step`):
  * - full: its name (at most two lines) and its summary (one quiet line) — the button that opens its menu, or goes into
- *   it on a double click — how its sub-spaces stand, what it holds (one row), and one footer row: its badge, its lock
- *   or Start or Stop, and its kehikko chip;
- * - compact: its name (one line), what it holds as a count, and its lock or Start or Stop;
- * - minimal: a tile with its initial; its whole sentence is its tooltip.
+ *   it on a double click — its kehikko chip (`KehikkoChip`), how its sub-spaces stand, what it holds (one row), and one
+ *   footer row: its badge and its lock or Start or Stop;
+ * - compact: its name and its summary (one line each), then one row: its kehikko chip, what it holds as a count, and
+ *   its lock or Start or Stop;
+ * A space with no summary says "No summary" in its place, muted and italic: a press that opens its menu at the Summary
+ * editor. A minimal tile has no room for it: a small pen beside its state's icon, and the tooltip says it.
+ * - minimal: a small tile with its state's icon and its name, two lines at most, then cut; its whole sentence (name,
+ *   summary, state, its kehikko's name, or that it has none) is its tooltip. Never an initial alone: up to 0.1.10 it
+ *   was, and a letter told nobody anything.
  * Whatever is cut is whole in the tooltip of the name. Never what it waits for in words: its lines draw that and its
  * lock's tooltip says it. Fixed in size, so the layout needs no measuring; its type is `TEXT`'s, so `fitOf` keeps it at
  * least `TEXT_FLOOR` on screen. Its accessible name is whole at every step (`nodeSaid`).
@@ -299,19 +309,26 @@ function Controls({ adding, legend }: { adding: boolean; legend: { shown: boolea
 const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowNode>) {
   const acts = useActs()
   const [open, setOpen] = useState(false)
+  /* The page the menu opens at: its tiles, or the Summary editor when "No summary" was pressed. */
+  const [start, setStart] = useState<Page | null>(null)
   const [tip, setTip] = useState(false)
   const { node, waiting, siblings, direction, step } = data
   const under = subStatesSaid(node)
   const across = direction === 'LR'
   const tone = nodeTone(node, waiting)
-  const said = nodeSaid(node, waiting)
+  /* Which conversation works in it and since when, and each start of it that waits (`runsSaid`): tooltip words only. */
+  const runs = acts.runs.get(node.key)
+  const ran = runsSaid(runs, acts.names, Date.now())
+  const said = [nodeSaid(node, waiting), ...ran].join('. ')
+  /* A minimal tile has no room for a summary, a kehikko chip or a queued mark: its sentence says what it lacks of them. */
+  const minimalSaid = [said, node.summary ? '' : NO_SUMMARY_SAID, node.kehikko ? '' : NO_KEHIKKO].filter(Boolean).join('. ')
   const text = TEXT[step]
   const trigger = (
     <button
       type="button"
-      className={`nodrag nopan focus-visible:ring-ring flex min-w-0 rounded-sm text-left outline-none focus-visible:ring-2 ${step === 'minimal' ? 'size-full items-center justify-center font-medium' : `w-full flex-col items-start ${node.linked ? 'pr-4' : ''}`}`}
+      className={`nodrag nopan focus-visible:ring-ring flex min-w-0 rounded-sm text-left outline-none focus-visible:ring-2 ${step === 'minimal' ? 'size-full items-center gap-1 px-1 font-medium' : `w-full flex-col items-start ${node.linked ? 'pr-4' : ''}`}`}
       style={step === 'minimal' ? { fontSize: text.name } : undefined}
-      aria-label={`${said}. Opens its menu${node.children.length ? '; a double click shows its sub-spaces' : ''}.`}
+      aria-label={`${step === 'minimal' ? minimalSaid : said}. Opens its menu${node.children.length ? '; a double click shows its sub-spaces' : ''}.`}
       data-map-open-menu={node.key}
       /* A press opens the menu on click, not on pointer down, so a double click can go into the space instead. */
       onPointerDown={(event) => event.preventDefault()}
@@ -319,19 +336,27 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
         if (event.detail === 2 && node.children.length) {
           setOpen(false)
           acts.into(node)
-        } else setOpen(true)
+        } else {
+          setStart(null)
+          setOpen(true)
+        }
       }}
     >
       {step === 'minimal' ? (
-        <span aria-hidden data-map-initial>
-          {initialOf(node.name)}
-        </span>
+        <>
+          <StateIcon node={node} waiting={waiting} />
+          {node.summary ? null : <PenLine aria-hidden className="text-muted-foreground -ml-0.5 size-2.5 shrink-0" data-map-no-summary-mark={node.key} />}
+          {runs?.waiting.length ? <Hourglass aria-hidden className="text-muted-foreground -ml-0.5 size-2.5 shrink-0" data-map-queued-mark={node.key} /> : null}
+          <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]" style={{ lineHeight: 1.15 }} data-map-name>
+            {node.name}
+          </span>
+        </>
       ) : (
         <>
           <span className={`w-full font-medium [overflow-wrap:anywhere] ${step === 'compact' ? 'truncate' : 'line-clamp-2'}`} style={{ fontSize: text.name, lineHeight: 1.25 }} data-map-name>
             {node.name}
           </span>
-          {step === 'full' && node.summary ? (
+          {node.summary ? (
             <span className="text-muted-foreground w-full truncate" style={{ fontSize: text.small, lineHeight: 1.25 }} data-map-summary={node.key}>
               {node.summary}
             </span>
@@ -340,8 +365,13 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
       )}
     </button>
   )
-  /* The tooltip of the name: at minimal the whole sentence; otherwise the name and summary, which the node may cut. */
-  const tipSaid = step === 'minimal' ? said : node.summary ? `${node.name}: ${node.summary}` : node.name
+  /* The tooltip of the name: at minimal the whole sentence (its kehikko's name among it) and what it lacks; otherwise the name and summary, which the node may cut. */
+  const tipSaid = step === 'minimal' ? minimalSaid : [node.summary ? `${node.name}: ${node.summary}` : node.name, ...ran].join('. ')
+  /* "No summary": a press opens the menu at its Summary editor. */
+  const describe = () => {
+    setStart('summary')
+    setOpen(true)
+  }
   return (
     /* `pointer-events-auto`: React Flow gives a node that is neither selectable nor draggable none, which left its
        buttons and menu unpressable with a pointer (the shots found it; a test DOM does no hit-testing). */
@@ -356,19 +386,28 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
       <Handle type="target" position={across ? Position.Left : Position.Top} className={step === 'minimal' ? SMALL_HANDLE : HANDLE} />
       {/* A linked space's marker: in its top corner at every step, the one marker that never drops (`LinkedMark`). */}
       <LinkedMark node={node} className={step === 'minimal' ? 'absolute -top-2 -right-2 z-10 size-4 p-0.5' : 'absolute top-1 right-1 z-10 size-4 p-0.5'} />
-      <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
+      <DropdownMenu
+        open={open}
+        onOpenChange={(now) => {
+          /* Opened from its name (a press or the keyboard): its tiles. Only "No summary" opens the editor. */
+          if (now) setStart(null)
+          setOpen(now)
+        }}
+        modal={false}
+      >
         <Tooltip open={!open && tip} onOpenChange={setTip}>
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
           </TooltipTrigger>
-          <TooltipContent className="max-w-64" data-map-node-tip={node.key}>
+          <TooltipContent className={TIP} collisionPadding={TIP_EDGE} data-map-node-tip={node.key}>
             {tipSaid}
           </TooltipContent>
         </Tooltip>
-        <DropdownMenuContent align="start" data-map-node-menu={node.key}>
-          <NodeMenuItems node={node} siblings={siblings} waiting={waiting} />
-        </DropdownMenuContent>
+        <NodeMenuContent node={node} siblings={siblings} waiting={waiting} start={start} onClose={() => setOpen(false)} />
       </DropdownMenu>
+      {step !== 'minimal' && !node.summary ? <NoSummary node={node} onPress={describe} size={text.small} /> : null}
+      {step === 'full' ? <KehikkoChip node={node} /> : null}
+      {step === 'full' ? <QueuedMark node={node} /> : null}
       {step === 'full' && under ? (
         <p className="text-muted-foreground truncate leading-tight" title={`Sub-spaces: ${under}`} data-map-under={node.key}>
           {under}
@@ -382,10 +421,14 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
         </div>
       ) : null}
       {step === 'compact' ? (
-        <div className="flex min-w-0 items-center justify-between gap-1">
+        /* No room for a line of its own (`SIZE`): the kehikko chip leads the bottom row, and is what gives way. */
+        /* As tall as a button with none in it, so the row stands at the same height on every node. */
+        <div className="mt-auto flex min-h-6 min-w-0 items-center gap-1">
+          <KehikkoChip node={node} />
           <HeldCount node={node} />
-          <div className="ml-auto">
-            <NodeButtons node={node} waiting={waiting} compact />
+          <QueuedMark node={node} short />
+          <div className="ml-auto shrink-0">
+            <NodeButtons node={node} waiting={waiting} />
           </div>
         </div>
       ) : null}
@@ -397,12 +440,9 @@ const SpaceNodeView = memo(function SpaceNodeView({ data }: NodeProps<SpaceFlowN
 /** A node's box at each step: a card with room inside at full and compact, a small tile with a thicker border at minimal. */
 const STEP_CLASS: Record<Step, string> = {
   full: 'flex-col gap-1 overflow-hidden rounded-md border px-2.5 py-2',
-  compact: 'flex-col justify-between gap-0.5 overflow-hidden rounded-md border px-2 py-1',
-  minimal: 'items-center justify-center rounded-sm border-2',
+  compact: 'flex-col overflow-hidden rounded-md border px-2 py-0.5',
+  minimal: 'items-center overflow-hidden rounded-sm border-2',
 }
-
-/** A space's initial on a minimal tile: its name's first letter or digit, upper case. */
-export const initialOf = (name: string): string => (name.match(/[\p{L}\p{N}]/u)?.[0] ?? '·').toLocaleUpperCase()
 
 /**
  * A handle: a small dot on the node's edge, with a 24-pixel area around it to grab (WCAG 2.2, 2.5.8 Target Size), which
@@ -489,7 +529,7 @@ const LinkEdgeView = memo(function LinkEdgeView({ id, data }: EdgeProps<LinkFlow
                   </button>
                 </DropdownMenuTrigger>
               </TooltipTrigger>
-              <TooltipContent className="max-w-64" data-map-edge-tip={edge.key}>
+              <TooltipContent className={TIP} collisionPadding={TIP_EDGE} data-map-edge-tip={edge.key}>
                 {told}
               </TooltipContent>
             </Tooltip>

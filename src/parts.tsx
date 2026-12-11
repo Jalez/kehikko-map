@@ -17,10 +17,12 @@ import {
   GitPullRequest,
   GitPullRequestClosed,
   GitPullRequestDraft,
+  Hourglass,
   LayoutGrid,
   Link2,
   LoaderCircle,
   Lock,
+  MessageCircleQuestion,
   MessageSquareWarning,
   Play,
   Square,
@@ -29,38 +31,32 @@ import {
 } from 'lucide-react'
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
 
-import type { SpaceSection, SpaceState, TrackerRow } from 'kehikot-module-protocol'
+import type { SpaceSection, SpaceState, SpaceWaiting, TrackerRow } from 'kehikot-module-protocol'
 
-import { placeChoices, sectionCall, type SectionCall } from '@/sections'
+import { ordinal, queuedMark, waitingSaid, type NodeRuns } from '@/runs'
+import type { SectionCall } from '@/sections'
 import { countSaid, heldOf, heldSaid, moreSaid, numberOf, restSaid, standingOf, type Pipeline, type Review } from '@/held'
 
 import { Badge, Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-protocol/client/ui'
 
-import {
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-} from '@/components/ui/dropdown-menu'
+import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import {
   ACTION_LABEL,
   actSaid,
   actionSaid,
   actionsOf,
   actsOn,
-  addCall,
   badgeOf,
   edgeAbout,
   edgeSaid,
   edgeTags,
+  kehikkoName,
   kehikkoSaid,
   linkCall,
   linkedSaid,
+  NO_KEHIKKO,
   lockedOf,
-  primaryLoud,
-  subSpacesSaid,
+  needsSaid,
   TAG_SAID,
   type BadgeTone,
   type CardAction,
@@ -97,6 +93,14 @@ export interface MapActs {
   /** The space shown, by path ([] is Root), and its sections in order: the Map's columns. */
   at: readonly string[]
   sections: readonly SpaceSection[]
+  /** The lines drawn on the Map shown: a node's menu offers what can be done to its own. */
+  edges: readonly FlowEdge[]
+  /** One `spaces.describe` call: the person's new summary of a space. */
+  describe(node: MapNode, summary: string): void
+  /** Each space's own runs, at work and waiting, by node key (`spaces.runs`, `runsByKey`); empty until read, and from an older host. */
+  runs: ReadonlyMap<string, NodeRuns>
+  /** One `spaces.unqueue` call: the person's cancel of a start waiting to work in a space. */
+  unqueue(node: MapNode, wait: SpaceWaiting): void
 }
 
 export const Acts = createContext<MapActs | null>(null)
@@ -137,7 +141,7 @@ function HeldRow({ said, className, children, ...data }: { said: string; classNa
           {children}
         </span>
       </TooltipTrigger>
-      <TooltipContent className="max-w-64">{said}</TooltipContent>
+      <TooltipContent className={TIP} collisionPadding={TIP_EDGE}>{said}</TooltipContent>
     </Tooltip>
   )
 }
@@ -230,14 +234,52 @@ export function StateBadge({ node, waiting }: { node: MapNode; waiting: readonly
   )
 }
 
+/**
+ * A node's state as its icon alone, where its badge has no room (a minimal tile): the badge's icon, Activity where work
+ * goes on. Never alone: the tile's name, border and spoken name say the state too, and its word is in the tooltip.
+ */
+export function StateIcon({ node, waiting }: { node: MapNode; waiting: readonly MapNode[] }) {
+  const shown: SpaceState = node.state !== 'working' && badgeOf(node, waiting).label === 'Blocked' ? 'blocked' : node.state
+  const Icon = ICONS[shown]
+  return <Icon aria-hidden className="text-muted-foreground size-3 shrink-0" data-map-state-icon={shown} />
+}
+
+/**
+ * "Queued · 2nd" on a space whose start waits (`queuedMark`, 2.161.0): an outlined badge with an hourglass, never a
+ * colour alone; its tooltip says each waiting start's title, its place in whose queue, and why it waits (`waitingSaid`).
+ * Focusable, so the keyboard reaches what it says. Nothing where nothing waits. Cancel is in the node's menu.
+ */
+export function QueuedMark({ node, short = false }: { node: MapNode; short?: boolean }) {
+  const acts = useActs()
+  const runs = acts.runs.get(node.key)
+  const mark = queuedMark(runs)
+  if (!mark || !runs) return null
+  const said = runs.waiting.map((wait) => waitingSaid(wait, acts.names)).join('. ')
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Badge variant="outline" tabIndex={0} aria-label={`${mark}. ${said}`} className={`text-muted-foreground focus-visible:ring-ring w-fit max-w-full min-w-0 ${short ? 'shrink-0' : 'shrink'} text-[length:inherit] outline-none focus-visible:ring-2`} data-map-queued={node.key}>
+          <Hourglass aria-hidden />
+          {/* `short`: a compact node's crowded row has room for "2nd"; the whole mark stays its label and tooltip. */}
+          <span className="truncate">{short ? ordinal(runs.waiting[0]!.place) : mark}</span>
+        </Badge>
+      </TooltipTrigger>
+      <TooltipContent className={TIP} collisionPadding={TIP_EDGE} data-map-queued-tip={node.key}>
+        {said}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 /** Whether the person asked for less motion: then nothing moves (a working border stands still, a cleared line has no stream). */
 export const stillMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
  * A node's border classes for its tone (`nodeTone`), in the theme's tokens: green ready, blue working (with a sweep
- * running round it, `map-sweep` in index.css, unless `still`), red blocked; plain otherwise.
+ * running round it, `map-sweep` in index.css, unless `still`), red blocked, yellow needs you; plain otherwise.
  */
 export function toneClass(tone: NodeTone | null, still: boolean): string {
+  if (tone === 'you') return 'border-warning'
   if (tone === 'ready') return 'border-success'
   if (tone === 'blocked') return 'border-destructive'
   if (tone === 'working') return still ? 'border-info' : 'border-info map-sweep'
@@ -284,43 +326,74 @@ export function LinkedMark({ node, className = '' }: { node: MapNode; className?
 const ACTION_ICON: Record<Exclude<CardAction, 'open'>, LucideIcon> = { start: Play, stop: Square }
 
 /**
- * A node's buttons, as icons with a tooltip each (their accessible name is the whole `actionSaid`): Start where nothing
- * runs and nothing holds it, Stop where work Map started runs, Open always. A held node (`lockedOf`) shows a lock in
- * Start's place, whose tooltip says what it waits for (`blockedSaid`). A compact node shows no Open: its menu has it.
+ * A tooltip that fits any module, 80 pixels wide included: never wider than the window, its words wrapping, kept
+ * `TIP_EDGE` pixels off the window's edges (`collisionPadding`). The shots fail on a tooltip past an edge.
  */
-export function NodeButtons({ node, waiting, compact = false }: { node: MapNode; waiting: readonly MapNode[]; compact?: boolean }) {
+export const TIP = 'max-w-[min(16rem,calc(100vw-0.5rem))] break-words'
+export const TIP_EDGE = 4
+
+/**
+ * The one look of a node's controls — lock, Start, Stop and the kehikko chip — so they cannot drift apart: muted icons
+ * on the node itself, no fill and no border; a press or focus shows only a faint accent behind it and the focus ring.
+ * `CONTROL` is the box (24 px square; the chip widens it to its name), `CONTROL_ICON` the icon in it. Pass `CONTROL`
+ * last to a shadcn `Button` (ghost), so its own sizes and colours give way.
+ */
+export const CONTROL =
+  'nodrag nopan text-muted-foreground hover:text-muted-foreground hover:bg-accent/50 dark:hover:bg-accent/50 focus-visible:ring-ring inline-flex size-6 shrink-0 items-center justify-center gap-1 rounded-md border-0 bg-transparent p-0 font-normal shadow-none outline-none focus-visible:ring-2'
+export const CONTROL_ICON = 'size-3.5 shrink-0'
+
+/**
+ * A node's buttons, as icons with a tooltip each (their accessible name is the whole `actionSaid`): Start where nothing
+ * runs and nothing holds it, Stop where work Map started runs. A held node (`lockedOf`) shows a lock in
+ * Start's place, whose tooltip says what it waits for (`blockedSaid`). A node that needs the person shows a question
+ * sign first, whose tooltip says so (`needsSaid`) and whose press goes to the space, where its conversation asks (the
+ * same `view.goto` as Open). No Open: the kehikko chip (`KehikkoChip`) and the menu have it.
+ */
+export function NodeButtons({ node, waiting }: { node: MapNode; waiting: readonly MapNode[] }) {
   const acts = useActs()
   const locked = lockedOf(node, waiting)
-  const actions = actionsOf(node.state, acts.started(node), locked).filter((action) => !compact || action !== 'open')
+  const actions = actionsOf(node.state, acts.started(node), locked).filter((action) => action !== 'open')
   const held = badgeOf(node, waiting).title
+  const needs = needsSaid(node)
   return (
     /* One row, never wrapped: the chip, last, is what gives way (cut, whole in its tooltip). */
     <div className="flex min-w-0 flex-1 items-center gap-1">
+      {node.state === 'you' ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" className={CONTROL} aria-label={`${needs}. Goes to ${node.name}.`} data-map-needs={node.key} onClick={() => acts.action(node, 'open')}>
+              <MessageCircleQuestion aria-hidden className={CONTROL_ICON} />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent className={TIP} collisionPadding={TIP_EDGE} data-map-needs-tip={node.key}>
+            {needs}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
       {locked ? (
         <Tooltip>
           <TooltipTrigger asChild>
-            <span role="img" tabIndex={0} aria-label={held} className="nodrag nopan text-muted-foreground focus-visible:ring-ring inline-flex size-6 items-center justify-center rounded-md border outline-none focus-visible:ring-2" data-map-lock={node.key}>
-              <Lock aria-hidden className="size-3.5" />
+            <span role="img" tabIndex={0} aria-label={held} className={CONTROL} data-map-lock={node.key}>
+              <Lock aria-hidden className={CONTROL_ICON} />
             </span>
           </TooltipTrigger>
-          <TooltipContent className="max-w-64">{held}</TooltipContent>
+          <TooltipContent className={TIP} collisionPadding={TIP_EDGE}>{held}</TooltipContent>
         </Tooltip>
       ) : null}
-      {actions.map((action, index) => {
-        if (action === 'open') return <KehikkoChip key={action} node={node} />
+      {actions.map((action) => {
         const Icon = ACTION_ICON[action]
         return (
           <Tooltip key={action}>
             <TooltipTrigger asChild>
               <Button
                 size="icon"
-                variant={index === 0 && primaryLoud(node.state) ? 'default' : 'outline'}
-                className="nodrag nopan size-6"
+                variant="ghost"
+                className={CONTROL}
                 aria-label={actionSaid(action, node.name)}
                 data-map-action={action}
                 onClick={() => acts.action(node, action)}
               >
-                <Icon aria-hidden className="size-3.5" />
+                <Icon aria-hidden className={CONTROL_ICON} />
               </Button>
             </TooltipTrigger>
             <TooltipContent>{ACTION_LABEL[action]}</TooltipContent>
@@ -332,102 +405,39 @@ export function NodeButtons({ node, waiting, compact = false }: { node: MapNode;
 }
 
 /**
- * Open, as the kehikko the space works in: a quiet chip with the kehikko's icon and name (cut to fit; whole in its
- * tooltip, which also says when it is the kehikko of the space above). A press goes there (`view.goto`, the same Open
- * as the menu's). "Open" where the host sent no kehikko for the space.
+ * The kehikko the space works in, under its summary (0.1.14): a small chip with the kehikko's icon and name ("Unnamed
+ * kehikko" for one with none; cut to fit, whole in its tooltip, which also says when it is the kehikko of the space
+ * above). A press opens the space on it: Open, the same `view.goto` as the menu's. A space the host sent no kehikko for
+ * says "No kehikko", muted and italic; a press still goes to the space, wherever the host opens it.
  */
-function KehikkoChip({ node }: { node: MapNode }) {
+export function KehikkoChip({ node }: { node: MapNode }) {
   const acts = useActs()
-  const name = node.kehikko ? node.kehikko.name || node.kehikko.key : null
-  const said = actionSaid('open', node.name)
+  const said = node.kehikko ? kehikkoSaid(node.kehikko) : `${NO_KEHIKKO} yet.`
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
           size="sm"
           variant="ghost"
-          className="nodrag nopan text-muted-foreground h-6 max-w-full min-w-0 shrink gap-1 px-1.5 text-[length:inherit] font-normal"
-          aria-label={node.kehikko ? `${said}. ${kehikkoSaid(node.kehikko)}` : said}
+          className={`${CONTROL} -ml-1 h-[1.25em] w-auto max-w-full min-w-0 shrink justify-start self-start px-1 text-[length:inherit] has-[>svg]:px-1 ${node.kehikko ? '' : 'italic'}`}
+          aria-label={`${actionSaid('open', node.name)}. ${said}`}
           data-map-action="open"
           data-map-kehikko={node.kehikko?.key ?? ''}
           onClick={() => acts.action(node, 'open')}
         >
-          <LayoutGrid aria-hidden className="size-3.5 shrink-0" />
-          <span className="truncate">{name ?? ACTION_LABEL.open}</span>
+          <LayoutGrid aria-hidden className="size-3 shrink-0" />
+          <span className="truncate">{node.kehikko ? kehikkoName(node.kehikko) : NO_KEHIKKO}</span>
         </Button>
       </TooltipTrigger>
-      <TooltipContent className="max-w-64">{node.kehikko ? kehikkoSaid(node.kehikko) : said}</TooltipContent>
+      <TooltipContent className={TIP} collisionPadding={TIP_EDGE} data-map-kehikko-tip={node.key}>
+        {said}
+      </TooltipContent>
     </Tooltip>
   )
 }
 
 /** The icon at a line's middle for what it marks (`edgeMark`): an agent's link to keep, a space let start early. */
 export const MARK_ICON: Partial<Record<EdgeTag, LucideIcon>> = { agent: Bot, early: GitBranch }
-
-/**
- * A node's menu: its actions, going into it, linking it to a sibling, and moving it to another section — the
- * keyboard's and a single pointer's way to do what the canvas does by dragging (WCAG 2.2, 2.5.7 Dragging Movements).
- */
-export function NodeMenuItems({ node, siblings, waiting }: { node: MapNode; siblings: readonly MapNode[]; waiting: readonly MapNode[] }) {
-  const acts = useActs()
-  /* Links and sections are among a space's own sub-spaces: a linked one (`linked`) has its links and section at its home. */
-  const others = node.linked ? [] : siblings.filter((one) => one.key !== node.key && !one.linked)
-  const places = node.linked ? [] : placeChoices(node, acts.sections)
-  return (
-    <>
-      <DropdownMenuLabel className="max-w-64 truncate">{node.name}</DropdownMenuLabel>
-      {actionsOf(node.state, acts.started(node), lockedOf(node, waiting)).map((action) => (
-        <DropdownMenuItem key={action} data-map-menu-action={action} onSelect={() => acts.action(node, action)}>
-          {actionSaid(action, node.name)}
-        </DropdownMenuItem>
-      ))}
-      {node.children.length ? (
-        <DropdownMenuItem data-map-into={node.key} onSelect={() => acts.into(node)}>
-          Show its {subSpacesSaid(node)}
-        </DropdownMenuItem>
-      ) : null}
-      {others.length ? (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger data-map-link-sub="blocks">{node.name} waits for…</DropdownMenuSubTrigger>
-            <DropdownMenuSubContent>
-              {others.map((other) => (
-                <DropdownMenuItem key={other.key} onSelect={() => link(acts, addCall(other, node, 'blocks'))}>
-                  {other.name}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger data-map-link-sub="shares">Shares work with…</DropdownMenuSubTrigger>
-            <DropdownMenuSubContent>
-              {others.map((other) => (
-                <DropdownMenuItem key={other.key} onSelect={() => link(acts, addCall(node, other, 'shares'))}>
-                  {other.name}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-        </>
-      ) : null}
-      {places.length ? (
-        <>
-          <DropdownMenuSeparator />
-          {places.map((place) => (
-            <DropdownMenuItem key={place.section ?? ''} data-map-place={place.section ?? ''} onSelect={() => acts.section(sectionCall.place(node, place.section))}>
-              {place.said}
-            </DropdownMenuItem>
-          ))}
-        </>
-      ) : null}
-    </>
-  )
-}
-
-const link = (acts: MapActs, call: LinkCall | null) => {
-  if (call) acts.link(call)
-}
 
 /** The word of each tag a line carries, as small outlined words beside it in the list view: never a colour alone. */
 export function EdgeTagWords({ edge }: { edge: FlowEdge }) {
