@@ -1285,12 +1285,15 @@ describe('no blank Map, and the rest', () => {
     }
   })
 
-  test('alone, the page draws its own header; hosted, the host does', async () => {
+  test('alone, or on a host that draws no header, the page draws its own header; else the host does', async () => {
     render(<Screen host={host({ where: 'unhosted' })} spaces={fake()} />)
-    expect(screen.getByRole('button', { name: /View/ })).toBeDefined()
+    expect(screen.getByRole('button', { name: /^Menu/ })).toBeDefined()
     cleanup()
-    render(<Screen host={host()} spaces={fake()} />)
-    expect(screen.queryByRole('button', { name: /View/ })).toBeNull()
+    render(<Screen host={host({ drawsHeader: false })} spaces={fake()} />)
+    expect(screen.getByRole('button', { name: /^Menu/ })).toBeDefined()
+    cleanup()
+    render(<Screen host={host({ drawsHeader: true })} spaces={fake()} />)
+    expect(screen.queryByRole('button', { name: /^Menu/ })).toBeNull()
     await act(async () => {})
   })
 })
