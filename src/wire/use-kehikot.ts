@@ -12,7 +12,8 @@ import { ID } from '../../manifest.ts'
  * in, and the stamp that moves when the spaces' map may have changed (`CONTENT_SPACES`). A plain object, so a screen
  * renders in a test without a host.
  */
-export interface Host extends Pick<ProtocolHost, 'where' | 'project' | 'projectPath' | 'theme' | 'header' | 'request'> {
+export interface Host extends Partial<Pick<ProtocolHost, 'drawsHeader' | 'headerPressed'>>,
+    Pick<ProtocolHost, 'where' | 'project' | 'projectPath' | 'theme' | 'header' | 'request'> {
   /** The space the canvas stands in, by its path of ids; null at Root ("All spaces", or no space open). */
   space: string[] | null
   /** Moves when, and only when, what `spaces.*` answer may have changed. */

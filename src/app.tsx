@@ -6,7 +6,7 @@ import { Cover, coverFor, useServerStanding } from 'kehikot-module-protocol/clie
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from 'kehikot-module-protocol/client/ui'
 
 import { BAND, FLOW_STROKE, FlowCanvas, dashOf } from '@/canvas'
-import { HeaderMenus } from '@/components/header-menus'
+import { HeaderFallback, headerFallbackShows } from 'kehikot-module-protocol/client/header-fallback'
 import { headerItems, placePressed, pressed, type Place, type Showing, type View } from '@/header'
 import { fitOf, type Area } from '@/layout'
 import { ListView } from '@/list-view'
@@ -129,10 +129,10 @@ export function Screen({
 
   return (
     <div className="flex h-full min-w-0 flex-col text-sm" data-map-page>
-      {host.where === 'unhosted' ? (
+      {headerFallbackShows(host, { whileListening: false }) ? (
         <header className="flex min-h-9 shrink-0 items-center gap-2 border-b px-2">
           <span className="text-xs font-medium">Map</span>
-          <HeaderMenus items={items} onPress={onPress} />
+          <HeaderFallback host={host} items={items} onPress={onPress} align="left" className="relative shrink-0" />
         </header>
       ) : null}
       {/* No frame around the Map: the flow fills the module edge to edge; only the list and the notes before a read have room around them. */}

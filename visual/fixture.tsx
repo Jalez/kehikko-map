@@ -168,6 +168,8 @@ function Fixture() {
   )
   const host: Host = {
     where: 'hosted',
+    /* A host that draws the header, as Kehikot does: the page draws no control of its own. */
+    drawsHeader: true,
     project: 'Thesis',
     projectPath: '/work/thesis',
     theme: dark ? 'dark' : 'light',
