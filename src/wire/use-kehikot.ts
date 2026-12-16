@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 
-import { CONTENT_SPACES, contentStamp, type ContextAgent } from 'kehikot-module-protocol'
+import { CONTENT_SPACES, contentStamp, trackerChangedAt, type ContextAgent, type TrackerSignal } from 'kehikot-module-protocol'
 import { useHost, useKept, type Host as ProtocolHost } from 'kehikot-module-protocol/client/react'
 import type { HostEvents } from 'kehikot-module-protocol/client'
 
@@ -23,7 +23,10 @@ export interface Host extends Partial<Pick<ProtocolHost, 'drawsHeader' | 'header
    * words of the get-started panel only. Null when the host does not say: both spellings are shown.
    */
   agent: ContextAgent | null
-  /** When the host's shared tracker reading last moved (`context.tracker.at`): what each node holds is asked again then. */
+  /**
+   * When what the host's shared tracker reading holds last changed (`trackerAtOf`): what each node holds is asked again
+   * then, and only then.
+   */
   trackerAt: string | null
   /** Whether the person showed the legend, kept by the host for this container (`useKept`, `state.set`); hidden at first. */
   legend: boolean
@@ -40,11 +43,20 @@ export function useKehikot(events: HostEvents = {}): Host {
   const agentName = said?.name ?? null
   const agentPrefix = said?.skillPrefix
   const agent = useMemo<ContextAgent | null>(() => (agentName ? { name: agentName, ...(agentPrefix ? { skillPrefix: agentPrefix } : {}) } : null), [agentName, agentPrefix])
-  const trackerAt = host.context?.tracker?.at ?? null
+  const trackerAt = trackerAtOf(host.context?.tracker)
   const [legend, showLegend] = useKept(host, 'legend', false)
   const { where, project, projectPath, theme, header, request } = host
   return useMemo(
     () => ({ where, project, projectPath, theme, header, request, space, spacesStamp, agent, trackerAt, legend, showLegend }),
     [where, project, projectPath, theme, header, request, space, spacesStamp, agent, trackerAt, legend, showLegend],
   )
+}
+
+/**
+ * When to ask `tracker.get` again for what each node holds: `context.tracker.changedAt` (protocol 2.182.0), which a
+ * scheduled read that found everything as it was leaves where it was, else `at` from an older host, which moved it on
+ * every read. Before this the Map asked once a minute per node at rest (11 calls a minute on a Map of 11 nodes).
+ */
+export function trackerAtOf(tracker: Partial<TrackerSignal> | null | undefined): string | null {
+  return trackerChangedAt(tracker)
 }
