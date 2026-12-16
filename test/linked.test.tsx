@@ -32,7 +32,7 @@ const TREE = {
   ],
   finished: [],
 }
-const row = (space: string[], state: 'ready' | 'idle' | 'working') => ({ space, state, why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' })
+const row = (space: string[], state: 'ready' | 'idle' | 'working') => ({ space, state, why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '', left: null })
 const STATES = { states: [row(['web', 'signin'], 'ready'), row(['web', 'checkout'], 'idle'), row(['mobile', 'push'], 'idle')], root: { parent: null } }
 const read = (): MapRead => mapOf(TREE, { edges: [], off: null }, STATES)
 
@@ -148,9 +148,9 @@ describe('on the canvas', () => {
       expect(linked.className).toContain('bg-muted')
       expect(linked.className).toContain('text-foreground')
       expect(linked.className).not.toContain('bg-card')
-      /* Its state still reads: ready, so the green border, dashed. */
+      /* Its state still reads: ready, so the ready border, dashed. */
       expect(linked.getAttribute('data-map-tone')).toBe('ready')
-      expect(linked.className).toContain('border-success')
+      expect(linked.className).toContain('border-primary')
       /* Its own sibling is drawn as before. */
       expect(node('mobile/push').className).toContain('bg-card')
       expect(node('mobile/push').className).not.toContain('border-dashed')

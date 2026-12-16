@@ -24,6 +24,8 @@ import {
   Lock,
   MessageCircleQuestion,
   MessageSquareWarning,
+  OctagonAlert,
+  Pause,
   Play,
   Square,
   ThumbsUp,
@@ -31,7 +33,7 @@ import {
 } from 'lucide-react'
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
 
-import type { SpaceSection, SpaceState, SpaceWaiting, TrackerRow } from 'kehikot-module-protocol'
+import type { SpaceSection, SpaceWaiting, TrackerRow } from 'kehikot-module-protocol'
 
 import { ordinal, queuedMark, waitingSaid, type NodeRuns } from '@/runs'
 import type { SectionCall } from '@/sections'
@@ -58,6 +60,7 @@ import {
   lockedOf,
   needsSaid,
   TAG_SAID,
+  type BadgeKind,
   type BadgeTone,
   type CardAction,
   type EdgeTag,
@@ -211,8 +214,8 @@ export function useActs(): MapActs {
   return acts
 }
 
-/** The icon beside each state's word: decoration only, the word carries the meaning. */
-const ICONS: Record<SpaceState, LucideIcon> = { you: CircleHelp, working: Activity, blocked: Clock, ready: Play, idle: Circle, done: Check }
+/** The icon beside each state's word: decoration only, the word carries the meaning. Paused and stalled have their own. */
+const ICONS: Record<BadgeKind, LucideIcon> = { you: CircleHelp, working: Activity, blocked: Clock, ready: Play, idle: Circle, done: Check, paused: Pause, stalled: OctagonAlert }
 
 const BADGE_VARIANT: Record<BadgeTone, 'default' | 'secondary' | 'outline'> = { strong: 'default', calm: 'secondary', quiet: 'outline' }
 
@@ -224,10 +227,10 @@ const BADGE_VARIANT: Record<BadgeTone, 'default' | 'secondary' | 'outline'> = { 
 export function StateBadge({ node, waiting }: { node: MapNode; waiting: readonly MapNode[] }) {
   const badge = badgeOf(node, waiting)
   if (node.state === 'working') return null
-  const shown: SpaceState = badge.label === 'Blocked' ? 'blocked' : node.state
+  const shown = badge.kind
   const Icon = ICONS[shown]
   return (
-    <Badge variant={BADGE_VARIANT[badge.tone]} title={badge.title} data-state-badge={shown} className={`max-w-full min-w-0 shrink text-[length:inherit] ${badge.tone === 'quiet' && shown !== 'blocked' ? 'text-muted-foreground' : ''}`}>
+    <Badge variant={BADGE_VARIANT[badge.tone]} title={badge.title} data-state-badge={shown} className={`max-w-full min-w-0 shrink text-[length:inherit] ${badge.tone === 'quiet' && shown !== 'blocked' && shown !== 'done' ? 'text-muted-foreground' : ''}`}>
       <Icon aria-hidden />
       <span className="truncate">{badge.label}</span>
     </Badge>
@@ -239,7 +242,7 @@ export function StateBadge({ node, waiting }: { node: MapNode; waiting: readonly
  * goes on. Never alone: the tile's name, border and spoken name say the state too, and its word is in the tooltip.
  */
 export function StateIcon({ node, waiting }: { node: MapNode; waiting: readonly MapNode[] }) {
-  const shown: SpaceState = node.state !== 'working' && badgeOf(node, waiting).label === 'Blocked' ? 'blocked' : node.state
+  const shown: BadgeKind = node.state === 'working' ? 'working' : badgeOf(node, waiting).kind
   const Icon = ICONS[shown]
   return <Icon aria-hidden className="text-muted-foreground size-3 shrink-0" data-map-state-icon={shown} />
 }
@@ -275,12 +278,16 @@ export function QueuedMark({ node, short = false }: { node: MapNode; short?: boo
 export const stillMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
- * A node's border classes for its tone (`nodeTone`), in the theme's tokens: green ready, blue working (with a sweep
- * running round it, `map-sweep` in index.css, unless `still`), red blocked, yellow needs you; plain otherwise.
+ * A node's border classes for its tone (`nodeTone`), in the theme's tokens: green done and nothing else, blue working
+ * (with a sweep running round it, `map-sweep` in index.css, unless `still`), red blocked, yellow needs you, magenta
+ * stalled, grey paused, the foreground's own for ready. Never alone: the badge's word and icon say each.
  */
 export function toneClass(tone: NodeTone | null, still: boolean): string {
   if (tone === 'you') return 'border-warning'
-  if (tone === 'ready') return 'border-success'
+  if (tone === 'stalled') return 'border-stalled'
+  if (tone === 'done') return 'border-success'
+  if (tone === 'paused') return 'border-muted-foreground'
+  if (tone === 'ready') return 'border-primary'
   if (tone === 'blocked') return 'border-destructive'
   if (tone === 'working') return still ? 'border-info' : 'border-info map-sweep'
   return ''

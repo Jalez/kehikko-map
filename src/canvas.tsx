@@ -36,7 +36,7 @@ import { sectionCall, type Column } from '@/sections'
  * the why and the rest are its tooltip, its menu and its accessible name (`LinkEdgeView`). A waits-for line is red
  * with an X while the space waited for is not done and green with a running dash once it is; a small icon at a line's
  * middle marks what asks the person for something (an agent's link to keep). A node's border says where it stands
- * (green ready, blue working with a sweep round it, red blocked beside its lock). Nothing is a colour alone.
+ * (green done and nothing else, blue working with a sweep round it, red blocked beside its lock, amber needs you, magenta stalled, grey paused: each with its word). Nothing is a colour alone.
  *
  * The person links two spaces by dragging from one node's handle to another's (or clicking one handle, then the
  * other), then picks the kind in a small menu; a line's own menu (a click on it or its mark) keeps or takes back an

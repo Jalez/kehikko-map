@@ -14,6 +14,7 @@ import {
   type ServicesCallResult,
   type SpaceEdge,
   type SpaceKehikko,
+  type SpaceLeft,
   type SpaceLinkAct,
   type SpaceLinkBy,
   type SpaceChain,
@@ -69,6 +70,11 @@ export interface MapNode {
   parent: ParentMark | null
   /** The person finished it (or a space it is under). */
   finished: boolean
+  /**
+   * How its conversations left it when nobody works on it (protocol 2.188.0): `paused`, a turn ended and the work is
+   * still open; `stalled`, one stopped without finishing. Null otherwise, and from an older host. Never done.
+   */
+  left: SpaceLeft | null
   children: MapNode[]
   /** The sections it groups its children in, in order (protocol 2.158.0); [] when none. */
   sections: SpaceSection[]
@@ -119,7 +125,7 @@ export interface MapRead {
   off: string | null
 }
 
-const IDLE: Pick<SpaceStateRow, 'state' | 'why' | 'watched' | 'parent' | 'finished'> = { state: 'idle', why: '', watched: 0, parent: null, finished: false }
+const IDLE: Pick<SpaceStateRow, 'state' | 'why' | 'watched' | 'parent' | 'finished' | 'left'> = { state: 'idle', why: '', watched: 0, parent: null, finished: false, left: null }
 
 
 /**
@@ -150,6 +156,7 @@ export function mapOf(
       watched: row.watched,
       parent: row.parent,
       finished: row.finished || under(key),
+      left: row.left ?? null,
       children,
       sections: node.sections ?? [],
       section: node.section ?? null,
@@ -389,63 +396,85 @@ export const blockedSaid = (waiting: readonly Pick<MapNode, 'name'>[]): string =
 export const lockedOf = (node: Pick<MapNode, 'state'>, waiting: readonly unknown[]): boolean => node.state === 'blocked' || waiting.length > 0
 
 /**
- * What a node's border says (never alone: each has its own sign beside it). `ready`: nothing holds it and nothing runs
- * (its Start shows); `working`: a conversation works there (the border moves, and Stop shows where Map started it);
- * `blocked`: held (its lock shows); `you`: the host says the space needs the person's answer (its question sign shows).
- * `you` wins over every other: a space that needs the person is the one to look at first. A done space keeps the plain
- * border: its badge says "Done".
+ * Where a node stands, as its border, its badge and the Map's one button say it, each with its own word and sign
+ * (never colour alone). A turn that ended is never done: only `done` is green.
+ *
+ * - `you`: the host says the space needs the person's answer (its question sign shows);
+ * - `stalled`: a conversation here stopped without finishing (protocol 2.188.0, `left`);
+ * - `blocked`: held (its lock shows);
+ * - `working`: a conversation works there (the border moves, and Stop shows where Map started it);
+ * - `paused`: a conversation here ended its turn and the work is still open: nobody is on it (`left`);
+ * - `ready`: nothing holds it and nothing runs (its Start shows);
+ * - `done`: its step is done, its change merged, or the person finished it.
+ *
+ * `you` and `stalled` win over every other: a space that needs the person is the one to look at first.
  */
-export type NodeTone = 'you' | 'ready' | 'working' | 'blocked'
+export type NodeTone = 'you' | 'stalled' | 'blocked' | 'working' | 'paused' | 'ready' | 'done'
 
 /** The tones, most pressing first: the order of the legend and of the one button's counts. */
-export const TONES: readonly NodeTone[] = ['you', 'blocked', 'working', 'ready']
+export const TONES: readonly NodeTone[] = ['you', 'stalled', 'blocked', 'working', 'paused', 'ready', 'done']
 
-export function nodeTone(node: Pick<MapNode, 'state'>, waiting: readonly unknown[]): NodeTone | null {
-  if (node.state === 'you') return 'you'
+/** What `nodeTone` and `badgeOf` read of a node: an older host says no `left` and no `finished`. */
+type Standing = Pick<MapNode, 'state'> & Partial<Pick<MapNode, 'left' | 'finished'>>
+
+export function nodeTone(node: Standing, waiting: readonly unknown[]): NodeTone {
+  if (node.state === 'you') return node.left === 'stalled' ? 'stalled' : 'you'
   if (node.state === 'working') return 'working'
-  if (node.state === 'done') return null
+  if (node.state === 'done' || node.finished) return 'done'
+  if (node.left === 'stalled') return 'stalled'
+  if (node.left === 'paused') return 'paused'
   return lockedOf(node, waiting) ? 'blocked' : 'ready'
 }
 
-/** How many of the sub-spaces shown need the person, are blocked, working and ready (`nodeTone`): the button a module too small for the Map shows. */
+/** How many of the sub-spaces shown stand each way (`nodeTone`): the button a module too small for the Map shows. */
 export function tonesOf(nodes: readonly MapNode[], edges: readonly FlowEdge[]): Record<NodeTone, number> {
-  const counts: Record<NodeTone, number> = { you: 0, blocked: 0, working: 0, ready: 0 }
-  for (const node of nodes) {
-    const tone = nodeTone(node, waitingFor(node, nodes, edges))
-    if (tone) counts[tone] += 1
-  }
+  const counts = Object.fromEntries(TONES.map((tone) => [tone, 0])) as Record<NodeTone, number>
+  for (const node of nodes) counts[nodeTone(node, waitingFor(node, nodes, edges))] += 1
   return counts
 }
 
-/** Those counts in words, most pressing first: "1 needs you, 3 blocked, 1 working, 2 ready". */
+/** Each tone as a count says it: "2 paused". */
+export const TONE_WORDS: Record<NodeTone, string> = { you: 'need you', stalled: 'stalled', blocked: 'blocked', working: 'working', paused: 'paused', ready: 'ready', done: 'done' }
+
+/** Those counts in words, most pressing first: "1 needs you, 0 stalled, 3 blocked, 1 working, 2 paused, 2 ready, 4 done". */
 export const tonesSaid = (counts: Record<NodeTone, number>): string =>
-  `${counts.you} need${counts.you === 1 ? 's' : ''} you, ${counts.blocked} blocked, ${counts.working} working, ${counts.ready} ready`
+  TONES.map((tone) => `${counts[tone]} ${tone === 'you' && counts.you === 1 ? 'needs you' : TONE_WORDS[tone]}`).join(', ')
 
 /** What a node that needs the person says on its question sign: "Needs your answer", and the host's short why, as text. */
 export const needsSaid = (node: Pick<MapNode, 'why'>): string => (node.why ? `Needs your answer: ${node.why}` : 'Needs your answer')
+
+/** What a badge shows: a space's state, or how its conversations left it (`left`). Its icon is keyed by it. */
+export type BadgeKind = SpaceState | SpaceLeft
+
+/** The words for a paused and a stalled space: the badge's tooltip, and the legend's. */
+export const PAUSED_SAID = 'Paused: a conversation here ended its turn, and the work is still open. Nobody is on it.'
+export const STALLED_SAID = 'Stalled: a conversation here stopped without finishing.'
 
 /**
  * A card's status, as a labelled badge: always a word, never an icon alone. None while a conversation works there:
  * its moving border and its buttons say it (`nodeTone`). A held space (`lockedOf`) says "Blocked"
  * and nothing more on the card (what it waits for is drawn by its lines and said by its lock's tooltip, `blockedSaid`,
- * which is `title`). `title` adds the host's why; the word alone carries the meaning.
+ * which is `title`). `title` adds the host's why; the word alone carries the meaning. A space whose turn ended with
+ * its work open says "Paused", never "Done" or "Ready to start"; one that stopped without finishing, "Stalled".
  */
-export function badgeOf(node: Pick<MapNode, 'state' | 'why'>, waiting: readonly Pick<MapNode, 'name'>[] = []): { label: string; tone: BadgeTone; title: string } {
+export function badgeOf(node: Standing & Pick<MapNode, 'why'>, waiting: readonly Pick<MapNode, 'name'>[] = []): { label: string; tone: BadgeTone; title: string; kind: BadgeKind } {
   const title = (label: string) => (node.why ? `${label}: ${node.why}` : label)
-  if (waiting.length && node.state !== 'you' && node.state !== 'working') return { label: 'Blocked', tone: 'quiet', title: title(blockedSaid(waiting)) }
+  const tone = nodeTone(node, waiting)
+  if (tone === 'stalled') return { label: 'Stalled', tone: 'strong', title: STALLED_SAID, kind: 'stalled' }
+  if (tone === 'paused') return { label: 'Paused', tone: 'calm', title: waiting.length ? `${PAUSED_SAID} ${blockedSaid(waiting)}.` : PAUSED_SAID, kind: 'paused' }
+  if (tone === 'done') return { label: 'Done', tone: 'quiet', title: node.state === 'done' ? title('Done') : 'Done: you finished it.', kind: 'done' }
+  if (waiting.length && node.state !== 'you' && node.state !== 'working') return { label: 'Blocked', tone: 'quiet', title: title(blockedSaid(waiting)), kind: 'blocked' }
   switch (node.state) {
     case 'you':
-      return { label: 'Needs you', tone: 'strong', title: title('Needs you') }
+      return { label: 'Needs you', tone: 'strong', title: title('Needs you'), kind: 'you' }
     case 'working':
-      return { label: 'Working', tone: 'calm', title: title('Working') }
+      return { label: 'Working', tone: 'calm', title: title('Working'), kind: 'working' }
     case 'blocked':
-      return { label: 'Blocked', tone: 'quiet', title: title('Blocked') }
+      return { label: 'Blocked', tone: 'quiet', title: title('Blocked'), kind: 'blocked' }
     case 'ready':
-      return { label: 'Ready to start', tone: 'quiet', title: title('Ready to start') }
-    case 'done':
-      return { label: 'Done', tone: 'quiet', title: title('Done') }
+      return { label: 'Ready to start', tone: 'quiet', title: title('Ready to start'), kind: 'ready' }
     default:
-      return { label: 'Not started', tone: 'quiet', title: title('Not started') }
+      return { label: 'Not started', tone: 'quiet', title: title('Not started'), kind: 'idle' }
   }
 }
 
@@ -525,10 +554,13 @@ export function subStatesSaid(node: Pick<MapNode, 'children'>): string | null {
   const states = node.children.map((one) => one.state)
   if (!states.length) return null
   const count = (state: SpaceState) => states.filter((one) => one === state).length
+  const left = (how: SpaceLeft) => node.children.filter((one) => one.left === how && one.state !== 'done').length
   const done = count('done')
   return [
     count('you') ? `${count('you')} ${SPACE_STATE_WORDS.you}` : '',
     count('working') ? `${count('working')} working` : '',
+    left('stalled') ? `${left('stalled')} stalled` : '',
+    left('paused') ? `${left('paused')} paused` : '',
     count('blocked') ? `${count('blocked')} waiting` : '',
     done === states.length ? 'all done' : `${done} of ${states.length} done`,
   ]

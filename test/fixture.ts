@@ -45,14 +45,14 @@ export const LINKS: SpacesLinksResult = {
 
 export const STATES: Omit<SpacesStatesResult, 'steps'> = {
   states: [
-    { space: ['design'], state: 'done', why: 'Every conversation finished.', watched: 0, parent: 'on', finished: false, turn: null, turnWhy: '' },
-    { space: ['design', 'wire'], state: 'done', why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' },
-    { space: ['design', 'copy'], state: 'done', why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' },
-    { space: ['build'], state: 'working', why: 'A conversation is working.', watched: 1, parent: 'off', finished: false, turn: null, turnWhy: '' },
-    { space: ['build', 'api'], state: 'you', why: 'Waits for your answer.', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' },
-    { space: ['build', 'ui'], state: 'blocked', why: 'Waits for API.', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' },
-    { space: ['ship'], state: 'blocked', why: 'Waits for Build.', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' },
-    { space: ['old'], state: 'done', why: '', watched: 0, parent: null, finished: true, turn: null, turnWhy: '' },
+    { space: ['design'], state: 'done', why: 'Every conversation finished.', watched: 0, parent: 'on', finished: false, turn: null, turnWhy: '', left: null },
+    { space: ['design', 'wire'], state: 'done', why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '', left: null },
+    { space: ['design', 'copy'], state: 'done', why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '', left: null },
+    { space: ['build'], state: 'working', why: 'A conversation is working.', watched: 1, parent: 'off', finished: false, turn: null, turnWhy: '', left: null },
+    { space: ['build', 'api'], state: 'you', why: 'Waits for your answer.', watched: 0, parent: null, finished: false, turn: null, turnWhy: '', left: null },
+    { space: ['build', 'ui'], state: 'blocked', why: 'Waits for API.', watched: 0, parent: null, finished: false, turn: null, turnWhy: '', left: null },
+    { space: ['ship'], state: 'blocked', why: 'Waits for Build.', watched: 0, parent: null, finished: false, turn: null, turnWhy: '', left: null },
+    { space: ['old'], state: 'done', why: '', watched: 0, parent: null, finished: true, turn: null, turnWhy: '', left: null },
   ],
   root: { parent: 'on' },
 }
@@ -99,7 +99,7 @@ export function catalog(why: string | null = null): MapRead {
     edge({ from: ['catalog', 'tools'], to: ['catalog', 'migration'], kind: 'blocks', by, why }),
     edge({ from: ['catalog', 'catalog'], to: ['catalog', 'skills'], kind: 'blocks', by, why }),
   ]
-  const states = ids.map((id) => ({ space: ['catalog', id], state: id === 'catalog' ? ('working' as const) : ('blocked' as const), why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' }))
+  const states = ids.map((id) => ({ space: ['catalog', id], state: id === 'catalog' ? ('working' as const) : ('blocked' as const), why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '', left: null }))
   return mapOf({ tree, finished: [] }, { edges: links, off: null }, { states, root: { parent: null } })
 }
 

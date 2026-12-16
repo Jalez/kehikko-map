@@ -1,4 +1,4 @@
-import { ArrowUp, ChevronDown, ChevronRight, Link2, Lock, MessageCircleQuestion, X, type LucideIcon } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, ChevronRight, Link2, Lock, MessageCircleQuestion, OctagonAlert, Pause, X, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 
 import type { HeaderItem, PressValue, SpaceState, SpaceWaiting, TrackerRow } from 'kehikot-module-protocol'
@@ -623,9 +623,12 @@ const UPDATING_AFTER_MS = 1500
 /** What each border on a node means, as the legend says it; the sign beside it on the node is drawn here too. */
 const BORDER_SAID: Record<NodeTone, string> = {
   you: 'needs you: the question sign goes to it',
-  ready: 'ready: nothing holds it, Start is there',
-  working: 'a conversation works there',
+  stalled: 'stalled: a conversation stopped without finishing',
   blocked: 'blocked: the lock says what it waits for',
+  working: 'a conversation works there',
+  paused: 'paused: its turn ended, the work is still open',
+  ready: 'ready: nothing holds it, Start is there',
+  done: 'done: finished, or its change merged',
 }
 
 /**
@@ -644,6 +647,9 @@ function Legend({ entries, linked }: { entries: readonly LegendEntry[]; linked: 
             <span aria-hidden className={`bg-card inline-block h-3 w-4 shrink-0 rounded-sm border-2 ${toneClass(tone, true)}`} />
             {tone === 'blocked' ? <Lock aria-hidden className="size-3 shrink-0" /> : null}
             {tone === 'you' ? <MessageCircleQuestion aria-hidden className="size-3 shrink-0" /> : null}
+            {tone === 'stalled' ? <OctagonAlert aria-hidden className="size-3 shrink-0" /> : null}
+            {tone === 'paused' ? <Pause aria-hidden className="size-3 shrink-0" /> : null}
+            {tone === 'done' ? <Check aria-hidden className="size-3 shrink-0" /> : null}
             {BORDER_SAID[tone]}
           </li>
         ))}
@@ -739,7 +745,7 @@ function useArea(): [(element: HTMLElement | null) => void, Area] {
 }
 
 /** Each tone's dot on the Map's one button, in the colour of its border on the canvas. */
-const DOT: Record<NodeTone, string> = { you: 'bg-warning', blocked: 'bg-destructive', working: 'bg-info', ready: 'bg-success' }
+const DOT: Record<NodeTone, string> = { you: 'bg-warning', stalled: 'bg-stalled', blocked: 'bg-destructive', working: 'bg-info', paused: 'bg-muted-foreground', ready: 'bg-primary', done: 'bg-success' }
 
 /**
  * The whole Map as one button, in a module too small for even minimal nodes to be read: a dot and a count each for
