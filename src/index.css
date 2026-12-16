@@ -34,6 +34,8 @@
   --info: oklch(0.55 0.17 255);
   /* Needs you (yellow): a node whose space waits for the person's answer. A deep amber, so it keeps 3:1 on the light card. */
   --warning: oklch(0.64 0.15 75);
+  /* Stalled (magenta): a conversation stopped without finishing. Apart from blocked's red and needs-you's amber. */
+  --stalled: oklch(0.55 0.2 330);
   --border: oklch(0.9 0 0);
   --input: oklch(0.87 0 0);
   --ring: oklch(0.65 0 0);
@@ -59,6 +61,7 @@
     --success: oklch(0.7 0.15 150);
     --info: oklch(0.68 0.14 255);
     --warning: oklch(0.82 0.15 85);
+    --stalled: oklch(0.72 0.17 330);
     --border: oklch(0.26 0 0);
     --input: oklch(0.28 0 0);
     --ring: oklch(0.5 0 0);
@@ -84,6 +87,7 @@
   --success: oklch(0.7 0.15 150);
   --info: oklch(0.68 0.14 255);
   --warning: oklch(0.82 0.15 85);
+  --stalled: oklch(0.72 0.17 330);
   --border: oklch(0.26 0 0);
   --input: oklch(0.28 0 0);
   --ring: oklch(0.5 0 0);
@@ -112,6 +116,7 @@
   --color-success: var(--success);
   --color-info: var(--info);
   --color-warning: var(--warning);
+  --color-stalled: var(--stalled);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

@@ -65,7 +65,7 @@ describe('the Map of a space is its direct children as a flow', () => {
 
   test('Jalez/kehikko#672: a parent at work does not make its sub-spaces working — each space is the state the host says of it', () => {
     const tree = { tree: [{ id: 'p', name: 'P', children: ['a', 'b'].map((id) => ({ id, name: id.toUpperCase(), children: [] })) }], finished: [] }
-    const row = (space: string[], state: 'working' | 'idle') => ({ space, state, why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' })
+    const row = (space: string[], state: 'working' | 'idle') => ({ space, state, why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '', left: null })
     const read = mapOf(tree, { edges: [], off: null }, { states: [row(['p'], 'working'), row(['p', 'a'], 'idle')], root: { parent: null } })
     const flow = flowOf(read, ['p'])
     expect(flow.here?.state).toBe('working')
@@ -165,9 +165,9 @@ describe('a node in words: a labelled badge, never an icon alone', () => {
     const named = (state: Parameters<typeof badgeOf>[0]['state']) => badgeOf({ state, why: '' }).label
     expect(['you', 'working', 'ready', 'idle', 'done'].map((one) => named(one as never))).toEqual(['Needs you', 'Working', 'Ready to start', 'Not started', 'Done'])
     /* No "Waiting for Build" on the card any more: the badge is one word, the names are in its title. */
-    expect(badgeOf({ state: 'blocked', why: '' }, [{ name: 'Login' }, { name: 'Signup' }])).toEqual({ label: 'Blocked', tone: 'quiet', title: 'Blocked: waits for Login, Signup' })
+    expect(badgeOf({ state: 'blocked', why: '' }, [{ name: 'Login' }, { name: 'Signup' }])).toEqual({ label: 'Blocked', tone: 'quiet', title: 'Blocked: waits for Login, Signup', kind: 'blocked' })
     /* A space the host holds for something not on this Map: Blocked, the host's why in the tooltip. */
-    expect(badgeOf({ state: 'blocked', why: 'Waits for a review.' })).toEqual({ label: 'Blocked', tone: 'quiet', title: 'Blocked: Waits for a review.' })
+    expect(badgeOf({ state: 'blocked', why: 'Waits for a review.' })).toEqual({ label: 'Blocked', tone: 'quiet', title: 'Blocked: Waits for a review.', kind: 'blocked' })
     /* Idle with a space it waits for not done: blocked too. Work going on still says so. */
     expect(badgeOf({ state: 'idle', why: '' }, [{ name: 'Build' }]).label).toBe('Blocked')
     expect(badgeOf({ state: 'working', why: '' }, [{ name: 'Build' }]).label).toBe('Working')
@@ -186,21 +186,45 @@ describe('a node in words: a labelled badge, never an icon alone', () => {
     expect([lockedOf({ state: 'idle' }, []), lockedOf({ state: 'idle' }, [1]), lockedOf({ state: 'blocked' }, [])]).toEqual([false, true, true])
   })
 
-  test('a node’s border says where it stands: needs you, ready, working, blocked; plain for done', () => {
+  test('a node’s border says where it stands: needs you, stalled, blocked, working, paused, ready, done', () => {
     expect(nodeTone({ state: 'idle' }, [])).toBe('ready')
     expect(nodeTone({ state: 'ready' }, [])).toBe('ready')
     expect(nodeTone({ state: 'working' }, [])).toBe('working')
     expect(nodeTone({ state: 'idle' }, [{}])).toBe('blocked')
     expect(nodeTone({ state: 'blocked' }, [])).toBe('blocked')
-    expect(nodeTone({ state: 'done' }, [])).toBeNull()
+    expect(nodeTone({ state: 'done' }, [])).toBe('done')
+    expect(nodeTone({ state: 'ready', finished: true }, [])).toBe('done')
     /* Needs you wins: even over a space it waits for that is not done (which would make it blocked). */
     expect(nodeTone({ state: 'you' }, [])).toBe('you')
     expect(nodeTone({ state: 'you' }, [{}])).toBe('you')
-    expect(TONES).toEqual(['you', 'blocked', 'working', 'ready'])
+    expect(TONES).toEqual(['you', 'stalled', 'blocked', 'working', 'paused', 'ready', 'done'])
     expect(needsSaid({ why: 'Which database?' })).toBe('Needs your answer: Which database?')
     expect(needsSaid({ why: '' })).toBe('Needs your answer')
-    expect(tonesSaid({ you: 1, blocked: 2, working: 0, ready: 3 })).toBe('1 needs you, 2 blocked, 0 working, 3 ready')
-    expect(tonesSaid({ you: 2, blocked: 0, working: 0, ready: 0 })).toStartWith('2 need you')
+    const none = { you: 0, stalled: 0, blocked: 0, working: 0, paused: 0, ready: 0, done: 0 }
+    expect(tonesSaid({ ...none, you: 1, blocked: 2, ready: 3, paused: 1 })).toBe('1 needs you, 0 stalled, 2 blocked, 0 working, 1 paused, 3 ready, 0 done')
+    expect(tonesSaid({ ...none, you: 2 })).toStartWith('2 need you')
+  })
+
+  test('a turn that ended is not done: paused, never green; stalled apart from needs you', () => {
+    /* The agent ended its turn with its work open: the host says ready (or idle) and left paused. */
+    for (const state of ['ready', 'idle'] as const) {
+      expect(nodeTone({ state, left: 'paused' }, [])).toBe('paused')
+      expect(badgeOf({ state, why: '', left: 'paused' })).toMatchObject({ label: 'Paused', kind: 'paused' })
+    }
+    expect(nodeTone({ state: 'ready', left: 'paused' }, [])).not.toBe('done')
+    /* Waiting on one not done still pauses it, and its tooltip says what it waits for. */
+    expect(badgeOf({ state: 'idle', why: '', left: 'paused' }, [{ name: 'Build' }]).title).toContain('Blocked: waits for Build')
+    /* Stopped without finishing: the host says you, and left stalled. */
+    expect(nodeTone({ state: 'you', left: 'stalled' }, [])).toBe('stalled')
+    expect(badgeOf({ state: 'you', why: '', left: 'stalled' })).toMatchObject({ label: 'Stalled', tone: 'strong', kind: 'stalled' })
+    /* Working, done and a real question win over how a turn ended. */
+    expect(nodeTone({ state: 'working', left: 'paused' }, [])).toBe('working')
+    expect(nodeTone({ state: 'done', left: 'paused' }, [])).toBe('done')
+    expect(nodeTone({ state: 'you', left: 'paused' }, [])).toBe('you')
+    /* Finished by the person: done, said so. */
+    expect(badgeOf({ state: 'idle', why: '', finished: true })).toMatchObject({ label: 'Done', title: 'Done: you finished it.', kind: 'done' })
+    /* An older host says no left: as before. */
+    expect(badgeOf({ state: 'ready', why: '' }).label).toBe('Ready to start')
   })
 
   test('a node says its name, its summary, its badge’s word, what it waits for, why and sub-spaces', () => {
@@ -444,7 +468,7 @@ describe('the chain of a space (protocol 2.145.0 chainOf), the same at Root and 
     return mapOf(
       { tree: tree as SpacesTreeResult['tree'], finished: [] },
       { edges: [link(['a'], ['b']), link(['c'], ['b', 'inner'])], off: null },
-      { states: [{ space: [...at, 'a'], state: 'done', why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' }], root: { parent: null } },
+      { states: [{ space: [...at, 'a'], state: 'done', why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '', left: null }], root: { parent: null } },
     )
   }
   for (const { name, at } of DEPTHS) {

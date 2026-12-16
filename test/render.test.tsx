@@ -100,7 +100,7 @@ const gone = (selector: string) => expect(document.querySelector(selector) === n
 /** Eight sub-spaces, none linked, every one idle: what the person met on a space with eight sub-spaces. */
 function unlinkedRead(): MapRead {
   const tree = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((id) => ({ id, name: `Step ${id.toUpperCase()}`, children: [] }))
-  const states = tree.map((one) => ({ space: [one.id], state: 'idle' as const, why: 'Nobody is on it, and it waits for nothing.', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' }))
+  const states = tree.map((one) => ({ space: [one.id], state: 'idle' as const, why: 'Nobody is on it, and it waits for nothing.', watched: 0, parent: null, finished: false, turn: null, turnWhy: '', left: null }))
   return mapOf({ tree, finished: [] }, { edges: [], off: null }, { states, root: { parent: null } })
 }
 
@@ -313,7 +313,9 @@ describe('the Map is a flow canvas', () => {
     render(<Screen host={host()} spaces={spaces} />)
     await waitFor(() => node('a'))
     expect(node('a').getAttribute('data-map-tone')).toBe('ready')
-    expect(node('a').className).toContain('border-success')
+    /* Ready is not green: green is done alone. */
+    expect(node('a').className).toContain('border-primary')
+    expect(node('a').className).not.toContain('border-success')
     const start = node('a').querySelector('[data-map-action="start"]') as HTMLElement
     expect(start.getAttribute('aria-label')).toBe('Start agent work in Step A')
     expect(node('a').querySelector('[data-map-lock]')).toBeNull()
@@ -378,7 +380,9 @@ describe('the Map is a flow canvas', () => {
     expect(kept).toEqual([true])
     expect(screen.getByRole('button', { name: 'Hide legend' }).getAttribute('aria-pressed')).toBe('true')
     expect(keys('[data-map-legend-entry]', 'data-map-legend-entry')).toEqual(['blocks', 'cleared', 'shares', 'inside', 'agent', 'early'])
-    expect(keys('[data-map-legend-border]', 'data-map-legend-border')).toEqual(['you', 'blocked', 'working', 'ready'])
+    expect(keys('[data-map-legend-border]', 'data-map-legend-border')).toEqual(['you', 'stalled', 'blocked', 'working', 'paused', 'ready', 'done'])
+    expect(document.querySelector('[data-map-legend-border="done"] span')!.className).toContain('border-success')
+    expect(document.querySelector('[data-map-legend-border="ready"] span')!.className).not.toContain('border-success')
     expect(document.querySelector('[data-map-legend-border="you"]')!.textContent).toBe('needs you: the question sign goes to it')
     expect(document.querySelector('[data-map-legend-border="you"] span')!.className).toContain('border-warning')
     act(() => screen.getByRole('button', { name: 'Hide legend' }).focus())
@@ -392,7 +396,7 @@ describe('the Map is a flow canvas', () => {
     render(<Screen host={host({ legend: true })} spaces={fake(undefined, undefined, unlinkedRead)} />)
     await waitFor(() => node('h'))
     expect(document.querySelectorAll('[data-map-legend-entry]')).toHaveLength(0)
-    expect(document.querySelectorAll('[data-map-legend-border]')).toHaveLength(4)
+    expect(document.querySelectorAll('[data-map-legend-border]')).toHaveLength(7)
   })
 
   test('no developer words, no eye and no switch on the Map', async () => {
@@ -960,7 +964,7 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
   test('ten unlinked sub-spaces, as the person met them: a grid of named nodes at every size they have, never a letter', async () => {
     const names = ['Host', 'Protocol', 'Desktop', 'Agent modules', 'Map', 'Queue', 'Journeys', 'Paper', 'Other modules', 'Issue intake']
     const tree = names.map((name) => ({ id: name.toLowerCase().replace(' ', '-'), name, children: [] }))
-    const states = tree.map((one) => ({ space: [one.id], state: 'idle' as const, why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' }))
+    const states = tree.map((one) => ({ space: [one.id], state: 'idle' as const, why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '', left: null }))
     const ten = () => mapOf({ tree, finished: [] }, { edges: [], off: null }, { states, root: { parent: null } })
     for (const [width, height] of [
       [1200, 800],
@@ -990,11 +994,11 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
       render(<Screen host={host({ request })} spaces={fake()} />)
       const press = await found('[data-map-button]')
       expect(document.querySelector('[data-map-canvas]')).toBeNull()
-      expect(keys('[data-map-count]', 'data-map-count')).toEqual(['you', 'blocked', 'working', 'ready'])
-      expect([...document.querySelectorAll('[data-map-count]')].map((one) => one.textContent)).toEqual(['0', '1', '1', '0'])
-      expect(press.getAttribute('aria-label')).toBe('The Map of Root: 0 need you, 1 blocked, 1 working, 0 ready. Shows it large.')
+      expect(keys('[data-map-count]', 'data-map-count')).toEqual(['you', 'stalled', 'blocked', 'working', 'paused', 'ready', 'done'])
+      expect([...document.querySelectorAll('[data-map-count]')].map((one) => one.textContent)).toEqual(['0', '0', '1', '1', '0', '0', '1'])
+      expect(press.getAttribute('aria-label')).toBe('The Map of Root: 0 need you, 0 stalled, 1 blocked, 1 working, 0 paused, 0 ready, 1 done. Shows it large.')
       act(() => press.focus())
-      await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe('0 need you, 1 blocked, 1 working, 0 ready'))
+      await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe('0 need you, 0 stalled, 1 blocked, 1 working, 0 paused, 0 ready, 1 done'))
       fireEvent.click(press)
       await waitFor(() => expect(asked).toEqual([['view.expand', { expand: true }]]))
     })
@@ -1003,7 +1007,7 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
     await sized(48, 48, async () => {
       render(<Screen host={host({ space: ['build'] })} spaces={fake()} />)
       await found('[data-map-button]')
-      expect([...document.querySelectorAll('[data-map-count]')].map((one) => one.textContent)).toEqual(['1', '1', '0', '0'])
+      expect([...document.querySelectorAll('[data-map-count]')].map((one) => one.textContent)).toEqual(['1', '0', '1', '0', '0', '0', '0'])
       expect(document.querySelector('[data-map-count="you"] span')!.className).toContain('bg-warning')
     })
   })
@@ -1020,7 +1024,7 @@ describe('the Map fits the module at every size: full, compact, minimal nodes, t
 describe('Jalez/kehikko#672: a parent at work', () => {
   test('in P’s Map, with only P’s conversation at work, A is not drawn working: no working border, and Start shows', async () => {
     const tree = { tree: [{ id: 'p', name: 'P', children: [{ id: 'a', name: 'A', children: [] }] }], finished: [] }
-    const row = (space: string[], state: 'working' | 'idle') => ({ space, state, why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '' })
+    const row = (space: string[], state: 'working' | 'idle') => ({ space, state, why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '', left: null })
     const read = () => mapOf(tree, { edges: [], off: null }, { states: [row(['p'], 'working'), row(['p', 'a'], 'idle')], root: { parent: null } })
     render(<Screen host={host({ space: ['p'] })} spaces={fake(undefined, undefined, read)} />)
     await waitFor(() => node('p/a'))
@@ -1418,5 +1422,37 @@ describe('runs at work and waiting, marked on the Map (spaces.runs, 2.161.0)', (
       expect(document.querySelector('[data-map-queued], [data-map-queued-mark], [data-map-section-runs]')).toBeNull()
       expect(node('build').querySelector('[data-map-open-menu]')!.getAttribute('aria-label')).not.toContain('Working:')
     })
+  })
+})
+
+describe('a turn that ended is not done: paused, stalled and done each drawn their own way', () => {
+  /* A space whose agent ended its turn with its work open, one done, one that stalled, one nobody started. */
+  function endedRead(): MapRead {
+    const tree = ['paused', 'done', 'stalled', 'fresh'].map((id) => ({ id, name: `Step ${id}`, children: [] }))
+    const row = (id: string, state: 'ready' | 'done' | 'you' | 'idle', left: 'paused' | 'stalled' | null) => ({ space: [id], state, why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '', left })
+    const states = [row('paused', 'ready', 'paused'), row('done', 'done', null), row('stalled', 'you', 'stalled'), row('fresh', 'ready', null)]
+    return mapOf({ tree, finished: [] }, { edges: [], off: null }, { states, root: { parent: null } })
+  }
+
+  test('the space whose agent ended its turn with open work is PAUSED, not green; only DONE is green', async () => {
+    render(<Screen host={host()} spaces={fake(undefined, undefined, endedRead)} />)
+    await waitFor(() => node('paused'))
+    expect(node('paused').getAttribute('data-map-tone')).toBe('paused')
+    expect(node('paused').className).not.toContain('border-success')
+    expect(node('paused').className).toContain('border-muted-foreground')
+    expect(node('paused').querySelector('[data-state-badge]')?.getAttribute('data-state-badge')).toBe('paused')
+    expect(node('paused').textContent).toContain('Paused')
+    expect(node('paused').textContent).not.toContain('Done')
+
+    expect(node('done').getAttribute('data-map-tone')).toBe('done')
+    expect(node('done').className).toContain('border-success')
+    expect(node('done').textContent).toContain('Done')
+
+    expect(node('stalled').getAttribute('data-map-tone')).toBe('stalled')
+    expect(node('stalled').className).toContain('border-stalled')
+    expect(node('stalled').textContent).toContain('Stalled')
+
+    expect(node('fresh').getAttribute('data-map-tone')).toBe('ready')
+    expect(node('fresh').className).not.toContain('border-success')
   })
 })
