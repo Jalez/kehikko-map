@@ -11,7 +11,7 @@ afterEach(cleanup)
 /*
  * PERFORMANCE measured it live (2026-12-16): the Map asked tracker.get 107 times in 8 minutes at rest, 11 at a time
  * (one per node) once a minute, because the host moved `context.tracker.at` on every scheduled read of its trackers
- * though nothing had changed. The Map now follows `changedAt` (protocol 2.182.0), which such a read leaves where it was.
+ * though nothing had changed. The Map now follows `changedAt` (protocol 2.184.0), which such a read leaves where it was.
  */
 describe('what each node holds is asked again only when the reading changed', () => {
   test('trackerAtOf: changedAt where the host says it, else at from an older host', () => {

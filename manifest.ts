@@ -55,7 +55,7 @@ export const DECLARED: Manifest = manifestSchema.parse({
   /*
    * content: it re-reads when the host says the spaces changed (`CONTENT_SPACES`). tracker: it re-asks `tracker.get`
    * for the issues and changes each node holds when what the host's reading holds changed (`context.tracker.changedAt`,
-   * protocol 2.182.0; `at` from an older host).
+   * protocol 2.184.0; `at` from an older host).
    */
   reacts: ['content', 'tracker'],
   declares: {

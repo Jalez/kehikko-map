@@ -28,7 +28,7 @@
     "@xyflow/react": "13.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "kehikot-module-protocol": "git+https://github.com/Jalez/kehikko-protocol.git#d7a6b5947cd9f96ca8ece2e6fe2927b48d8f2849",
+    "kehikot-module-protocol": "git+https://github.com/Jalez/kehikko-protocol.git#bd1d11702bbe55007ab89213104d93ce8f82e086",
     "lucide-react": "^1.33.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",

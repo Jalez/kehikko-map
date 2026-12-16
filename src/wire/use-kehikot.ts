@@ -53,7 +53,7 @@ export function useKehikot(events: HostEvents = {}): Host {
 }
 
 /**
- * When to ask `tracker.get` again for what each node holds: `context.tracker.changedAt` (protocol 2.182.0), which a
+ * When to ask `tracker.get` again for what each node holds: `context.tracker.changedAt` (protocol 2.184.0), which a
  * scheduled read that found everything as it was leaves where it was, else `at` from an older host, which moved it on
  * every read. Before this the Map asked once a minute per node at rest (11 calls a minute on a Map of 11 nodes).
  */
