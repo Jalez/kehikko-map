@@ -54,7 +54,8 @@ export const DECLARED: Manifest = manifestSchema.parse({
   partless: 'The Map shows every sub-space of the space you stand in, as a flow; picking parts does not narrow it.',
   /*
    * content: it re-reads when the host says the spaces changed (`CONTENT_SPACES`). tracker: it re-asks `tracker.get`
-   * for the issues and changes each node holds when the host's reading moves (`context.tracker.at`).
+   * for the issues and changes each node holds when what the host's reading holds changed (`context.tracker.changedAt`,
+   * protocol 2.182.0; `at` from an older host).
    */
   reacts: ['content', 'tracker'],
   declares: {
