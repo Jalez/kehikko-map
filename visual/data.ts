@@ -57,17 +57,6 @@ export const STATES: Omit<SpacesStatesResult, 'steps'> = {
   root: { parent: 'on' },
 }
 
-/** 2.134.0: the same tree with each space's kehikko (Build has its own, its sub-spaces use it), and the root's. */
-export const TREE_KEHIKOT: Omit<SpacesTreeResult, 'holds'> = {
-  ...TREE,
-  tree: TREE.tree.map((node) =>
-    node.id === 'build'
-      ? { ...node, kehikko: { key: 'wide', name: 'Wide', id: 3, own: true }, children: node.children.map((child) => ({ ...child, kehikko: { key: 'wide', name: 'Wide', id: 3, own: false } })) }
-      : { ...node, kehikko: null },
-  ),
-  root: { kehikko: { key: 'main', name: 'Main', id: 1, own: true }, sections: [] },
-}
-
 /**
  * 2.158.0: Root's sections, Make, Release and an empty Later: Design in none, Build in Make, Ship in Release, so both
  * of Root's blocks lines run from one column to the next.
@@ -102,13 +91,6 @@ export function catalog(why: string | null = null): MapRead {
   const states = ids.map((id) => ({ space: ['catalog', id], state: id === 'catalog' ? ('working' as const) : ('blocked' as const), why: '', watched: 0, parent: null, finished: false, turn: null, turnWhy: '', left: null }))
   return mapOf({ tree, finished: [] }, { edges: links, off: null }, { states, root: { parent: null } })
 }
-
-/** 2.134.0: Build's plan — one step started (in Build › API), two not started yet (ghosts). */
-export const STEPS: SpacesStatesResult['steps'] = [
-  { top: 'build', module: 'kehikot.plans', id: 'api', title: 'API', after: [], space: ['build', 'api'], plan: 'Plans', state: 'you', why: 'Waits for your answer.' },
-  { top: 'build', module: 'kehikot.plans', id: 'docs', title: 'Write the docs', after: ['api'], space: null, plan: 'Plans', state: 'blocked', why: 'It waits for API.' },
-  { top: 'build', module: 'kehikot.plans', id: 'demo', title: 'Demo', after: ['docs'], space: null, plan: 'Plans', state: 'blocked', why: 'It waits for Write the docs.' },
-]
 
 /** One row of the host's shared tracker reading, as `tracker.get` answers it: a GitHub issue unless `over` says else. */
 export function trackerRow(over: Partial<TrackerRow> & Pick<TrackerRow, 'number'>): TrackerRow {

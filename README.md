@@ -98,7 +98,6 @@ through the protocol's spaces' map; the host keeps the rules.
 ## Development
 
 ```
-bun test               # the layout, the words, the link calls, the door against a fake host, the skill, the page
 bun run typecheck
 bun run stub           # look at it, framed, without Kehikot
 ```
@@ -120,7 +119,7 @@ This repository is a GitHub template. Make yours with
 ```
 bun install
 bun run rename <name>      # the id, the name, the data folder, the skill and a free port
-bun install && bun test
+bun install && bun run typecheck
 ```
 
 Or type `/kehikot-module` in Claude Code: Kehikot's own skill asks what the

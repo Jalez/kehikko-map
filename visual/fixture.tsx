@@ -11,12 +11,12 @@ import type { View } from '../src/header.ts'
 import { mapOf, type MapRead } from '../src/map.ts'
 import type { Spaces } from '../src/wire/spaces.ts'
 import type { Host } from '../src/wire/use-kehikot.ts'
-import { HELD, LINKS, STATES, TREE, TREE_SECTIONED, catalog, trackerRow } from '../test/fixture.ts'
+import { HELD, LINKS, STATES, TREE, TREE_SECTIONED, catalog, trackerRow } from './data.ts'
 
 /*
  * The page `shoot.mjs` photographs: the Map's own `Screen`, as wide as the window (which is how a container holds
  * it), drawn from a made-up host and a fake `Spaces` — no Kehikot, no network. Query:
- *   ?case=linked     the test fixture at Root: Design → Build → Ship, done, working, waiting; an agent's line, one set inside.
+ *   ?case=linked     the made-up map at Root (`data.ts`): Design → Build → Ship, done, working, waiting; an agent's line, one set inside.
  *   ?case=branched   #10's catalog: Catalog → Tools → Migration and Catalog → Skills, each with its why; Catalog working,
  *                    the rest waiting. `agent-menu` and `connect` are the same Map, for the shots that open a line's menu
  *                    and draw a link.
@@ -123,7 +123,7 @@ const CATALOG = ['branched', 'agent-menu', 'connect'].includes(which)
 const SECTIONS = ['sections', 'section-menu'].includes(which)
 
 /**
- * What each space holds of the trackers: the tests' (`HELD`: Build's failing pull request with changes asked, Ship's
+ * What each space holds of the trackers: `data.ts`'s (`HELD`: Build's failing pull request with changes asked, Ship's
  * draft merge request with CI running, Design's closed issue), and in the catalog a merged pull request and a passing
  * one waiting for review.
  */
