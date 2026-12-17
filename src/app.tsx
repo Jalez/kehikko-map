@@ -44,6 +44,7 @@ import {
 import { Acts, type MapActs } from '@/parts'
 import { runsByKey, type NodeRuns } from '@/runs'
 import { columnsOf, type SectionCall } from '@/sections'
+import { onUnsaved } from '@/unsaved'
 import { spacesOf, type Spaces } from '@/wire/spaces'
 import { useKehikot, type Host } from '@/wire/use-kehikot'
 
@@ -83,7 +84,7 @@ export function App() {
     },
     [place],
   )
-  const host = useKehikot({ onPress: press })
+  const host = useKehikot({ onPress: press, onUnsaved })
   const items = useMemo(() => headerItems(showing, place, drawn), [showing, place, drawn])
   const { header } = host
   useEffect(() => header(items), [header, items])

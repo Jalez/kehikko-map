@@ -12,6 +12,7 @@ import { CONTROL, CONTROL_ICON } from '../src/parts.tsx'
 import { headerItems, placePressed, type Place } from '../src/header.ts'
 import { mapOf, type LinkCall, type MapRead } from '../src/map.ts'
 import type { SectionCall } from '../src/sections.ts'
+import { onUnsaved } from '../src/unsaved.ts'
 import type { Spaces } from '../src/wire/spaces.ts'
 import type { Host } from '../src/wire/use-kehikot.ts'
 import { HELD, LINKS, STATES, STEPS, TREE, TREE_KEHIKOT, TREE_SECTIONED, catalog } from './fixture.ts'
@@ -705,11 +706,15 @@ describe('sections are columns', () => {
     const spaces = fake()
     render(<Screen host={host()} spaces={spaces} />)
     await waitFor(() => node('design'))
+    expect(onUnsaved()).toBe(false)
     fireEvent.click(document.querySelector('[data-map-add-section]')!)
     const input = await waitFor(() => screen.getByRole('textbox', { name: 'The new section’s name' }))
+    /* Being typed: the host does not load the page again for an update (protocol 2.196.0). */
     fireEvent.change(input, { target: { value: 'Make' } })
+    expect(onUnsaved()).toBe(true)
     fireEvent.keyDown(input, { key: 'Enter' })
     await waitFor(() => expect(spaces.calls.sections).toEqual([{ act: 'add', space: [], name: 'Make' }]))
+    await waitFor(() => expect(onUnsaved()).toBe(false))
   })
 
   test('the host’s refusal is said, in its words', async () => {
