@@ -4,8 +4,7 @@ import type { TrackerRow } from 'kehikot-module-protocol'
  * What a node says about the issues and changes its space holds, at any depth below it: each one's number, where it
  * stands, its CI and its review, read from the host's shared tracker reading (`tracker.get` with the space,
  * `src/wire/spaces.ts`). A node draws each as one compact row of icons and its number, and the words (`heldSaid`)
- * are its tooltip and its accessible name, so nothing is said by an icon alone. Pure, so every rule is a line in
- * `test/held.test.ts`.
+ * are its tooltip and its accessible name, so nothing is said by an icon alone. Pure.
  */
 
 /** A node shows this many of what its space holds, the most pressing first, and says how many more. */
