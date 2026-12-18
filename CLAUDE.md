@@ -14,7 +14,12 @@ what follows is how THIS repository is built, and the rules a change here keeps.
   (`bun run test`) plays them with the protocol's `runFeatures` against the real module (`behaviour/world.ts`: the
   page through `src/wire/spaces.ts` and the Map's own rules, the door through `doors.ts`) and the protocol's
   stand-in Kehikot (`fakeKehikot`, `kehikot-module-protocol/testing`), held to the Map's manifest. Steps say what the person or the agent can tell, never layout.
-- What only a picture shows (sizes, fitting, colours, the keyboard) is the visual shots' (`visual/`, drawn from the
+- What only the real page can tell — the keyboard (Tab, Enter, the arrow keys in a node's menu) and whether the whole
+  Map fits its container — is walked in the browser world: a feature tagged `@world:browser` plays in the page built
+  as a release builds it, framed and answered by `fakeKehikot`, in headless Chromium (`behaviour/browser.ts`,
+  `behaviour/steps-browser.ts`). Never headed. It needs Chromium, so `bun test` skips those scenarios by name, with a
+  notice; `.github/workflows/browser.yml` installs Chromium and plays them (`bun run test:browser`, `MAP_BROWSER=1`).
+- What only a picture shows (colours, how it looks at each size) is the visual shots' (`visual/`, drawn from the
   made-up map in `visual/data.ts`). There is no `test/` folder.
 
 ## Where things are
@@ -89,7 +94,8 @@ what follows is how THIS repository is built, and the rules a change here keeps.
 
 ```
 bun run typecheck               # before every commit
-bun test                        # the scenarios in behaviour/
+bun test                        # the scenarios in behaviour/ (the browser's skipped)
+bun run test:browser            # and the browser's, in headless Chromium (needs `playwright install chromium-headless-shell`)
 bun run check:door              # what the MCP door says about its tools
 bun run check:parts             # how the module follows the parts of an epic
 bun run stub                    # look at it, framed, without Kehikot
