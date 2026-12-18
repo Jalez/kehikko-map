@@ -185,6 +185,6 @@ export const pageSteps = defineSteps<MapWorld>((define) => {
     same(asked.join(', '), '', 'what was asked again')
   })
   define('Kehikot was asked for the tree since', (w) => {
-    if (!w.host.asked.slice(w.mark).includes('spaces.tree')) throw new Error('the tree was not asked for again')
+    if (!w.host.asked.slice(w.mark).some((one) => one.method === 'spaces.tree')) throw new Error('the tree was not asked for again')
   })
 })

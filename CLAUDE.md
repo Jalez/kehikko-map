@@ -12,8 +12,8 @@ what follows is how THIS repository is built, and the rules a change here keeps.
 - The use cases are `docs/use-cases.md` (`UC-MAP-n`). Each is walked by a hand-written scenario in
   `behaviour/*.feature`, tagged `@UC-MAP-n`, or is on `behaviour/uncovered.json`, which only shrinks. `bun test`
   (`bun run test`) plays them with the protocol's `runFeatures` against the real module (`behaviour/world.ts`: the
-  page through `src/wire/spaces.ts` and the Map's own rules, the door through `doors.ts`) and a stand-in Kehikot
-  (`behaviour/host.ts`). Steps say what the person or the agent can tell, never layout.
+  page through `src/wire/spaces.ts` and the Map's own rules, the door through `doors.ts`) and the protocol's
+  stand-in Kehikot (`fakeKehikot`, `kehikot-module-protocol/testing`), held to the Map's manifest. Steps say what the person or the agent can tell, never layout.
 - What only a picture shows (sizes, fitting, colours, the keyboard) is the visual shots' (`visual/`, drawn from the
   made-up map in `visual/data.ts`). There is no `test/` folder.
 

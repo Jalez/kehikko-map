@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import type { ContextAgent, TrackerRow } from 'kehikot-module-protocol'
+import { fakeKehikot, type FakeKehikot } from 'kehikot-module-protocol/testing'
 import type { GherkinWorld } from 'kehikot-module-protocol/testing/gherkin'
 
-import { ASK, answer } from '../doors.ts'
+import { ASK, MANIFEST, answer } from '../doors.ts'
 import { headerItems, pressed, type Showing, type View } from '../src/header.ts'
 import {
   badgeOf,
@@ -32,10 +33,9 @@ import { runsByKey, type NodeRuns } from '../src/runs.ts'
 import type { SectionCall } from '../src/sections.ts'
 import { spacesOf, type Spaces } from '../src/wire/spaces.ts'
 
-import { StandInHost } from './host.ts'
-
 /**
- * The world of one scenario: the real Map in-process against a stand-in Kehikot (`host.ts`) and a temporary project.
+ * The world of one scenario: the real Map in-process against the protocol's stand-in Kehikot (`fakeKehikot`, held to
+ * the Map's manifest as Kehikot holds it) and a temporary project.
  *
  * The page is what `SpacesMap` in `src/app.tsx` does, without React: it asks through the page's own wire
  * (`spacesOf`, `src/wire/spaces.ts`) with the host's `request`, and says what it shows with the Map's own rules
@@ -49,7 +49,7 @@ export const AGENT = { module: 'kehikot.claude', name: 'Claude' }
 
 export class MapWorld implements GherkinWorld {
   readonly dir: string
-  readonly host: StandInHost
+  readonly host: FakeKehikot
   readonly spaces: Spaces
   /** The space the canvas stands in; the Map follows it. */
   followed: string[] = []
@@ -76,7 +76,7 @@ export class MapWorld implements GherkinWorld {
 
   constructor() {
     this.dir = realpathSync(mkdtempSync(join(tmpdir(), 'kehikko-map-behaviour-')))
-    this.host = new StandInHost(this.dir, 'Shop')
+    this.host = fakeKehikot({ project: this.dir, projectName: 'Shop', projectId: 'shop-0001', modules: [MANIFEST] })
     this.spaces = spacesOf(this.host.request as never)
   }
 
@@ -122,7 +122,7 @@ export class MapWorld implements GherkinWorld {
 
   /** The methods the host was asked since the last mark. */
   askedSince(): string[] {
-    return this.host.asked.slice(this.mark)
+    return this.host.asked.slice(this.mark).map((one) => one.method)
   }
 
   async lookAt(path: string[]): Promise<void> {
@@ -247,14 +247,13 @@ export class MapWorld implements GherkinWorld {
   /* ---------------------------------------------------------------- the door */
 
   /** The stand-in host listens, and the door asks it alone. */
-  door(): void {
+  async door(): Promise<void> {
     if (ASK.options !== this.kept) return
-    const origin = this.host.listen()
-    ASK.options = { env: { KEHIKOT_HOST: origin } }
+    ASK.options = { env: await this.host.env() }
   }
 
   async call(tool: string, args: Record<string, unknown>, token: string | null = AGENT_TOKEN): Promise<void> {
-    this.door()
+    await this.door()
     const query = new URLSearchParams(token ? { 'kehikot-place': token } : {})
     const said = await answer('POST', '/mcp', query, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args } }, null)
     const result = (said?.body as { result?: { content?: { text: string }[]; isError?: boolean } } | null)?.result

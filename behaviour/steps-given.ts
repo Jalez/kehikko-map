@@ -1,12 +1,12 @@
 import { spaceRunSchema, spaceWaitingSchema, trackerRowSchema } from 'kehikot-module-protocol'
+import { fakeSpaceId as slug } from 'kehikot-module-protocol/testing'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
-import { slug } from './host.ts'
 import { AGENT, AGENT_TOKEN, type MapWorld } from './world.ts'
 
 /**
  * The project as it is before the person looks: its spaces, their states and links, what they hold and what runs —
- * all of it the host's, set on the stand-in Kehikot (`host.ts`). Names are the person's; ids are made from them.
+ * all of it the host's, set on the protocol's stand-in Kehikot (`fakeKehikot`). Names are the person's; ids are made from them.
  */
 
 const names = (list: string): string[] => list.split(',').map((one) => one.trim()).filter(Boolean)
@@ -28,14 +28,14 @@ export const givenSteps = defineSteps<MapWorld>((define) => {
 
   define('{string} is {word}', (w, name, state) => {
     if (!STATES.includes(String(state))) throw new Error(`${state} is not a state a space is in: ${STATES.join(', ')}`)
-    w.host.setRow(w.host.pathOf(String(name)), { state: String(state) })
+    w.host.setState(w.host.pathOf(String(name)), { state: String(state) })
   })
   define('{string} needs the person: {string}', (w, name, why) => {
-    w.host.setRow(w.host.pathOf(String(name)), { state: 'you', why: String(why) })
+    w.host.setState(w.host.pathOf(String(name)), { state: 'you', why: String(why) })
   })
   define('{string} was left {word}', (w, name, how) => {
     if (how !== 'paused' && how !== 'stalled') throw new Error(`a space is left paused or stalled, not ${how}`)
-    w.host.setRow(w.host.pathOf(String(name)), { state: 'idle', left: how })
+    w.host.setState(w.host.pathOf(String(name)), { state: 'idle', left: how })
   })
   define('the person finished {string}', (w, name) => {
     w.host.finished.push(w.host.pathOf(String(name)))
