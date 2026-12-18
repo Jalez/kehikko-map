@@ -13,6 +13,7 @@
     "rename": "bun run dev/rename.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
+    "test:browser": "MAP_BROWSER=1 bun test",
     "check:door": "kehikot-check-door",
     "check:parts": "kehikot-check-parts",
     "check:serving": "kehikot-check-serving"
@@ -41,6 +42,7 @@
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.5",
     "@vitejs/plugin-react": "^5.1.1",
+    "playwright": "1.65.2",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.7.0",
     "vite": "^7.2.4"
