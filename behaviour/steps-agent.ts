@@ -21,6 +21,8 @@ const skillText = async (name: string): Promise<string> => {
 }
 
 export const agentSteps = defineSteps<MapWorld>((define) => {
+  define('the agent reads only blocked spaces', w => w.call('read_map', { only: 'blocked' }))
+  define('the agent reads only unfinished spaces', w => w.call('read_map', { only: 'not-done' }))
   define('the agent reads the Map', (w) => w.call('read_map', {}))
   define('the agent reads the Map of what needs the person', (w) => w.call('read_map', { only: 'needs-me' }))
   define('an agent with no place in Kehikot reads the Map', (w) => w.call('read_map', {}, null))
@@ -47,9 +49,16 @@ export const agentSteps = defineSteps<MapWorld>((define) => {
     if (!one.failed || !one.text.includes(String(said))) throw new Error(`the agent was told${one.failed ? ', as a failure' : ''}: ${one.text}`)
   })
 
-  define('Kehikot reads the skills Map offers', () => {})
-  define('Map offers {string}', (_w, name) => {
-    const offered = (MANIFEST.declares?.skills ?? []).map((one) => one.name)
+  define('Kehikot reads the skills Map offers', async w => {
+    for (const { name } of MANIFEST.declares?.skills ?? []) {
+      const reply = await answer('GET', skillPath(name), new URLSearchParams(), null, null)
+      const text = reply?.raw?.bytes
+      if (typeof text !== 'string' || !text.trim()) throw new Error('Empty skill: ' + name)
+      w.skills.set(name, text)
+    }
+  })
+  define('Map offers {string}', (w, name) => {
+    const offered = [...w.skills.keys()]
     if (!offered.includes(String(name))) throw new Error(`Map offers ${JSON.stringify(offered)}`)
   })
   define('the text of {string} has the agent use {string} and {string}', async (_w, name, a, b) => {
