@@ -65,6 +65,7 @@ export class MapWorld implements GherkinWorld {
   held: ReadonlyMap<string, TrackerRow[]> = new Map()
   runs: ReadonlyMap<string, NodeRuns> = new Map()
   /** What the agent was told by the door last. */
+  readonly skills = new Map<string, string>()
   told: { text: string; failed: boolean } | null = null
   /** The agent the person talks to on this kehikko, as the host's context says it; null when it does not. */
   agent: ContextAgent | null = null
