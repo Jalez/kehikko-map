@@ -1,3 +1,4 @@
+import { MESSAGE } from 'kehikot-module-protocol'
 import { until } from 'kehikot-module-protocol/testing'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
@@ -53,6 +54,110 @@ function seen(): Seen {
 }
 
 export const browserSteps = defineSteps<MapWorld>((define) => {
+  define('the host leaves the menus to Map', world => {
+    inBrowser(world).drawsHeader = false
+  })
+
+  define('the person chooses Tree in the fallback menu', async world => {
+    const frame = inBrowser(world).frame()
+    await frame.locator('[data-header-fallback] button[aria-haspopup]').click()
+    await frame.locator('[data-item="view"][data-option="tree"]').click()
+  })
+
+  define('the tree shows both Design and Build under Root', async world => {
+    const box = inBrowser(world).frame().locator('[data-map-tree]')
+    await box.locator('strong:text-is("Root")').waitFor()
+    for (const name of ['Design', 'Build']) await box.getByText(name, { exact: true }).waitFor()
+  })
+
+  define('the person chooses Tree in the header', async world => {
+    const w = inBrowser(world)
+    await w.sendToMap({ type: MESSAGE.PRESS, id: 'tree-choice', item: 'view', value: 'tree' })
+    await w.frame().locator('[data-map-tree]').waitFor()
+  })
+
+  define('the person folds Ship with the keyboard', async world => {
+    const w = inBrowser(world)
+    const toggle = w.frame().locator('[aria-expanded]').and(w.frame().getByRole('button', { name: 'Ship', exact: true }))
+    await w.frame().getByText('Release', { exact: true }).waitFor()
+    const before = w.host.asked.length
+    await toggle.focus()
+    await w.key('Space')
+    await w.frame().getByText('Release', { exact: true }).waitFor({ state: 'hidden' })
+    await w.key('Enter')
+    await w.frame().getByText('Release', { exact: true }).waitFor()
+    await w.key('Space')
+    await w.frame().getByText('Release', { exact: true }).waitFor({ state: 'hidden' })
+    if (w.host.asked.slice(before).some(call => /^(spaces\.(link|unlink|edit|move)|view\.goto|services\.call)$/.test(call.method))) {
+      throw new Error('folding a branch changed the project')
+    }
+  })
+
+  define('the Build branch stays open through changes of size and theme', async world => {
+    const w = inBrowser(world)
+    for (const theme of ['light', 'dark']) {
+      await w.refreshMap(theme)
+      await w.frame().locator('html.' + theme).waitFor()
+      for (const [layout, width, height] of [['across', 1190, 290], ['down', 610, 760], ['outline', 290, 330]] as const) {
+        await w.resize(width, height)
+        const box = w.frame().locator('[data-map-tree]')
+        const actual = await box.getAttribute('data-layout')
+        if (actual !== layout) throw new Error(`wanted ${layout}, saw ${actual}`)
+        if (!await box.locator('[aria-label="Ship"][aria-expanded=false]:focus').count()) throw new Error('Ship lost its focus or folded state')
+        if (!await box.getByText('Working', { exact: true }).isVisible()) throw new Error('lost Returns status')
+        if (layout !== 'outline' && await box.evaluate(el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)) throw new Error('branches overflow')
+        if (process.env.TREE_SHOTS) await w.page().locator('iframe').screenshot({ path: `${process.env.TREE_SHOTS}/${theme}-${layout}.png` })
+      }
+    }
+  })
+
+  define('the project grows many more branches', async world => {
+    const w = inBrowser(world)
+    for (let n = 1; n <= 24; n++) w.host.add([], 'Team ' + n)
+    w.host.stamp++
+    await w.refreshMap()
+  })
+
+  define('the tree scrolls to the new spaces', async world => {
+    const w = inBrowser(world)
+    const box = w.frame().locator('[data-map-tree]')
+    await box.getByText('Team 24', { exact: true }).waitFor()
+    for (const [width, height] of [[1150, 340], [560, 740], [290, 330]] as const) {
+      await w.resize(width, height)
+      if (await box.getAttribute('data-layout') !== 'outline') throw new Error('crowded branches should scroll')
+    }
+    await box.getByText('Team 24', { exact: true }).focus()
+    if (!await box.evaluate(el => el.scrollTop > 0)) throw new Error('no vertical scroll')
+    if (process.env.TREE_SHOTS) await w.page().locator('iframe').screenshot({ path: process.env.TREE_SHOTS + '/broad.png' })
+  })
+
+  define('the kehikko moves to Build', async world => {
+    const w = inBrowser(world)
+    w.followed = w.host.pathOf('Build')
+    await w.refreshMap()
+  })
+
+  define('the tree starts at Build', async world => {
+    const box = inBrowser(world).frame().locator('[data-map-tree]')
+    await box.locator('strong:text-is("Build")').waitFor()
+    if (await box.getByText('Ship', { exact: true }).count()) throw new Error('Ship is outside Build')
+  })
+
+  define('Not done keeps the path to Returns', async world => {
+    const w = inBrowser(world)
+    await w.sendToMap({ type: MESSAGE.PRESS, id: 'hide-done', item: 'show', value: 'not-done' })
+    const box = w.frame().locator('[data-map-tree]')
+    await box.getByText('Archive', { exact: true }).waitFor({ state: 'hidden' })
+    if (!await box.getByText('API', { exact: true }).isVisible()) throw new Error('lost the parent of Orders')
+  })
+
+  define('the person opens Returns with the keyboard', async world => {
+    const w = inBrowser(world)
+    await w.frame().getByRole('button', { name: 'Open Returns', exact: true }).focus()
+    await w.key('Enter')
+    await until(() => w.host.went.length > 0, { within: 3000, what: 'open Returns' })
+  })
+
   /* ------------------------------------------------------------ the container */
 
   define("the Map's container is {int} by {int} pixels", (w, width, height) => inBrowser(w).resize(Number(width), Number(height)))

@@ -9,6 +9,7 @@ import { BAND, FLOW_STROKE, FlowCanvas, dashOf } from '@/canvas'
 import { HeaderFallback, headerFallbackShows } from 'kehikot-module-protocol/client/header-fallback'
 import { headerItems, placePressed, pressed, type Place, type Showing, type View } from '@/header'
 import { fitOf, type Area } from '@/layout'
+import { TreeView } from '@/tree-view'
 import { ListView } from '@/list-view'
 import { CONTROL, CONTROL_ICON, LINKED_CLASS, MARK_ICON, TIP, TIP_EDGE, toneClass } from '@/parts'
 import {
@@ -61,7 +62,7 @@ type PlaceActs = { up(depth: number): void; open(): void }
  */
 export function App() {
   const [showing, setShowing] = useState<Showing>('all')
-  /* The view the person picked, or null: the Map picks (the list when a space's columns do not fit); `drawn` is the one shown. */
+  /* The view the person picked, or null: the Map defaults to the canvas; `drawn` is the one shown. */
   const [view, setView] = useState<View | null>(null)
   const [drawn, setDrawn] = useState<View>('canvas')
   /* The spaces above the Map's, only while it shows one the canvas is not in; the Map reports it, a press acts on it. */
@@ -445,18 +446,18 @@ function SpacesMap({
           {said.text}
         </p>
       ) : null}
-      {map && unlinked(flow) ? (
+      {view !== 'tree' && map && unlinked(flow) ? (
         <p className="text-muted-foreground text-xs" data-map-next-step="unlinked">
           {nextStepSaid(hereName, host.agent, false)}
         </p>
       ) : null}
-      {flow.nodes.length && !shown.length ? (
+      {view !== 'tree' && flow.nodes.length && !shown.length ? (
         <p className="text-muted-foreground text-xs" data-map-empty>
           Every sub-space here is done.
         </p>
       ) : null}
       {/* A module too narrow for the line beside the Map's buttons leaves it out: the Map itself comes first. */}
-      {area.width === 0 || area.width >= FINISHED_FROM ? <FinishedLine nodes={flow.finished} open={finishedOpen} onOpen={setFinishedOpen} /> : null}
+      {view !== 'tree' && (area.width === 0 || area.width >= FINISHED_FROM) ? <FinishedLine nodes={flow.finished} open={finishedOpen} onOpen={setFinishedOpen} /> : null}
     </>
   )
 
@@ -485,6 +486,12 @@ function SpacesMap({
               Reading the spaces…
             </p>
           )}
+        </>
+      ) : view === 'tree' ? (
+        <>
+          {notes}
+          <TreeView key={flow.at.join('/')} here={flow.here} roots={map.nodes} showing={showing}
+            open={(node) => void onAction(node, 'open')} />
         </>
       ) : empty ? (
         <>

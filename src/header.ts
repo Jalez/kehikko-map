@@ -1,7 +1,7 @@
 import { LIMITS, headerItemsSchema, type HeaderItem } from 'kehikot-module-protocol'
 
 /**
- * What Map puts in its container's header: a View switch (the flow canvas or the ordered list) and a Show switch
+ * What Map puts in its container's header: a View switch (flow canvas, ordered list or space tree) and a Show switch
  * (every sub-space or only those not done). The host draws them and relays a press; this page owns the state and declares the whole list again whenever it changes.
  *
  * The page draws no breadcrumb, heading or "Open" button of its own: the host's bar already says which space the
@@ -18,13 +18,13 @@ export type Showing = 'all' | 'not-done'
 export const SHOWING: readonly Showing[] = ['all', 'not-done']
 
 /**
- * How the Map is drawn: as a flow canvas (the default), or as an ordered list, first to last, that reads the same
+ * How the Map is drawn: as a flow canvas (the default), a hierarchy of descendants, or as an ordered list, first to last, that reads the same
  * links in words — for whoever would rather read than look, the keyboard and a screen reader. A switch an agent may press:
  * switching a view loses nothing.
  */
-export type View = 'canvas' | 'list'
+export type View = 'canvas' | 'list' | 'tree'
 
-export const VIEWS: readonly View[] = ['canvas', 'list']
+export const VIEWS: readonly View[] = ['canvas', 'list', 'tree']
 
 /** How long a label may be and still read in a menu 200 pixels wide. The protocol's bound is 48. */
 export const LABEL_FIT = 24
@@ -51,6 +51,7 @@ export function headerItems(showing: Showing, place: Place = null, view: View = 
       options: [
         { id: 'canvas', label: 'Flow' },
         { id: 'list', label: 'List' },
+        { id: 'tree', label: 'Tree' },
       ],
       value: view,
     },
