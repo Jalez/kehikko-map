@@ -60,6 +60,9 @@ Root included.
   earlier part a button back to it, beside an up button ("Back to …");
   Backspace or Alt+↑ goes up one level too, as does the header's Go menu. Its
   Open on the kehikko takes the kehikko there; nothing else moves your view.
+- **Tree.** View › Tree follows every branch below the current space. Fold
+  branches independently or open a descendant by name. The layout follows
+  the module size, switching to a scrolling outline when space is tight.
 - **A list, too.** View › List is the same Map as an ordered list, each link in
   words. Tab and Enter reach every node and line.
 - **Kind to a busy Kehikot.** One read at a time, again only when Kehikot says

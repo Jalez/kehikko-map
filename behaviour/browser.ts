@@ -96,6 +96,7 @@ function focusedIn(): string | null {
 }
 
 export class BrowserWorld extends MapWorld {
+  drawsHeader = true
   private tab: Page | null = null
   /** The container's size, as Kehikot draws it. */
   size = { ...CONTAINER }
@@ -200,6 +201,16 @@ export class BrowserWorld extends MapWorld {
     return { epic: null, project: 'Shop', projectPath: this.dir, projectId: 'shop-0001', theme: 'light', parts: [], selection: [], content: [{ source: 'spaces', epic: null, at }], space }
   }
 
+  async sendToMap(message: Record<string, unknown>) {
+    await this.page().evaluate(({ message, origin }) => {
+      document.querySelector('iframe')!.contentWindow!.postMessage(message, origin)
+    }, { message: { ...message, protocol: PROTOCOL }, origin: MODULE })
+  }
+
+  async refreshMap(theme = 'light') {
+    await this.sendToMap({ type: MESSAGE.CONTEXT, ...this.context(), theme })
+  }
+
   /** The frame's page: one container holding the Map, greeting it on load and answering what it asks. */
   private framePage(): string {
     const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
@@ -212,7 +223,7 @@ export class BrowserWorld extends MapWorld {
   const frame = document.getElementById('frame');
   const send = (message) => frame.contentWindow.postMessage(message, ${json(MODULE)});
   window.kehikotSize = (width, height) => { frame.style.width = width + 'px'; frame.style.height = height + 'px'; };
-  frame.addEventListener('load', () => send({ type: ${json(MESSAGE.HELLO)}, protocol: ${json(PROTOCOL)}, session: 'browser-world', context: ${json(this.context())}, state: null, header: true }));
+  frame.addEventListener('load', () => send({ type: ${json(MESSAGE.HELLO)}, protocol: ${json(PROTOCOL)}, session: 'browser-world', context: ${json(this.context())}, state: null, header: ${this.drawsHeader} }));
   addEventListener('message', async (event) => {
     if (event.source !== frame.contentWindow) return;
     const asked = event.data;

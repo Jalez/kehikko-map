@@ -219,3 +219,59 @@
     font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
   }
 }
+
+/* Each elbow stops at the row centre. Continue the trunk only to later siblings. */
+[data-layout="outline"] ul ul {
+  margin-left: 14px;
+}
+[data-layout="outline"] ul ul > li {
+  position: relative;
+  padding-left: 9px;
+}
+[data-layout="outline"] ul ul > li::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 9px;
+  height: 18px;
+  border-left: 1px solid var(--muted-foreground);
+  border-bottom: 1px solid var(--muted-foreground);
+  border-bottom-left-radius: 5px;
+}
+[data-layout="outline"] ul ul > li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset: 13px auto 0 0;
+  border-left: 1px solid var(--muted-foreground);
+}
+
+/* In both branching layouts a parent stem meets its children's shared rail.
+   Trim the rail at the centres of the first and last child. */
+[data-map-tree]:is([data-layout="down"], [data-layout="across"]) {
+  --line: 1px solid var(--muted-foreground);
+  > ul { margin-inline: auto; }
+  li, ul ul { display: flex; position: relative; align-items: center; }
+  ul ul::before, ul ul > li::before, ul ul > li::after {
+    content: '';
+    position: absolute;
+  }
+}
+[data-map-tree][data-layout="down"] {
+  li { flex-direction: column; }
+  ul ul { align-items: flex-start; padding-top: 16px; }
+  ul ul::before { top: 0; left: 50%; height: 16px; border-left: var(--line); }
+  ul ul > li { padding: 16px 6px 0; }
+  ul ul > li::before { top: 0; left: 50%; height: 16px; border-left: var(--line); }
+  ul ul > li::after { top: 0; left: 0; right: 0; border-top: var(--line); }
+  ul ul > li:first-child::after { left: 50%; }
+  ul ul > li:last-child::after { right: 50%; }
+}
+[data-map-tree][data-layout="across"] {
+  ul ul { flex-direction: column; align-items: stretch; padding-left: 16px; }
+  ul ul::before { left: 0; top: 50%; width: 16px; border-top: var(--line); }
+  ul ul > li { padding: 6px 0 6px 16px; }
+  ul ul > li::before { left: 0; top: 50%; width: 16px; border-top: var(--line); }
+  ul ul > li::after { left: 0; top: 0; bottom: 0; border-left: var(--line); }
+  ul ul > li:first-child::after { top: 50%; }
+  ul ul > li:last-child::after { bottom: 50%; }
+}

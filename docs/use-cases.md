@@ -43,6 +43,8 @@ rename its id. "Covered" means a scenario walks the use case, not that every wor
 - **UC-MAP-19** An agent links two spaces with `link_spaces` for its conversation; the link is marked as its own for me to keep or take back, and a refusal is said in words.
 - **UC-MAP-20** I am offered `/design-flow`, with which an agent proposes the flow between sub-spaces, asks me where it is unsure, and links them with the Map's tools.
 
+- **UC-MAP-21** I switch to Tree to follow branches from the current space or Root, fold them independently and open a descendant. Not done keeps ancestors needed to reach unfinished spaces.
+
 ## Writing a test
 
 - A test is a scenario in `behaviour/*.feature`, tagged with what it covers: `@UC-MAP-…` above `Scenario:` (or
